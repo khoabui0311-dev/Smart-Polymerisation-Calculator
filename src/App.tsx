@@ -606,6 +606,25 @@ const CalculatorView = ({
       updateItem(idx, { role: newRole, manual_role_override: true });
   };
 
+  const swapBatch = (idx: number, newBatchMaterial: Material) => {
+      const current = selectedMaterials[idx];
+      const updated: MaterialInput = {
+          ...newBatchMaterial,
+          instanceId: current.instanceId,
+          role: current.role,
+          manual_role_override: current.manual_role_override,
+          mix_ratio: current.mix_ratio,
+          mixing_mode: current.mixing_mode,
+          additive_mode: current.additive_mode,
+          calculation_basis: current.calculation_basis,
+          functionality_override: current.functionality_override
+      };
+      
+      const newItems = [...selectedMaterials];
+      newItems[idx] = updated;
+      updateState({ selectedMaterials: newItems });
+  };
+
   const activeGroups = currentConfig.activeGroups;
 
   const renderMaterialCard = (m: MaterialInput, idx: number) => {
@@ -742,6 +761,32 @@ const CalculatorView = ({
                       <Line type="monotone" dataKey="pc" stroke="#0d9488" strokeWidth={3} dot={false}/>
                   </LineChart>
                </ResponsiveContainer>
+            </div>
+            <div className="mt-6 flex justify-end">
+                <button 
+                    onClick={() => {
+                        const calc: CalculationResult = {
+                          id: crypto.randomUUID(),
+                          name: `${currentConfig.name} (r=${targetR})`,
+                          reaction_family: currentConfig.id,
+                          target_r: targetR,
+                          target_mass: targetMass,
+                          total_cost: result.summary.total_cost,
+                          gel_point: result.summary.gel_point,
+                          gelation_model: gelModel,
+                          model_correction_factor: correctionFactor,
+                          avg_functionality_a: result.summary.avg_f_a,
+                          avg_functionality_b: result.summary.avg_f_b,
+                          materials_snapshot: result.results,
+                          created_at: new Date().toISOString(),
+                          chart_data: result.chartData
+                        };
+                        saveCalculation(calc);
+                    }}
+                    className="bg-slate-900 text-white px-6 py-2 rounded-lg font-bold hover:bg-slate-800 flex items-center gap-2"
+                >
+                    <Save size={18}/> Log Experiment
+                </button>
             </div>
          </div>
       )}
