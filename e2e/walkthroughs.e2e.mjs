@@ -78,6 +78,16 @@ const pasteInto = (selector, text) =>
   );
 
 
+// Accessibility audit (axe-core, WCAG 2 A/AA rules) of the new views.
+const AXE = readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
+const audited = [];
+const axe = async (name) => {
+  await page.addScriptTag({ content: AXE });
+  const r = await page.evaluate(() => window.axe.run(document, { resultTypes: ['violations'] }));
+  const v = r.violations.map((x) => `${name}: ${x.impact} ${x.id} (${x.nodes.length}) ${x.nodes[0]?.target.join(' ')}`);
+  assert.deepEqual(v, [], 'accessibility violations:\n' + v.join('\n'));
+  audited.push(name);
+};
 const row = (name) => page.locator('tbody tr', { hasText: name }).first();
 const massOf = async (i) => (await cell(`${i}:mass`).inputValue()).trim();
 const notice = () => page.locator('[role="status"]').allInnerTexts().then((t) => t.join(' | '));
@@ -121,6 +131,7 @@ try {
     const dlg = page.getByRole('dialog');
     await dlg.waitFor();
     await shot('w2-paste-preview');
+    await axe('paste preview');
     await dlg.getByRole('button', { name: 'Cancel' }).click();
     assert.equal(await massOf(1), before);
     await page.getByText('Ready to weigh.').waitFor();
@@ -209,6 +220,7 @@ try {
     await page.getByText('All materials weighed.').waitFor();
     await page.getByText(/actual 0\.\d+/).first().waitFor();
     await shot('w8-weighing');
+    await axe('weighing');
   });
 
   await step('9 duplicate and modify, then compare: differences highlighted, mmol basis available', async () => {
@@ -230,6 +242,7 @@ try {
     await dlg.getByText(/Component \(mmol\)/).waitFor();
     await page.waitForTimeout(300); // let the button colour transition finish
     await shot('w9-compare');
+    await axe('compare dialog');
     await page.keyboard.press('Escape');
   });
 
@@ -258,10 +271,11 @@ try {
     await page.reload();
     assert.equal(await count(), n);
     await shot('w10-backup-restore');
+    await axe('settings with undo restore');
   });
 
   assert.deepEqual(errors, [], 'browser errors:\n' + errors.join('\n'));
-  console.log(`\nWalkthroughs passed: ${steps.length} scenarios, 0 browser errors. (Automated checks, not a human usability study.)`);
+  console.log(`\nWalkthroughs passed: ${steps.length} scenarios, 0 browser errors, 0 accessibility violations in ${audited.length} views (${audited.join(', ')}). (Automated checks, not a human usability study.)`);
 } catch (e) {
   await page.screenshot({ path: SHOTS + 'failure.png', fullPage: true }).catch(() => {});
   console.error('\nWALKTHROUGH FAILED after:', steps.join(' | '));

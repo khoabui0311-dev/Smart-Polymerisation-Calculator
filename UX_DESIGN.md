@@ -1,4 +1,4 @@
-# UX design (v1.1, refined in 1.2.0-rc.1)
+# UX design (v1.1, refined in 1.2.0-rc.1 and rc.2)
 
 Principle: **complex science inside, simple experience outside.** PolyLab should feel like an intelligent
 formulation spreadsheet. The calculation engine was not changed by the redesign; only how it is presented and
@@ -135,3 +135,38 @@ These are design targets, not measured human results. The automated browser walk
   menus use arrow keys; the combobox exposes its list and active option.
 
 Not done: tests with real users; screen-reader session; browsers other than Chromium.
+
+## 9. Product audit for 1.2.0-rc.2 (polish and bug hunting)
+
+The audit was done by driving the production build in Chromium with scripts (1366 × 768) while looking at the
+screenshots as a polymer chemist would. It is a heuristic expert review supported by automation, **not a
+usability study with users**. Findings are classified P0 (wrong result, data loss, critical failure), P1
+(significant usability or functional defect), P2 (minor). All P0 and P1 findings were fixed; regression tests
+were added for each (unit tests in `tests/rc2-*.test.ts`, browser steps in `e2e/walkthroughs.e2e.mjs`).
+
+| # | Class | Finding (before) | Change (after) |
+| --- | --- | --- | --- |
+| 1 | P0 | Typing a new total rescaled a locked catalyst (DBU 0.1225 → 0.2475 g). | Fixed amounts stay; the others are solved for the new total; impossible totals are refused with a reason. Proportional scaling vs. new formulation under fixed constraints is explained in the notice. |
+| 2 | P1 | Paste with a header row shifted every value to the next material. | Header rows recognised; header names pick the columns. |
+| 3 | P1 | A focused cell kept a stale number when the formulation became unsolvable. | Cell shows the current state; no stale value is ever displayed as valid. |
+| 4 | P1 | *Lock* on a calculated row silently replaced its target (1 phr). | Renamed *Fix*; notice names the replaced target; Ctrl+Z restores. |
+| 5 | P1 | Changing the mechanism silently reinterpreted a ratio target. | Notice ("was NH₂ : AcAc and now means N–H : epoxide"); ratios without meaning are removed with a notice. |
+| 6 | P1 | Multi-row/column paste applied conflicting or dependent values straight away. | Preview with Now / After paste / resulting status; choose which column to use; one undo step. |
+| 7 | P1 | An unconfirmed cell edit was lost on close/reload. | Committed and saved on `pagehide`/`beforeunload`; desktop flushes storage on quit. |
+| 8 | P1 | No weighing view; lab records were a table at the bottom of the page. | *Weigh* page: target / actual / deviation / completion, stored as the lab record. |
+| 9 | P1 | Duplicate hidden in the ⋯ menu; no way to group by project. | Duplicate and Weigh in the header; Project field; grouping by project / reaction / series. |
+| 10 | P1 | Comparison did not show what differs. | Differences highlighted; g / wt % / mmol; only-differences filter. |
+| 11 | P1 | No reminder to back up, no storage-use information, restore not undoable. | Backup reminder with snooze; storage use and warning; undo restore/reset; saved/not-saved indicator. |
+| 12 | P1 | Gel-point wording claimed real gel points are always later than ideal. | Neutral wording (deviation in either direction, with causes); "ideal theory" marker and legend. |
+| 13 | P2 | Rectangular cell selection missing (rows only). | Shift+click / Shift+arrows select cells; Ctrl+C copies the block. |
+| 14 | P2 | Names centred and dates long in Saved projects; Sample ID label wrapped. | Left-aligned names, short dates (full date on hover), no wrapping. |
+| 15 | P2 | Desktop: Chromium spell-check could fetch dictionaries. | Disabled at session level (the window already had it off). |
+
+Checked and found correct (no change needed): decimal commas in cells and pastes; mg / kg units; tiny (µg) and
+huge (t) batches use exponent notation; removing a referenced material and undo/redo; quick calculation turned
+into a reaction formulation; volume without density is read-only "—"; conflicting targets show "—" masses, not
+old values.
+
+Remaining P2 observations (not changed, to avoid widening the scope): the notice toast can briefly cover the
+bottom of the table on 768-px-high screens; the Saved-projects table is wide at 1366 px when many columns are
+shown; the weighing sheet has no balance (serial/USB) input.
