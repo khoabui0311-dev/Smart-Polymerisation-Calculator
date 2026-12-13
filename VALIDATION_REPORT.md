@@ -291,6 +291,8 @@ leaves values unchanged; 3 thiol–acrylate inverse design ×2 batch and Ctrl+Z;
 highlighted, mmol); 10 backup, reset, undo, restore and restart.
 Problems found by the walkthroughs and fixed: header-row paste shift (P1), Sample ID label wrapping (P2), an
 unlabelled table header on the weighing page (axe, minor), weak highlight of the selected comparison basis (P2).
+An 11th step checks that no page scrolls sideways at 683 and 910 CSS px (150 % on 1024- and 1366-px screens),
+added after the Windows CI found such an overflow (P2, fixed).
 
 **These are automated scripts, not human usability studies.** They show that each workflow can be completed
 and gives the expected numbers; they do not measure how easy, fast or understandable the workflows are for

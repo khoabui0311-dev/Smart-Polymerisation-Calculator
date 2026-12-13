@@ -24,6 +24,8 @@ semantic versioning.
   preview (now / after paste / resulting status) first; Cancel changes nothing; Apply is one undo step.
 - P1 — a value typed but not confirmed with Enter/Tab was lost when the window or tab was closed or reloaded.
   It is now committed and saved on close; the desktop app also flushes storage to disk before quitting.
+- P2 — the page scrolled sideways in narrow windows (e.g. 150 % scaling on a 1366 × 768 or 1024 × 768 screen):
+  visually hidden table labels escaped their scroll containers.
 - P2 — Sample ID label wrapped; names were centred in Saved projects; long dates.
 
 ### Added

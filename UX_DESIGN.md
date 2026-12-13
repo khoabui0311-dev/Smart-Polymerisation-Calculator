@@ -161,6 +161,7 @@ were added for each (unit tests in `tests/rc2-*.test.ts`, browser steps in `e2e/
 | 13 | P2 | Rectangular cell selection missing (rows only). | Shift+click / Shift+arrows select cells; Ctrl+C copies the block. |
 | 14 | P2 | Names centred and dates long in Saved projects; Sample ID label wrapped. | Left-aligned names, short dates (full date on hover), no wrapping. |
 | 15 | P2 | Desktop: Chromium spell-check could fetch dictionaries. | Disabled at session level (the window already had it off). |
+| 16 | P2 | Found by the Windows CI at 150 % on a 1024 × 768 screen (683 CSS px): the page scrolled sideways (up to 237 px with the IPN example; 10 px at 910 px = 1366 px screen at 150 %). Cause: visually hidden table labels escaped their scroll containers. | Scroll containers are positioned; no page overflow at 683 and 910 px (regression step in the walkthroughs). |
 
 Checked and found correct (no change needed): decimal commas in cells and pastes; mg / kg units; tiny (µg) and
 huge (t) batches use exponent notation; removing a referenced material and undo/redo; quick calculation turned
