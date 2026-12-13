@@ -158,10 +158,10 @@ const KIND_STYLE: Record<ResultKind, string> = {
   empirical: 'bg-amber-50 text-amber-800 ring-amber-200',
   unknown: 'bg-rose-50 text-rose-700 ring-rose-200',
 };
-const KIND_LABEL: Record<ResultKind, string> = { exact: 'Exact', theoretical: 'Theory', empirical: 'Empirical', unknown: 'Needs experiment' };
+const KIND_LABEL: Record<ResultKind, string> = { exact: 'Exact', theoretical: 'Ideal theory', empirical: 'Empirical', unknown: 'Needs experiment' };
 export const KIND_HELP: Record<ResultKind, string> = {
   exact: 'Exact: arithmetic on the entered quantities and properties — no model.',
-  theoretical: 'Theoretical: prediction of an idealized model under its stated assumptions; not a measured property.',
+  theoretical: 'Ideal theory: prediction of an idealised model under its stated assumptions; not a measured property. Real systems can deviate in either direction.',
   empirical: 'Empirical: depends on user-supplied empirical parameters (e.g. reactivity ratios).',
   unknown: 'Cannot be predicted from the formulation; requires experimental investigation.',
 };

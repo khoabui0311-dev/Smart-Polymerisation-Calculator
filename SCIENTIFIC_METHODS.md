@@ -121,7 +121,8 @@ reactions (loops) in finite species, no side reactions, A reacts only with B.
 **Gel point**: `p_A,c · p_B,c · B_A · B_B = 1` with `p_B = r p_A` when A is limiting, so
 `p_lim,c = 1 / √(r · B_lim · B_ex)`. If `p_lim,c > 1` the system **cannot gel**, even at full conversion.
 Stoichiometric A2 + B3: `p_c = 1/√2 = 0.7071`. Carothers/Pinner (`p_c = 2/f_av`, `f_av = 2 eq_lim / N`) is shown
-for comparison; it overestimates p_c because it is a number-average criterion.
+for comparison; it gives a higher p_c than Flory–Stockmayer because it is a number-average criterion (a
+statement about the two theories, not about experiment).
 
 **Macosko–Miller (recursive)** — pre-gel weight-average molar mass (A–B and A–A); post-gel: the probability
 `P` that a bond looking out from a site leads to a finite chain solves `P_A = 1 − p_A + p_A Σ_j w_{B,j} P_B^{f_j−1}`
@@ -129,6 +130,8 @@ for comparison; it overestimates p_c because it is a number-average criterion.
 junctions (`X_m`, m ≥ 3 infinite arms, binomial in `1 − P`), elastically active strands `ν = ½ Σ m X_m`, cycle
 rank `ξ = ν − μ`, `M_c = 1/ν` (g/mol per strand, per gram of network). A–A homo-condensation (silanols):
 `α_c = 1/(f_w − 1)`. Cyclotrimerization: `α_c = 1/(2(f_w − 1))` for the group conversion.
+
+**How to read the ideal gel point.** Observed gel points may deviate from the ideal prediction — earlier or later — because of cyclization, unequal or substitution-dependent reactivity, reaction selectivity and side reactions, phase separation, vitrification and other non-ideal effects. The ideal value is a reference point, not a bound. (Cyclization alone tends to delay gelation, but unequal reactivity, selectivity or phase separation can shift it in either direction, so no general direction is claimed.)
 
 **Gel ≠ vitrification ≠ full cure.** Vitrification depends on Tg(conversion) and cure temperature and is
 always labelled "needs experiment". Conversion-dependent values are only shown at a conversion the user
@@ -226,7 +229,8 @@ off by their mass difference (negligible for DP ≫ 1). Đ is never predicted.
 - Volume calculations assume additive volumes.
 - Stage coupling of multi-step systems is applied in the group ledger; network predictions of each subsystem
   are computed for that subsystem alone.
-- No cyclization, unequal reactivity (e.g. primary vs secondary amine N–H) or substitution effects.
+- No cyclization, unequal reactivity (e.g. primary vs secondary amine N–H) or substitution effects. Measured gel
+  points, sol fractions and crosslink densities can therefore differ from the ideal values in either direction.
 - No kinetics, Tg (Fox, Gordon–Taylor, DiBenedetto), Flory–Huggins or Flory–Rehner swelling models yet.
 
 ## 15. References

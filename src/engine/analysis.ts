@@ -246,7 +246,7 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
     const cp = carothersPinnerGel(eqLim, N0);
     gel.push(
       cp.reachable
-        ? theo('carGel', `Carothers/Pinner gel conversion (limiting ${limIsA ? labA : labB})`, cp.pc, '', 'Carothers (mean-field)', `f_av = 2·eq_lim/N = ${cp.fav.toFixed(4)}; overestimates p_c`)
+        ? theo('carGel', `Carothers/Pinner gel conversion (limiting ${limIsA ? labA : labB})`, cp.pc, '', 'Carothers (mean-field)', `f_av = 2·eq_lim/N = ${cp.fav.toFixed(4)}; higher than Flory–Stockmayer (number-average criterion)`)
         : { key: 'carGel', label: 'Carothers/Pinner gel point', kind: 'theoretical', model: 'Carothers (mean-field)', text: `Not reached (f_av = ${cp.fav.toFixed(4)} ≤ 2).` },
     );
   }
@@ -310,12 +310,12 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
       const pg = macoskoMillerPostGelAB(A.species, B.species, pA, pB);
       const mNet = reactingMass - byMass;
       items.push({ key: `${tag}gel`, label: 'State', kind: 'theoretical', model: 'Flory–Stockmayer', text: 'Beyond the ideal gel point (network formed)' });
-      items.push(theo(`${tag}wsol`, 'Ideal sol fraction', pg.solFraction, '', 'Macosko–Miller (ideal)', 'Upper bound for extractables of an ideal network; real values are higher (cyclization, side reactions).'));
+      items.push(theo(`${tag}wsol`, 'Ideal sol fraction', pg.solFraction, '', 'Macosko–Miller (ideal)', 'Ideal value; measured extractables can differ (cyclization, unequal reactivity, side reactions, incomplete conversion).'));
       if (pg.integerFunctionality) {
         const nu = mmolPerG(pg.strands, mNet);
         const mu = mmolPerG(pg.junctions, mNet);
         items.push(theo(`${tag}mu`, 'Elastically effective junctions μ_e', mu, 'mmol/g', 'Macosko–Miller (ideal)', 'Junctions with ≥ 3 paths to the gel'));
-        items.push(theo(`${tag}nu`, 'Elastically active strands ν_e', nu, 'mmol/g', 'Macosko–Miller (ideal)', 'Ideal upper estimate; NOT an experimentally measured crosslink density'));
+        items.push(theo(`${tag}nu`, 'Elastically active strands ν_e', nu, 'mmol/g', 'Macosko–Miller (ideal)', 'Ideal estimate (loops, dangling ends and entanglements are not counted); NOT an experimentally measured crosslink density'));
         items.push(theo(`${tag}xi`, 'Cycle rank ξ = ν_e − μ_e', mmolPerG(pg.cycleRank, mNet), 'mmol/g', 'Phantom network'));
         if (nu && nu > 0) items.push(theo(`${tag}Mc`, 'Mc (ideal) = 1/ν_e', 1000 / nu, 'g/mol', 'Ideal network', 'Mass of network per elastically active strand'));
         const rho = f.analysis.networkDensity;
@@ -478,7 +478,7 @@ function analyzeChain(f: Formulation, ev: Evaluation, r: ReactionSystem, model: 
   const unk: ResultItem[] = [
     unknown('mn', 'Molecular weight / dispersity', 'Kinetics-controlled (initiation, termination, transfer); not predicted.'),
     unknown('gel', 'Gel point', 'Chain-growth gelation depends on primary chain length and cyclization; the Flory–Stockmayer step-growth result does not apply.'),
-    unknown('xld', 'Effective crosslink density', 'Requires measurement; primary cyclization and trapped radicals/pendant C=C make it lower than nominal.'),
+    unknown('xld', 'Effective crosslink density', 'Requires measurement; primary cyclization, pendant C=C and trapped radicals make it differ from the nominal value.'),
   ];
   const sections: ResultSection[] = [{ title: 'Composition (chain-growth)', items }, { title: 'Not predicted from formulation', items: unk }];
 

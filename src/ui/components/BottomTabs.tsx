@@ -264,7 +264,7 @@ export function GelTab({ res }: { res: CalculationResult }) {
               </ResponsiveContainer>
             </div>
             <p className="text-xs text-slate-500">
-              Ideal Flory–Stockmayer theory (no cyclization, equal reactivity). Gaps mean no gel is possible at that ratio, even at complete conversion of the limiting group. Gelation ≠ vitrification ≠ full cure.
+              Ideal Flory–Stockmayer theory (no cyclization, equal reactivity). Measured gel points can lie on either side of this curve (cyclization, unequal reactivity, selectivity, phase separation). Gaps mean no gel is possible at that ratio, even at complete conversion of the limiting group. Gelation ≠ vitrification ≠ full cure.
             </p>
           </div>
         );

@@ -171,7 +171,7 @@ export const REACTION_MODELS: ReactionModel[] = [
     ],
     limitations: [
       'Etherification (epoxide–OH) and homopolymerization are neglected; relevant with excess epoxide, tertiary-amine or high-temperature cures.',
-      'Real primary/secondary N–H reactivity ratios (often 0.2–0.7) shift the gel point slightly; vitrification may stop conversion before gelation.',
+      'Real primary/secondary N–H reactivity ratios (often 0.2–0.7) shift the gel point; vitrification may stop conversion before gelation.',
     ],
     references: ['Pascault, J.-P. et al. Thermosetting Polymers; Marcel Dekker, 2002.'],
   }),
@@ -495,7 +495,7 @@ export const REACTION_MODELS: ReactionModel[] = [
     produces: [{ group: 'siloxane', perBond: 1 }],
     assumptions: ['Ideal random A_f homo-condensation; equal reactivity; no cyclization.'],
     limitations: [
-      'Sol–gel systems cyclize extensively; the ideal gel point α_c = 1/(f_w − 1) is a lower bound.',
+      'Sol–gel systems cyclize extensively and condensation reactivity depends on substitution; observed gel points can deviate strongly from the ideal α_c = 1/(f_w − 1).',
       'Alkoxysilane hydrolysis is not modelled — enter silanol content directly.',
     ],
     outputs: ['Silanol concentration', 'Group-weighted functionality', 'Ideal gel conversion α_c = 1/(f_w − 1)', 'Water released'],

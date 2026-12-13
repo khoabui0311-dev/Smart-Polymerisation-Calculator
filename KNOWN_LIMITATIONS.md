@@ -17,7 +17,7 @@
 ## Scientific scope
 
 - Network predictions are ideal (Flory–Stockmayer / Macosko–Miller): no cyclization, equal reactivity, no
-  substitution effects. Real gel points are later than predicted.
+  substitution effects. Observed gel points may deviate from the ideal prediction — earlier or later — because of cyclization, unequal or substitution-dependent reactivity, reaction selectivity and side reactions, phase separation, vitrification and other non-ideal effects. The ideal value is a reference point, not a bound.
 - No kinetics, Tg, vitrification, viscosity, pot life, swelling (Flory–Rehner) or mechanical property
   predictions; values that need experiments are labelled *needs experiment*.
 - Epoxy–anhydride: stoichiometry only (gel point and network not predicted); etherification not modelled.

@@ -64,7 +64,7 @@ export function fmtItem(it: ResultItem, sig = 4): string {
 
 const KIND_MARK: Record<string, { text: string; cls: string } | undefined> = {
   exact: undefined,
-  theoretical: { text: 'model', cls: 'text-indigo-600' },
+  theoretical: { text: 'ideal theory', cls: 'text-indigo-600' },
   empirical: { text: 'empirical', cls: 'text-amber-700' },
   unknown: { text: 'needs experiment', cls: 'text-rose-700' },
 };
@@ -73,6 +73,10 @@ const KIND_MARK: Record<string, { text: string; cls: string } | undefined> = {
 export function ResultList({ sections, sig = 4 }: { sections: ResultSection[]; sig?: number }) {
   return (
     <div className="grid gap-x-10 gap-y-5 lg:grid-cols-2">
+      <p className="text-[11px] leading-snug text-slate-500 lg:col-span-2">
+        Unmarked values are <b className="font-medium text-slate-700">exact</b> (arithmetic on your entries). <span className="text-indigo-600">ideal theory</span>: prediction of an idealised model; measured values can differ in either direction.{' '}
+        <span className="text-amber-700">empirical</span>: uses parameters you supplied. <span className="text-rose-700">needs experiment</span>: cannot be predicted. Values from Lab records are your measurements.
+      </p>
       {sections.map((s) => (
         <section key={s.title}>
           <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{s.title}</h4>
