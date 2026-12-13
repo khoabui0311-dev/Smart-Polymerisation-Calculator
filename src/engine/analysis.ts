@@ -381,6 +381,14 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
     const ma = f.lines.some((l, j) => ev.lines[j].eq[r.id] && l.chemical.groups.some((g) => g.group === 'methacrylate'));
     if (ma) warnings.push('Methacrylates react very slowly in thiol-Michael additions; complete conversion is unlikely.');
   }
+  if (model.stoichiometryOnly) {
+    // The statistical A–B network theory does not describe this mechanism: keep the exact
+    // stoichiometry and group balance, withhold gel point / molar mass / network predictions.
+    const NETWORK = /(^|_)(Xn|Mn|XnCar|Mw|wsol|mu|nu|xi|Mc|nuV|Gaff|Gph|E)$|^(fsGel|carGel|pAc|pBc|gel)$/;
+    for (const sec of sections) sec.items = sec.items.filter((it) => !NETWORK.test(it.key));
+    sections.push({ title: 'Network predictions', items: [unknown('network', 'Gel point, molar mass and network structure', model.stoichiometryOnly)] });
+    return { reactionId: r.id, name: r.name, model, sections: sections.filter((x) => x.items.length), warnings };
+  }
   return { reactionId: r.id, name: r.name, model, sections, warnings, gelCurve };
 }
 

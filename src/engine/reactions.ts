@@ -62,6 +62,11 @@ export interface ReactionModel {
   outputs: string[];
   references: string[];
   custom?: boolean;
+  /**
+   * Set when the ideal A–B statistical network theory does not describe the mechanism: only the
+   * stoichiometry is computed and gel/network predictions are withheld with this explanation.
+   */
+  stoichiometryOnly?: string;
 }
 
 const WATER = { name: 'water', M: 18.015 };
@@ -172,6 +177,7 @@ export const REACTION_MODELS: ReactionModel[] = [
   }),
   step({
     id: 'epoxy_anhydride',
+    status: 'validated',
     produces: [{ group: 'ester', perBond: 1 }],
     name: 'Epoxy–anhydride (catalysed, alternating)',
     family: 'Epoxy',
@@ -180,9 +186,11 @@ export const REACTION_MODELS: ReactionModel[] = [
     sideB: { label: 'Anhydride', sites: [{ group: 'anhydride', sites: 1 }] },
     ratioNumerator: 'B',
     ratioName: 'anhydride : epoxide',
+    stoichiometryOnly:
+      'Not predicted for epoxy–anhydride: in the alternating chain-wise mechanism each anhydride bridges two epoxide-derived units, which the A–B step-growth statistics (one site per anhydride) cannot represent. Measure gel time / gel fraction experimentally.',
     assumptions: ['Strictly alternating epoxide/anhydride addition (anionic, tertiary-amine or imidazole catalysis).'],
     limitations: [
-      'This is a chain-wise (alternating) mechanism; the statistical step-growth gel point is an approximation only.',
+      'This is a chain-wise (alternating) mechanism; statistical step-growth gel-point and network predictions do not apply and are not shown (stoichiometry only).',
       'Etherification and catalyst-initiated homopolymerization are neglected; industrial A/E ratios of 0.85–1.0 are common.',
     ],
   }),
@@ -261,6 +269,7 @@ export const REACTION_MODELS: ReactionModel[] = [
   }),
   step({
     id: 'thiol_ene',
+    status: 'validated',
     produces: [{ group: 'thioether', perBond: 1 }],
     name: 'Thiol–ene (radical, non-homopolymerizable ene)',
     family: 'Thiol-X',
@@ -288,6 +297,7 @@ export const REACTION_MODELS: ReactionModel[] = [
   }),
   step({
     id: 'thiol_yne',
+    status: 'validated',
     name: 'Thiol–yne (radical)',
     family: 'Thiol-X',
     description:
@@ -367,6 +377,7 @@ export const REACTION_MODELS: ReactionModel[] = [
   }),
   step({
     id: 'polyesterification',
+    status: 'validated',
     produces: [{ group: 'ester', perBond: 1 }],
     name: 'Polyesterification (acid/anhydride + alcohol)',
     family: 'Condensation',
@@ -390,6 +401,7 @@ export const REACTION_MODELS: ReactionModel[] = [
   }),
   step({
     id: 'polyamidation',
+    status: 'validated',
     produces: [{ group: 'amide', perBond: 1 }],
     name: 'Polyamidation (acid + amine)',
     family: 'Condensation',
@@ -441,6 +453,7 @@ export const REACTION_MODELS: ReactionModel[] = [
   }),
   step({
     id: 'nipu',
+    status: 'validated',
     produces: [{ group: 'hydroxyurethane', perBond: 1 }],
     name: 'Cyclic carbonate–amine (non-isocyanate PU)',
     family: 'Isocyanate-free',
@@ -453,6 +466,7 @@ export const REACTION_MODELS: ReactionModel[] = [
   }),
   step({
     id: 'hydrosilylation',
+    status: 'validated',
     produces: [{ group: 'carbosilane', perBond: 1 }],
     name: 'Hydrosilylation (Si–H + vinyl)',
     family: 'Silicone',
@@ -605,7 +619,7 @@ export const REACTION_MODELS: ReactionModel[] = [
     family: 'Ring-opening',
     mechanism: 'living',
     controlGroup: 'hydroxyl',
-    status: 'implemented',
+    status: 'validated',
     description:
       'Initiated ROP of lactones/lactides/cyclic carbonates (e.g. Sn(Oct)₂ / alcohol, organocatalysts). Control-agent lines are the initiators; each initiator OH starts one chain.',
     polymerizable: [{ group: 'cyclic_ester', sites: 1 }],
@@ -619,11 +633,14 @@ export const REACTION_MODELS: ReactionModel[] = [
     name: 'Ring-opening metathesis polymerization (ROMP)',
     family: 'Ring-opening',
     mechanism: 'living',
-    status: 'implemented',
+    status: 'validated',
     description: 'Living ROMP of strained cyclic olefins with a well-defined initiator (control-agent line; one chain per initiator molecule).',
     polymerizable: [{ group: 'cyclic_olefin', sites: 1 }],
     assumptions: ['Fast, complete initiation (k_i ≥ k_p); one chain per initiator molecule.'],
-    limitations: ['Slow initiation (e.g. Grubbs I with norbornenes) and secondary metathesis invalidate the ideal Mn.'],
+    limitations: [
+      'Slow initiation (e.g. Grubbs I with norbornenes) and secondary metathesis invalidate the ideal Mn.',
+      'Theoretical Mn adds the whole initiator molar mass; in ROMP only the alkylidene end group (and the quenching end group, e.g. from ethyl vinyl ether) remains in the chain. For low DP correct Mn for the actual end groups.',
+    ],
     outputs: ['[M]₀ : [initiator]₀', 'Target DP and theoretical Mn at conversion p'],
     references: ['Bielawski, C. W.; Grubbs, R. H. Prog. Polym. Sci. 2007, 32, 1–29.'],
   },
