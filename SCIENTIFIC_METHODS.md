@@ -179,31 +179,45 @@ activation yield` (yield user-supplied; never assumed 100 %). No relaxation-time
 | General | No reaction (mass-based) | none | validated |
 | Step-growth | Generic / custom A–B | step | validated |
 | Epoxy | Epoxy–amine | step | validated |
-| Epoxy | Epoxy–anhydride, –acid, –thiol, –phenol, –hydroxyl | step | implemented |
+| Epoxy | Epoxy–anhydride (stoichiometry only, see below) | step | validated |
+| Epoxy | Epoxy–acid, –thiol, –phenol, –hydroxyl | step | implemented |
 | Thiol-X | Thiol–acrylate (thiol-Michael) | step | validated |
-| Thiol-X | Thiol–ene (radical), thiol–yne, thiol–isocyanate | step | implemented |
+| Thiol-X | Thiol–ene (radical), thiol–yne | step | validated |
+| Thiol-X | Thiol–isocyanate | step | implemented |
 | Michael | Aza-Michael (amine–acrylate) | step | implemented |
 | Isocyanate | Isocyanate–polyol | step | validated |
 | Isocyanate | Isocyanate–amine | step | implemented |
-| Condensation | Polyesterification, polyamidation | step | implemented |
+| Condensation | Polyesterification, polyamidation | step | validated |
 | Vitrimer | Vinylogous urethane | step | validated |
 | Vitrimer | Imine | step | implemented |
-| Isocyanate-free | Cyclic carbonate–amine (NIPU) | step | implemented |
-| Silicone | Hydrosilylation | step | implemented |
+| Isocyanate-free | Cyclic carbonate–amine (NIPU) | step | validated |
+| Silicone | Hydrosilylation | step | validated |
 | Silicone / sol–gel | Silanol condensation (A–A) | self | validated |
 | Homopolymerization | Cyclotrimerization | trimerization | implemented |
 | Chain-growth | Free radical (nominal quantities only) | chain | implemented |
 | Controlled radical | RAFT, ATRP | living | validated |
 | Controlled radical | NMP | living | implemented |
-| Ring-opening | ROP, ROMP | living | implemented |
+| Ring-opening | ROP, ROMP | living | validated |
 | Chain-growth | Ionic polymerization | catalog | planned (formulation arithmetic only) |
 | Homopolymerization | Benzoxazine, bismaleimide | catalog | planned (formulation arithmetic only) |
 
 *Validated* = the model's numerical outputs are checked against independent analytical reference cases in the
 automated test suite. *Implemented* = same verified engine, standard equations, but no family-specific
-reference case yet. *Planned* = no predictions exposed.
+reference case yet. *Planned* = no predictions exposed. The family-specific cases are listed in
+VALIDATION_REPORT §3b.
 
-## 14. Known limitations (v1.0)
+**Epoxy–anhydride is stoichiometry only.** Each anhydride reacts with two epoxide-derived units in the
+alternating, chain-wise (anionic) mechanism; the A–B step-growth statistics, which count one site per
+anhydride, cannot represent this and would wrongly predict that DGEBA + anhydride never gels. PolyLab therefore
+gives the exact stoichiometry (A/E ratio, phr, ester linkages, mass balance) and states that gel point, molar
+mass and network structure are not predicted. Etherification (epoxide homopolymerisation) under the
+accelerator is not modelled either.
+
+**ROMP / ROP molar mass.** M̄n = M(initiator or control agent) + DP·M(monomer) counts the whole initiator
+molecule as end group. For ROMP the real end groups are the alkylidene fragment and the quench agent, so M̄n is
+off by their mass difference (negligible for DP ≫ 1). Đ is never predicted.
+
+## 14. Known limitations
 
 - M̄w is computed by Macosko–Miller for A–B and A–A systems; it is not computed for systems containing AB-type
   molecules (both groups on one molecule) — FS/MM are skipped for those and reported as such.

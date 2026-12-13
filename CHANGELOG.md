@@ -3,6 +3,40 @@
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow
 semantic versioning.
 
+## [1.2.0-rc.1] — 2026-12-13 — Release candidate
+
+### Added
+- **Windows desktop app** (Electron): installer (per-user NSIS, shortcuts, choice of folder) and portable
+  `.exe`; starts without a terminal; fully offline (internet requests blocked, page sandboxed without Node.js);
+  data in `%APPDATA%\PolyLab AI`, kept on uninstall; Save-as dialog for exports and backups; *File → Open data
+  folder*; *Help → About* with version; window title with version; single instance; app icon.
+- GitHub Actions workflow `windows-build.yml`: builds both executables on Windows, runs the tests and a desktop
+  smoke test against the packaged `.exe`, uploads the files with SHA-256 checksums.
+- Spreadsheet: paste a block of cells from Excel into the mass / wt % / mmol / volume columns; select rows with
+  Shift+↑↓ or Shift+click and copy them as tab-separated text.
+- *Replace with another material…* in the row menu (keeps the row's amount or target).
+- Material search shows molar mass / Mn and functional groups for each match.
+- Chemistry warnings (e.g. thiol–ene with acrylates, multifunctional ROP monomer) are shown in the always-visible
+  line under the results ("Check:").
+- Settings → About (version, desktop/browser); wording "on this computer" in the desktop app.
+- Reference cases for nine reaction families (epoxy–anhydride, polyester, polyamide, thiol–ene, thiol–yne, NIPU,
+  hydrosilylation, ROP, ROMP) and twelve practical workflows; import/export, backup, persistence and migration
+  round-trip tests (134 tests in total); accessibility audit (axe-core) and new interactions in the browser e2e;
+  desktop e2e. Documents: USER_GUIDE.md, KNOWN_LIMITATIONS.md, screenshots in `docs/screenshots/`.
+
+### Changed
+- Model status *validated* for epoxy–anhydride (stoichiometry only), polyesterification, polyamidation,
+  thiol–ene, thiol–yne, NIPU, hydrosilylation, ROP and ROMP.
+- Dialogs keep keyboard focus inside, close with Escape and return focus; menus support arrow keys.
+- Secondary text contrast raised to WCAG AA; tables have labelled action columns.
+
+### Fixed
+- Epoxy–anhydride reported "no gelation" from A–B statistics that cannot describe its alternating mechanism; gel
+  point and network predictions are now withheld with an explanation.
+- Chemical-library CSV export lost measured equivalent weights and AHEW (groups now `id:count@EW`, new `ahew`
+  column; older files still import).
+- The material search box lacked `aria-controls`/`aria-activedescendant` while open.
+
 ## [1.1.0] — 2026-12-13 — UX redesign
 
 Product redesign of the interface; the calculation engine, saved data format and exports are unchanged.

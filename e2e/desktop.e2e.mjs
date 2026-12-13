@@ -57,6 +57,8 @@ try {
     const title = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle());
     assert.equal(title, `PolyLab AI ${pkg.version}`);
     assert.equal(await app.evaluate(({ app }) => app.getVersion()), pkg.version);
+    // The app name decides the data folder (%APPDATA%\PolyLab AI on Windows).
+    assert.equal(await app.evaluate(({ app }) => app.getName()), 'PolyLab AI');
     assert.ok(win.url().startsWith('app://polylab/'), win.url());
     await win.getByText('your data stay on this computer').waitFor();
   });

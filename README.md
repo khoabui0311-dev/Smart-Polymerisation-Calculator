@@ -1,13 +1,13 @@
 # PolyLab AI — Polymer Formulation & Reaction Design Studio
 
-PolyLab AI is a local-first web application for designing polymer formulations from **targets** rather than
+PolyLab AI is a local-first application — a Windows desktop app and a browser version — for designing polymer formulations from **targets** rather than
 from masses. You state what you want — batch size, functional-group ratio, molar ratios, mol % substitutions,
 catalyst loadings, wt %/phr, solids content, stock-solution concentrations — and a constraint solver computes
 every dispensed amount, the mass balance, and the theoretical polymer/network quantities that are valid for the
 chosen reaction model.
 
-- **No accounts, no cloud database, no paid API.** All data stay in your browser (localStorage) and can be
-  exported as a JSON backup.
+- **No accounts, no cloud database, no paid API, works offline.** All data stay on your computer (desktop app)
+  or in your browser (browser version) and can be exported as a JSON backup.
 - **Unknown stays unknown.** The software never invents chemical properties. A calculation that needs a missing
   property is refused with an explanation.
 - **Every result is classified** as *exact* (arithmetic), *theoretical* (idealised model, assumptions stated),
@@ -15,13 +15,16 @@ chosen reaction model.
 
 > PolyLab AI is independent of VitriFit / KPA and does not read or modify those projects.
 
-## How it works (v1.1)
+![Workspace](docs/screenshots/workspace.png)
+
+## How it works
 
 Open **Formulations** and choose *Quick calculation* (type materials and the amounts you know — mass
 fractions, moles and totals update as you type) or *Design formulation* (name, reaction, batch size — then add
 materials and targets such as "NH₂ : AcAc ratio 1.05" or "TREN 30 % of NH₂ equivalents"). The materials table
 works like a spreadsheet: type in cells, move with Enter/arrows, paste rows from Excel, lock values, undo.
-Scientific analysis and full calculation details are one click away. See [UX_DESIGN.md](UX_DESIGN.md).
+Scientific analysis and full calculation details are one click away. Short guide for lab use:
+[USER_GUIDE.md](USER_GUIDE.md); design rationale: [UX_DESIGN.md](UX_DESIGN.md).
 
 ## Features
 
@@ -39,13 +42,32 @@ Scientific analysis and full calculation details are one click away. See [UX_DES
 See [SCIENTIFIC_METHODS.md](SCIENTIFIC_METHODS.md) for equations and assumptions and
 [VALIDATION_REPORT.md](VALIDATION_REPORT.md) for the reference cases.
 
-## Install and run
+## Windows desktop app
+
+For daily lab use, download from the latest **Windows desktop build** run (GitHub → Actions → *Windows desktop
+build* → artifact *PolyLab-AI-windows*):
+
+- `PolyLab-AI-Setup-<version>.exe` — installer (per user, no administrator rights; Start-menu and desktop
+  shortcuts; choose the folder), or
+- `PolyLab-AI-<version>-portable.exe` — a single file that runs without installation (e.g. from a USB stick).
+
+No Node.js, Python, account or API key is needed. The app runs fully offline (requests to the internet are
+blocked) and stores its data in `%APPDATA%\PolyLab AI` — also for the portable version. Uninstalling keeps the
+data; *File → Open data folder* shows where they are. Make backups with *Settings → Export full backup*.
+The executables are not code-signed: on first start Windows SmartScreen may show "Windows protected your PC" →
+*More info* → *Run anyway*.
+
+Build it yourself (on Windows, or on Linux with Wine): `npm ci && npm run desktop:win` → files in `release/`.
+`npm run desktop` starts the desktop shell from source; `npm run desktop:dir` builds an unpacked app and
+`npm run e2e:desktop` tests it.
+
+## Browser version: install and run
 
 Requirements: Node.js ≥ 20.
 
 ```bash
 npm install
-npm run dev        # development server (http://localhost:5173)
+npm run dev        # development server (http://localhost:3000)
 npm test           # unit + reference-case tests (vitest)
 npm run typecheck  # TypeScript strict type check
 npm run build      # type check + production build into dist/
@@ -68,16 +90,22 @@ src/engine/    calculation engine (pure TypeScript, no UI): units, groups, react
 src/storage/   versioned local database, validation (zod), migrations, legacy import
 src/io/        CSV / XLSX / JSON / printable recipe export
 src/ui/        React UI (pages and components)
-tests/         vitest reference cases and model tests
-e2e/           Playwright browser workflow test
+tests/         vitest reference cases, reaction families, lab workflows, round trips, UX logic
+e2e/           Playwright browser workflow test (with accessibility audit) and desktop smoke test
+electron/      desktop shell (Electron main process)
+build/         app icon (SVG source, PNG, ICO)
+.github/       Windows build workflow
 ```
 
 ## Documentation
 
+- [USER_GUIDE.md](USER_GUIDE.md) — short guide for daily lab use
+- [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) — what the release candidate does not do or has not verified
 - [ROADMAP.md](ROADMAP.md) — milestones and future work
 - [PROGRESS.md](PROGRESS.md) — audit, current state, tests run, open issues
 - [SCIENTIFIC_METHODS.md](SCIENTIFIC_METHODS.md) — equations, applicability, references, model registry
 - [VALIDATION_REPORT.md](VALIDATION_REPORT.md) — reference cases with derivations and results
+- [UX_DESIGN.md](UX_DESIGN.md) — usability audit, interaction rules, accessibility
 - [CHANGELOG.md](CHANGELOG.md)
 
 ## Disclaimer

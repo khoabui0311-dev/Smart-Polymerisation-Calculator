@@ -298,7 +298,8 @@ export function assumptions(f: Formulation, res: CalculationResult): Assumption[
     if (ra.model.mechanism === 'none') continue;
     const name = f.reactions.find((r) => r.id === ra.reactionId)?.name ?? ra.model.name;
     for (const w of ra.warnings) {
-      if (/^No conversion stated/.test(w)) continue;
+      // Routine notes stay in the analysis panel: no stated conversion, inert additives assigned to the reaction.
+      if (/^No conversion stated|does not take part in this reaction/.test(w)) continue;
       out.push({ text: `${name}: ${w}`, lineIds: [], warn: true });
     }
   }

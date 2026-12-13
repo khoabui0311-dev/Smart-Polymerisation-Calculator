@@ -1,4 +1,4 @@
-# UX design (v1.1)
+# UX design (v1.1, refined in 1.2.0-rc.1)
 
 Principle: **complex science inside, simple experience outside.** PolyLab should feel like an intelligent
 formulation spreadsheet. The calculation engine was not changed by the redesign; only how it is presented and
@@ -117,4 +117,21 @@ These are design targets, not measured human results. The automated browser walk
 | Series without navigation | "Create series" dialog in the workspace. |
 | Export a recipe | Export menu in the header (print, Excel, CSV, JSON). |
 
-Not done: tests with real users; screen-reader audit; browsers other than Chromium.
+| Paste a block from Excel | Three amounts pasted into the mass column fill three rows (e2e step 26). |
+| Copy several rows | Shift+↓ selects rows; Ctrl+C gives tab-separated text (e2e step 26). |
+| Swap a material | Row menu → Replace; amount/target kept (e2e step 27). |
+| Keyboard-only dialogs | Tab trapped in dialogs, Escape closes, focus returns (e2e step 28). |
+
+### Release-candidate refinements (1.2.0-rc.1)
+
+- Spreadsheet: block paste into editable columns (extra columns counted and reported, negative or non-numeric
+  cells refused, rows beyond the table reported); row-range selection and copy; one hint line lists the keys.
+- Contextual editing: *Replace with another material…*; the material search shows M/Mn and groups so the right
+  grade is picked without opening the library.
+- Assumptions stay one line; chemistry warnings that change the interpretation are promoted to it ("Check:"),
+  routine notes (no stated conversion, inert additive) stay in the analysis panel.
+- Accessibility: axe-core rules (WCAG 2 A/AA) give 0 violations in 9 views; colour contrast of secondary text
+  raised; labelled action columns; `<h1>` in the workspace; a valid tab list; dialogs trap and restore focus;
+  menus use arrow keys; the combobox exposes its list and active option.
+
+Not done: tests with real users; screen-reader session; browsers other than Chromium.

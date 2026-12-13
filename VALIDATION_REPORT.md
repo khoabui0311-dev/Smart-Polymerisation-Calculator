@@ -1,4 +1,4 @@
-# Validation Report — PolyLab AI v1.0.0
+# Validation Report — PolyLab AI 1.2.0-rc.1 (release candidate)
 
 Date of the recorded run: 2026-12-13. Branch `claude/great-gauss-s1vxxe`.
 
@@ -10,10 +10,24 @@ reported as passing that was not run.
 | Check | Command | Result |
 | --- | --- | --- |
 | TypeScript strict type check | `npx tsc --noEmit -p .` | pass, 0 errors |
-| Unit / reference-case tests | `npx vitest run` | **77 passed / 77** (4 files; 65 engine/workflow + 12 UX-layer tests) |
-| Production build | `npm run build` (`tsc --noEmit && vite build`) | pass (bundle ≈ 1.0 MB, 306 kB gzip; Vite warns about chunk size > 500 kB) |
-| Browser end-to-end workflow | `npm run e2e` (Playwright + Chromium against `vite preview`) | **25 / 25 steps passed, 0 browser console/page errors** (v1.1 walkthrough) |
-| Mutation check | temporarily set primary-amine sites in epoxy–amine to 1 | 2 tests failed (Cases 3 and A) as expected; file restored, suite green |
+| Unit, reference-case and round-trip tests | `npx vitest run` | **134 passed / 134** (7 files, see table below) |
+| Production browser build | `npm run build` | pass (bundle ≈ 1.0 MB, ≈ 310 kB gzip; Vite chunk-size warning only) |
+| Browser end-to-end workflow | `npm run e2e` (Playwright + Chromium, production build) | **29 / 29 steps, 0 console/page errors** |
+| Accessibility audit | axe-core 4 inside `npm run e2e` (WCAG 2 A/AA rules) | **0 violations in 9 views** (home, workspace with analysis and details open, series dialog, replace-material dialog, library, new-material dialog, saved projects, settings, scientific methods) |
+| Desktop package (Linux, same Electron code) | `npm run desktop:dir` then `xvfb-run -a npm run e2e:desktop` | **8 / 8 steps, 0 renderer errors** |
+| Windows portable .exe, cross-built on Linux | `electron-builder --win portable --x64` | built (110 MB); PE inspection: x64 GUI executable (no console window), 7 icon sizes, version 1.2.0-rc.1 embedded. **Not executed** (no Windows here; Wine aborts in this container) |
+| Windows installer + portable on a real Windows runner | GitHub Actions `windows-build.yml` (windows-latest) | see §6 |
+| Mutation check (v1.0) | primary-amine sites in epoxy–amine set to 1 | 2 tests failed as expected; restored |
+
+| Test file | Tests | Content |
+| --- | --- | --- |
+| `reference-cases.test.ts` | 30 | specification cases 1–14, A–G |
+| `network-models.test.ts` | 17 | Carothers, FS, MM, Mayo–Lewis, living, silanol, mixed mode |
+| `reaction-families.test.ts` | 17 | nine reaction families, §3b |
+| `practical-workflows.test.ts` | 12 | lab workflows, §3c |
+| `io-roundtrip.test.ts` | 23 | import/export, backup, persistence, migration, §3d |
+| `workflow.test.ts` | 18 | series, actual records, versions, templates |
+| `ux.test.ts` | 17 | friendly messages, paste parsing, block paste |
 
 Tolerances: relative 1e-9 unless stated (helper `close(a, b, tol)` in `tests/helpers.ts`).
 
@@ -119,6 +133,65 @@ ATRP difunctional initiator (DP per arm); trifunctional silanol α_c = 0.5; radi
 quantities only and refuse M̄n/gel point; thiol–ene + acrylate mixed-mode warning; dual-cure group ledger;
 affine G only with density and temperature. **17 / 17 pass.**
 
+## 3b. Reaction-family reference cases (`tests/reaction-families.test.ts`)
+
+Expected values are derived by hand in the test file from stated molar masses and each family's own site
+counting, not from engine output. They check the reaction-specific stoichiometry and applicability, not only
+the mass balance.
+
+| Family | Case | Checked |
+| --- | --- | --- |
+| Epoxy–anhydride | DGEBA (M 340.42, EEW 170.21) + MHHPA (AEW 168.19), A/E = 0.90, 1-MI 1 phr | anhydride phr = r·AEW/EEW·100 = 88.9; phr basis explicit vs. default; no byproduct; ester linkages per g; **gel point and network predictions withheld** (see below) |
+| Polyesterification | adipic acid + 1,4-butanediol 1 : 1, p = 0.98 | X̄n = 50; water released; M̄n = (m − bonds·M_w)/(N₀ − bonds) |
+| Polyesterification | phthalic anhydride + glycerol | anhydride = two acid sites, 0.5 water per site; α_c = 1/√2 |
+| Polyamidation | adipic acid + HMDA 1 : 1 per NH₂, p = 0.99 | one NH₂ per COOH (not two N–H); X̄n = 100; M̄n with water removed |
+| Thiol–ene | TMPMP + TAIC (allyl), SH : ene = 1 | equimolar masses; p_c = 1/√((f_SH−1)(f_ene−1)) = 0.5; no mixed-mode warning |
+| Thiol–ene | TMPMP + TMPTA (acrylate) | mixed-mode (homopolymerisation) warning; shown in the always-visible line |
+| Thiol–yne | 1,7-octadiyne + EDDET | one alkyne = two thiol sites; p_c = 1/√3 |
+| NIPU | bis(cyclic carbonate) + HMDA | one NH₂ per carbonate; no byproduct; hydroxyurethane count |
+| Hydrosilylation | vinyl-PDMS Mn 6000 + PMHS Mn 2000 (8 Si–H), Si–H : vinyl = 1.5 | 30 g V-PDMS → 15 mmol Si–H → 3.75 g PMHS; vinyl conversion at gel 1/√(r·7) with r = 1/1.5; vinyl limiting |
+| ROP | L-lactide : BnOH 100 : 1, Sn(Oct)₂ 0.1, p = 0.9 | [M]/[I] 100; DP 90; M̄n = M_I + 90·M_LA; Đ not predicted |
+| ROP | 1,4-butanediol initiator | DP per arm 50, M̄n per molecule unchanged |
+| ROP | multifunctional monomer | warning that linear DP/M̄n are invalid |
+| ROMP | norbornene : initiator 200 : 1, p = 0.5 | DP 100; one chain per initiator molecule (note); limitation on end-group mass |
+
+**Defect found and fixed:** for epoxy–anhydride the generic A–B statistics (one site per anhydride) reported
+"No gelation: no component has f ≥ 3" for DGEBA + MHHPA, which is wrong — the chain-wise alternating
+mechanism gels. The model is now *stoichiometry only*: gel point, X̄n/M̄n and network items are withheld and
+replaced by an explanation. **ROMP:** M̄n includes the whole initiator molecule; real end groups (alkylidene
+fragment, quench agent) differ — stated as a limitation.
+
+## 3c. Practical workflows (`tests/practical-workflows.test.ts`)
+
+Monomer substitution (20 mol % of amine groups from TREN at constant NH₂ : AcAc 1.05); crosslinker-content
+screening 0–40 mol % via series (ratio held, monotonic); catalyst loading as mol % per epoxide (independent of
+batch size); photobase generator 2 mol % per thiol with maximum releasable base and a stated activation yield;
+photoacid generator (catalog model: arithmetic only, "no numerical predictions"); two-stage cure (thiol–Michael
+then radical, one acrylate line in both subsystems, group ledger); IPN 70 : 30; semi-IPN with a linear polymer
+at 30 wt % of solids; 40 % solids dispersion with a dry-binder target; 10 wt % catalyst stock; mol/L stock
+(refuses without solution density); rubber compound NR/SBR 70/30, N330 50, ZnO 5, stearic acid 2, S 1.75,
+CBS 1 phr, 200 g batch. **12 / 12 pass.**
+
+## 3d. Import/export, persistence and migration (`tests/io-roundtrip.test.ts`)
+
+A round trip passes only if the re-imported data give the **same calculation results**:
+
+- formulation JSON for each of the 6 templates: export → schema validation → import → identical masses and
+  identical analysis; foreign files rejected;
+- full backup with all templates, an edited formulation with revision history, a 3-member series, an actual
+  record, a custom group, a custom chemical with quotes and commas in its name and settings: export → restore
+  reproduces every record and every calculation; save → load → save is stable;
+- storage full: the write is reported and the previous data stay intact; backup from a newer schema refused;
+  migration adds missing built-in chemicals without touching user edits; corrupt storage kept aside;
+- chemical-library CSV: all built-in chemicals survive export → CSV text → import with identical properties;
+  semicolon/tab files and decimal commas; empty cells stay unknown; unknown groups reported;
+- recipe CSV and XLSX for each template contain exactly the on-screen rows; XLSX numbers stored as numbers
+  with full value.
+
+**Defect found and fixed:** the library CSV dropped measured equivalent weights (EEW, OH value…) and AHEW, so
+a material defined by EW lost its equivalents after export/import. Groups are now written as `id:count@EW`
+and an `ahew` column was added (older files still import).
+
 ## 4. End-to-end browser workflow (`e2e/workflow.e2e.mjs`)
 
 Run against the production build in headless Chromium (1440 × 900, then 1366 × 768, 1440 × 900, 1920 × 1080):
@@ -134,19 +207,47 @@ Ctrl+Z restores; 15. locking a calculated amount; 16. adding DBU and a new custo
 19. series of 5 ratios (0.8–1.2) generated and saved from the workspace; 20. CSV and Excel downloads from the
 header; 21. lab record + saved version; 22. library search, favourite, recently used, essentials-only new
 material form, CSV export; 23. Settings → scientific methods, `#/screening` redirect; 24. persistence across
-reload, series grouped; 25. screenshots at three resolutions with no horizontal overflow. Zero console or page
-errors.
+reload, series grouped; 25. data persist across reload; 26. three amounts pasted from Excel into the mass column, rows 1–2 selected
+with Shift+↓ and copied as tab-separated text; 27. a material replaced in place from its row menu (amount
+and target kept); 28. series dialog: Tab stays inside, Escape closes, focus returns to the button;
+29. axe-core audit of nine views, then screenshots at three resolutions with no horizontal overflow. Zero
+console or page errors.
 
 Defects found by the walkthrough and fixed: clicking a cell and typing appended instead of replacing; Enter on
 the total row did not confirm; merely visiting a cell during a conflict turned the calculated value into an
 entry; hover-only buttons were unreachable by keyboard/assistive technology; a ratio target with one side
-missing produced a generic error.
+missing produced a generic error. Release candidate: the material search box lacked `aria-controls` /
+`aria-activedescendant` while its list was open (found by axe in the replace dialog); colour contrast of
+secondary text; a tab list that contained a non-tab button; unlabeled action columns; no `<h1>` in the
+workspace; dialogs did not trap or restore focus; menus had no arrow-key navigation.
 
-## 5. Not validated / out of scope in v1.0
+## 5. Desktop application (`e2e/desktop.e2e.mjs`)
 
-- Family-specific reference cases for epoxy–anhydride/acid/phenol/hydroxyl, thiol–ene/yne/isocyanate,
-  aza-Michael, polyurea, polyester/polyamide, imine, NIPU, hydrosilylation, cyclotrimerization, NMP, ROP, ROMP
-  (status *implemented*; they share the validated step-growth/living engine).
-- No comparison against experimental gel points (real systems gel later than ideal FS because of
-  cyclization; earlier/later with unequal reactivity).
-- Accessibility audit and cross-browser testing (only Chromium was run).
+Run against the packaged Linux build (`release/linux-unpacked/polylab-ai`, Electron 45, same `electron/main.cjs`
+and same `dist/` as Windows) under Xvfb: window title "PolyLab AI 1.2.0-rc.1"; page served from `app://polylab`
+with no Node.js access; a fetch to the internet is refused; an example opens and calculates; data persist after
+quitting and relaunching; Settings → backup writes a JSON file containing the formulation; reset, then restore
+from that file brings it back; screenshot. **8 / 8 pass.**
+
+Defect found and fixed: the offline request filter also blocked the app's own files (blank window).
+
+## 6. Windows
+
+- Cross-built on Linux: portable `.exe` (inspected, not run). The NSIS installer could not be finished on
+  Linux because Wine aborts in this container.
+- `.github/workflows/windows-build.yml` builds the installer and the portable `.exe` on `windows-latest`,
+  runs type check + unit tests, launches the packaged `PolyLab AI.exe` with the desktop e2e (same 8 steps) and
+  uploads the `.exe` files with SHA-256 checksums. Result of the run for this release candidate: WINDOWS_CI_RESULT
+
+**Not verified by a person on Windows:** installer wizard screens, Start-menu/desktop shortcuts, uninstall,
+SmartScreen behaviour (the executables are not code-signed, so Windows shows "Windows protected your PC" →
+*More info* → *Run anyway*), high-DPI scaling, printing to a real printer.
+
+## 7. Not validated / out of scope
+
+- Family-specific reference cases are still missing for epoxy–acid/phenol/hydroxyl/thiol, thiol–isocyanate,
+  aza-Michael, isocyanate–amine, imine, cyclotrimerization and NMP (status *implemented*: they share the
+  validated engine).
+- No comparison against experimental gel points (cyclization, unequal reactivity).
+- Only Chromium (browser) and Electron/Chromium (desktop) were run; Firefox and Safari were not tested.
+- No screen-reader session with a real user; no usability test with lab users.

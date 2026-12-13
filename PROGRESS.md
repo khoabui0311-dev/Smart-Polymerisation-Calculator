@@ -1,23 +1,26 @@
 # Progress
 
-## Current state (2026-12-13) — v1.1.0 (UX redesign)
+## Current state (2026-12-13) — 1.2.0-rc.1 (release candidate)
 
-All milestones 0–6 of the mission are implemented on branch `claude/great-gauss-s1vxxe`. The application is a
-local-first React/TypeScript single-page app with a pure TypeScript calculation engine.
+Branch `claude/great-gauss-s1vxxe`. Local-first React/TypeScript application with a pure TypeScript calculation
+engine, delivered as a browser build and a Windows desktop app (Electron). Earlier stages: v1.0.0 (engine and
+first UI), v1.1.0 (UX redesign, see [UX_DESIGN.md](UX_DESIGN.md)).
 
-### Checks actually run in this session
+### Checks actually run for the release candidate
 
 | Check | Result |
 | --- | --- |
 | `npx tsc --noEmit -p .` | pass |
-| `npx vitest run` | 77 / 77 tests pass |
+| `npx vitest run` | 134 / 134 tests pass (7 files) |
 | `npm run build` | pass (chunk-size warning only) |
-| `npm run e2e` (Chromium, production build) | 25 / 25 steps pass, 0 browser errors |
-| Visual review of screenshots (1366×768, 1440×900, 1920×1080) | no horizontal overflow; issues found and fixed are listed in VALIDATION_REPORT §4 |
+| `npm run e2e` (Chromium, production build) | 29 / 29 steps, 0 browser errors, 0 axe-core violations in 9 views |
+| Desktop e2e on the packaged Linux build (Xvfb) | 8 / 8 steps |
+| Windows portable `.exe` cross-built on Linux | built and inspected (x64 GUI, icon, version); not run |
+| Windows CI (`windows-build.yml`, windows-latest) | see VALIDATION_REPORT §6 |
+| Visual review of screenshots (1366×768, 1440×900, 1920×1080, desktop window) | no overflow; one noisy warning found and removed |
 
-Details: [VALIDATION_REPORT.md](VALIDATION_REPORT.md). UX audit, information architecture and interaction
-rules of the v1.1 redesign: [UX_DESIGN.md](UX_DESIGN.md). Not done: tests with real users, screen-reader audit,
-browsers other than Chromium.
+Details: [VALIDATION_REPORT.md](VALIDATION_REPORT.md). Limitations and unverified items:
+[KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md). User guide: [USER_GUIDE.md](USER_GUIDE.md).
 
 ## Milestone 0 — repository audit (findings)
 
@@ -47,21 +50,9 @@ Starting point: commit `196c346` (local tag `baseline-prototype-196c346`, histor
 | 4 UI | Home, workspace (left set-up panel, editable table, live results, bottom tabs), library, screening, saved, methods, settings | done |
 | 5 Records, series, export | lab records, versions, series, CSV/XLSX/JSON/recipe | done |
 | 6 Validation & docs | 65 tests, e2e, six documents | done |
+| 7 UX redesign (v1.1) | four destinations, quick/design entry, spreadsheet table, friendly status | done |
+| 8 Release candidate (1.2.0-rc.1) | reaction-family and workflow cases, round trips, accessibility, block paste, Windows app | done |
 
 ## Known issues / limitations
 
-- JS bundle ≈ 1 MB (recharts + app); acceptable for a local tool; code splitting not yet done.
-- Many form labels are visual only (not programmatically associated); key controls carry `aria-label`s.
-  A full accessibility pass is pending.
-- Model families marked *implemented* lack family-specific reference cases (see SCIENTIFIC_METHODS §13).
-- See SCIENTIFIC_METHODS §14 for scientific limitations (no cyclization, unequal reactivity, AB-type
-  molecules in FS/MM, additive volumes, no Tg/kinetics models).
-- Copy/paste: the table can be copied as TSV and actual masses can be pasted as a column; pasting a whole
-  formulation table from Excel into the workspace is not implemented.
-- Only Chromium was tested end-to-end.
-
-## Next task
-
-Add family-specific reference cases (epoxy–anhydride with accelerator stoichiometry, polyesterification with
-water removal, thiol–yne, NIPU) to promote those models to *validated*; then accessibility labels and bundle
-splitting. See [ROADMAP.md](ROADMAP.md).
+See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) (single, current list) and SCIENTIFIC_METHODS §14.
