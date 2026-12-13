@@ -14,6 +14,7 @@ import { nowIso } from '../engine';
 export type Route =
   | { page: 'home' }
   | { page: 'workspace'; id: string }
+  | { page: 'weigh'; id: string }
   | { page: 'library' }
   | { page: 'saved' }
   | { page: 'methods' }
@@ -24,6 +25,8 @@ export function parseHash(hash: string): Route {
   switch (p[0]) {
     case 'workspace':
       return p[1] ? { page: 'workspace', id: decodeURIComponent(p[1]) } : { page: 'home' };
+    case 'weigh':
+      return p[1] ? { page: 'weigh', id: decodeURIComponent(p[1]) } : { page: 'home' };
     case 'library':
       return { page: 'library' };
     case 'screening':
@@ -44,6 +47,8 @@ export function routeHash(r: Route): string {
   switch (r.page) {
     case 'workspace':
       return `#/workspace/${encodeURIComponent(r.id)}`;
+    case 'weigh':
+      return `#/weigh/${encodeURIComponent(r.id)}`;
     default:
       return `#/${r.page}`;
   }

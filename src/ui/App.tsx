@@ -4,6 +4,7 @@ import { useStore, type Route } from './store';
 import { HomePage } from './pages/Home';
 import { LibraryPage } from './pages/Library';
 import { WorkspacePage } from './pages/Workspace';
+import { WeighPage } from './pages/Weigh';
 import { SavedPage } from './pages/Saved';
 import { MethodsPage } from './pages/Methods';
 import { SettingsPage } from './pages/Settings';
@@ -11,7 +12,7 @@ import { SettingsPage } from './pages/Settings';
 export function App() {
   const { route, navigate, notices, dismissNotice, saveError } = useStore();
   const nav: { label: string; r: Route; active: boolean }[] = [
-    { label: 'Formulations', r: { page: 'home' }, active: route.page === 'home' || route.page === 'workspace' },
+    { label: 'Formulations', r: { page: 'home' }, active: route.page === 'home' || route.page === 'workspace' || route.page === 'weigh' },
     { label: 'Chemical Library', r: { page: 'library' }, active: route.page === 'library' },
     { label: 'Saved Projects', r: { page: 'saved' }, active: route.page === 'saved' },
     { label: 'Settings', r: { page: 'settings' }, active: route.page === 'settings' || route.page === 'methods' },
@@ -61,6 +62,7 @@ export function App() {
         {route.page === 'home' && <HomePage />}
         {route.page === 'library' && <LibraryPage />}
         {route.page === 'workspace' && <WorkspacePage key={route.id} id={route.id} />}
+        {route.page === 'weigh' && <WeighPage key={route.id} id={route.id} />}
         {route.page === 'saved' && <SavedPage />}
         {route.page === 'methods' && <MethodsPage />}
         {route.page === 'settings' && <SettingsPage />}

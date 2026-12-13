@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Undo2, Redo2, Layers, Save, Download, MoreHorizontal, Copy, Trash2, Printer, ChevronRight, CheckCircle2, AlertTriangle, XCircle, Info, Plus, X, ArrowLeft } from 'lucide-react';
+import { Undo2, Redo2, Layers, Save, Download, MoreHorizontal, Copy, Trash2, Printer, Scale, ChevronRight, CheckCircle2, AlertTriangle, XCircle, Info, Plus, X, ArrowLeft } from 'lucide-react';
 import { useStore, download, safeFileName, openPrint } from '../store';
 import type { Constraint, Formulation, FormulationLine, ReactionSystem } from '../../engine/types';
 import { calculate, C, formatSig, fromBase, getReactionModel, groupInventory, groupRegistry, isPredictive, newLine, newReactionSystem, REACTION_MODELS, describeConstraint, type CalculationResult } from '../../engine';
@@ -122,6 +122,19 @@ function Workspace({ f }: { f: Formulation }) {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       const k = e.key.toLowerCase();
+      if (k === 's' && !e.shiftKey) {
+        // Ctrl+S: save a named version (the working state is always saved automatically)
+        e.preventDefault();
+        (document.activeElement as HTMLElement | null)?.blur();
+        setSaveNote((n) => n ?? '');
+        return;
+      }
+      if (k === 'p' && !e.shiftKey) {
+        e.preventDefault();
+        (document.activeElement as HTMLElement | null)?.blur();
+        printRef.current();
+        return;
+      }
       if (k !== 'z' && k !== 'y') return;
       const el = document.activeElement as HTMLElement | null;
       const isText = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
@@ -174,7 +187,9 @@ function Workspace({ f }: { f: Formulation }) {
     }
     if (kind === 'json') download(`${base}.polylab.json`, formulationJSON(f), 'application/json');
     if (kind === 'print') openPrint(recipeHTML(f, res, { decimals: dec }));
-  };
+  };  const printRef = useRef(() => exportAs('print'));
+  printRef.current = () => exportAs('print');
+
 
   const stale = staleLines(db, f);
 
@@ -210,13 +225,44 @@ function Workspace({ f }: { f: Formulation }) {
               onBlur={(e) => e.target.value !== (f.sampleId ?? '') && apply({ ...f, sampleId: e.target.value || undefined })}
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
             />
+            <label htmlFor="project" className="ml-3">
+              Project
+            </label>
+            <input
+              id="project"
+              list="project-names"
+              className="w-48 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 hover:border-slate-200 focus:border-teal-600 focus:bg-white focus:outline-none"
+              defaultValue={f.project ?? ''}
+              placeholder="—"
+              key={`p-${f.project}`}
+              onBlur={(e) => e.target.value.trim() !== (f.project ?? '') && apply({ ...f, project: e.target.value.trim() || undefined })}
+              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            />
+            <datalist id="project-names">
+              {[...new Set(db.formulations.map((x) => x.project).filter(Boolean))].map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
           </div>
         </div>
         <div className="no-print flex flex-wrap items-center gap-2 pt-1">
+          <button className="btn" onClick={() => navigate({ page: 'weigh', id: f.id })} disabled={res.solve.status !== 'solved'} title="Weighing mode: record what you actually weigh, with deviations">
+            <Scale size={15} /> Weigh
+          </button>
+          <button
+            className="btn"
+            onClick={() => {
+              const nid = duplicate(f.id);
+              if (nid) navigate({ page: 'workspace', id: nid });
+            }}
+            title="Make a copy to modify (the original stays unchanged)"
+          >
+            <Copy size={15} /> Duplicate
+          </button>
           <button className="btn" onClick={() => setSeries(true)}>
             <Layers size={15} /> Create series
           </button>
-          <button className="btn" onClick={() => setSaveNote('')}>
+          <button className="btn" onClick={() => setSaveNote('')} title="Save a named version (Ctrl+S). Your work is also saved automatically.">
             <Save size={15} /> Save version
           </button>
           <Popover
@@ -243,15 +289,6 @@ function Workspace({ f }: { f: Formulation }) {
           <Popover button={<MoreHorizontal size={18} />} label="More actions" className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100" align="right" panelClass="w-52">
             {(close) => (
               <>
-                <MenuItem
-                  onClick={() => {
-                    close();
-                    const nid = duplicate(f.id);
-                    if (nid) navigate({ page: 'workspace', id: nid });
-                  }}
-                >
-                  <Copy size={14} /> Duplicate
-                </MenuItem>
                 <MenuItem
                   danger
                   onClick={() => {
