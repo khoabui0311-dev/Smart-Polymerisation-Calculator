@@ -137,7 +137,7 @@ export function LibraryPage() {
       {list.length === 0 ? (
         <Empty>{view === 'favorites' ? 'No favourites yet — click the star next to a material.' : view === 'recent' ? 'Materials used in your formulations appear here.' : 'No materials match.'}</Empty>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="border-b border-slate-200">
               <tr>

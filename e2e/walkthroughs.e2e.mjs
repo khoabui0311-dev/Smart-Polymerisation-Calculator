@@ -274,8 +274,26 @@ try {
     await axe('settings with undo restore');
   });
 
+  await step('narrow windows (150 % scaling on 1024- and 1366-px screens): no horizontal page overflow', async () => {
+    for (const w of [683, 910]) {
+      await page.setViewportSize({ width: w, height: 480 });
+      for (const ex of ['IPN: thiol–acrylate + VU networks', 'Epoxy–amine, off-stoichiometric']) {
+        await openExample(ex);
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        assert.ok(over <= 0, `horizontal overflow ${over}px at ${w}px in ${ex}`);
+      }
+      for (const name of ['Saved Projects', 'Chemical Library', 'Settings']) {
+        await nav(name);
+        await page.waitForTimeout(200);
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        assert.ok(over <= 0, `horizontal overflow ${over}px at ${w}px on ${name}`);
+      }
+    }
+    await page.setViewportSize({ width: 1366, height: 768 });
+  });
+
   assert.deepEqual(errors, [], 'browser errors:\n' + errors.join('\n'));
-  console.log(`\nWalkthroughs passed: ${steps.length} scenarios, 0 browser errors, 0 accessibility violations in ${audited.length} views (${audited.join(', ')}). (Automated checks, not a human usability study.)`);
+  console.log(`\nWalkthroughs passed: ${steps.length} steps (10 scenarios + narrow-window check), 0 browser errors, 0 accessibility violations in ${audited.length} views (${audited.join(', ')}). (Automated checks, not a human usability study.)`);
 } catch (e) {
   await page.screenshot({ path: SHOTS + 'failure.png', fullPage: true }).catch(() => {});
   console.error('\nWALKTHROUGH FAILED after:', steps.join(' | '));

@@ -481,7 +481,7 @@ export function FormulationTable({
           <ClipboardCopy size={15} /> Copy table
         </button>
       </div>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table ref={tableRef} className="w-full border-separate border-spacing-0 text-sm">
           <thead>
             <tr className="text-left text-xs font-medium text-slate-500">

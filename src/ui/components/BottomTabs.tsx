@@ -86,7 +86,7 @@ export function Details({ f, res }: { f: Formulation; res: CalculationResult }) 
           freedom: {res.solve.degreesOfFreedom.unknowns - res.solve.degreesOfFreedom.independent}
         </p>
       </div>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <h4 className="mb-1 font-semibold">Per-component properties used</h4>
         <table className="w-full text-xs">
           <thead className="bg-slate-50">

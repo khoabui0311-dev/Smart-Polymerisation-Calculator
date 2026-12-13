@@ -105,7 +105,7 @@ export function SavedPage() {
       {list.length === 0 ? (
         <Empty>No formulations yet.</Empty>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="border-b border-slate-200">
               <tr>
@@ -269,7 +269,7 @@ function CompareModal({ ids, onClose }: { ids: string[]; onClose: () => void }) 
         </label>
         <span className="text-xs text-slate-500"><span className="inline-block h-3 w-3 rounded-sm bg-amber-100 align-middle" /> differs between formulations</span>
       </div>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full text-xs">
           <thead className="bg-slate-50">
             <tr>
