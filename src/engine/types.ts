@@ -284,6 +284,19 @@ export interface ActualRecord {
   notes?: string;
   entries: ActualLineEntry[];
   createdAt: string;
+  /** 'final' once the weighing was reviewed and closed; drafts can still be edited. Absent = legacy record. */
+  status?: 'draft' | 'final';
+  finalizedAt?: string;
+  /** Tolerance (% of target) used when the record was made. */
+  tolerancePct?: number;
+  /** Why out-of-tolerance or missing amounts were accepted (required by the review step). */
+  deviationNote?: string;
+  /**
+   * The recipe this record was weighed against (revision, chemicals with their properties, targets),
+   * captured when the record is created and refreshed while it is a draft. Records are evaluated against
+   * this snapshot, so later edits of the formulation cannot re-interpret them.
+   */
+  recipe?: { revision: number; capturedAt: string; snapshot: Omit<Formulation, 'history' | 'actuals'> };
 }
 
 export interface FormulationRevision {
@@ -308,9 +321,21 @@ export interface Formulation {
   analysis: AnalysisSettings;
   actuals: ActualRecord[];
   tags?: string[];
+  /** Stable identity shared by all members of a screening series. */
   seriesId?: string;
+  /** Legacy display text "variable = value" (kept for compatibility; use seriesVariable/seriesValue). */
   seriesLabel?: string;
+  /** Name of the series the member belongs to. */
+  seriesName?: string;
+  /** The varied quantity, e.g. "N–H : Epoxide". */
+  seriesVariable?: string;
+  /** The member's value of the varied quantity (in the units the target is shown in). */
+  seriesValue?: number;
+  /** 1-based position in the series. */
+  seriesIndex?: number;
   parentId?: string;
+  /** Hidden from the workspace list unless "Show archived" is on; never deleted. */
+  archived?: boolean;
   createdAt: string;
   updatedAt: string;
   revision: number;

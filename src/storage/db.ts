@@ -3,6 +3,7 @@ import type { Chemical, CustomGroupDef, Formulation, GroupEntry } from '../engin
 import { builtinLibrary } from '../engine/library';
 import { nowIso, uid } from '../engine';
 import { industrial } from '../engine/groups';
+import { migrateSeriesFields } from '../engine/series';
 
 /**
  * Local-first persistence. The whole database is one JSON document in localStorage under a
@@ -90,7 +91,8 @@ export function migrate(db: Database): Database {
   // Ensure built-in records that are missing (new in this version) are added without touching user edits.
   const ids = new Set(db.library.map((c) => c.id));
   const missing = builtinLibrary().filter((c) => !ids.has(c.id));
-  return { ...db, schemaVersion: SCHEMA_VERSION, library: [...db.library, ...missing] };
+  // 1.3: series members get explicit variable/value and a shared seriesId (grouping no longer uses the label).
+  return { ...db, schemaVersion: SCHEMA_VERSION, library: [...db.library, ...missing], formulations: migrateSeriesFields(db.formulations) };
 }
 
 // --- Legacy prototype import (keys 'materials', 'calculations') -------------------------
