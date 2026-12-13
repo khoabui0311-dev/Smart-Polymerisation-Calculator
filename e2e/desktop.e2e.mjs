@@ -61,7 +61,8 @@ try {
     // The app name decides the data folder (%APPDATA%\PolyLab AI on Windows).
     assert.equal(await app.evaluate(({ app }) => app.getName()), 'PolyLab AI');
     assert.ok(win.url().startsWith('app://polylab/'), win.url());
-    await win.getByText('your data stay on this computer').waitFor();
+    // Present in the header (hidden on narrow windows by the responsive layout, so check attachment).
+    await win.getByText('your data stay on this computer').waitFor({ state: 'attached' });
   });
 
   await step('page has no Node.js access (context isolation, sandbox)', async () => {

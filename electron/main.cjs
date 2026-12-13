@@ -7,7 +7,7 @@
  * normal "Save as" dialog. No network access, no Node.js in the page, no telemetry.
  */
 'use strict';
-const { app, BrowserWindow, Menu, dialog, net, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, net, protocol, screen, session, shell } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
@@ -45,18 +45,23 @@ function serveDist() {
 }
 
 function createWindow() {
+  // Fit the screen: 1440 × 900 where possible, smaller on laptops and remote-desktop sessions.
+  const area = screen.getPrimaryDisplay().workAreaSize;
   win = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 1024,
-    minHeight: 680,
+    width: Math.min(1440, area.width),
+    height: Math.min(900, area.height),
+    minWidth: Math.min(800, area.width),
+    minHeight: Math.min(600, area.height),
     show: false,
     title: `${PRODUCT} ${app.getVersion()}`,
     icon: path.join(__dirname, '..', 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     backgroundColor: '#ffffff',
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => {
+    if (area.width < 1280 || area.height < 800) win.maximize();
+    win.show();
+  });
   // Keep the version in the window title (the page sets its own document title).
   win.on('page-title-updated', (e) => {
     e.preventDefault();
