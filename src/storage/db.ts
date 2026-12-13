@@ -1,0 +1,238 @@
+import { z } from 'zod';
+import type { Chemical, CustomGroupDef, Formulation, GroupEntry } from '../engine/types';
+import { builtinLibrary } from '../engine/library';
+import { nowIso, uid } from '../engine';
+import { industrial } from '../engine/groups';
+
+/**
+ * Local-first persistence. The whole database is one JSON document in localStorage under a
+ * versioned key. Writes are synchronous after every change; a backup file can be exported and
+ * restored. Schema version upgrades are applied by `migrate`.
+ */
+export const SCHEMA_VERSION = 1;
+export const STORAGE_KEY = 'polylab.db.v1';
+
+export interface Settings {
+  massDecimals: number;
+  sigFigs: number;
+  massUnit: 'auto' | 'mg' | 'g' | 'kg';
+  showAdvanced: boolean;
+  lastBackupAt?: string;
+}
+
+export interface Database {
+  schemaVersion: number;
+  app: 'PolyLab AI';
+  library: Chemical[];
+  formulations: Formulation[];
+  customGroups: CustomGroupDef[];
+  settings: Settings;
+  savedAt?: string;
+}
+
+export const DEFAULT_SETTINGS: Settings = { massDecimals: 4, sigFigs: 4, massUnit: 'g', showAdvanced: false };
+
+export function emptyDatabase(): Database {
+  return { schemaVersion: SCHEMA_VERSION, app: 'PolyLab AI', library: builtinLibrary(), formulations: [], customGroups: [], settings: { ...DEFAULT_SETTINGS } };
+}
+
+// --- Validation (structural; tolerant of additional fields) ------------------------------
+const num = z.number().finite();
+const groupEntry = z.object({ group: z.string(), count: num.optional(), ew: num.optional() }).passthrough();
+const chemicalSchema = z
+  .object({ id: z.string(), name: z.string(), kind: z.string(), category: z.string(), groups: z.array(groupEntry), revision: num })
+  .passthrough();
+const lineSchema = z.object({ id: z.string(), chemical: chemicalSchema, role: z.string() }).passthrough();
+const constraintSchema = z.object({ id: z.string(), type: z.enum(['value', 'ratio']), value: num }).passthrough();
+const formulationSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    reactions: z.array(z.object({ id: z.string(), name: z.string(), config: z.object({ modelId: z.string() }).passthrough(), stage: num }).passthrough()),
+    lines: z.array(lineSchema),
+    constraints: z.array(constraintSchema),
+    actuals: z.array(z.any()),
+    history: z.array(z.any()),
+    revision: num,
+  })
+  .passthrough();
+export const databaseSchema = z
+  .object({
+    schemaVersion: num,
+    library: z.array(chemicalSchema),
+    formulations: z.array(formulationSchema),
+    customGroups: z.array(z.object({ id: z.string(), name: z.string(), symbol: z.string() }).passthrough()).default([]),
+    settings: z.any().optional(),
+  })
+  .passthrough();
+export const formulationFileSchema = z.object({ kind: z.literal('polylab-formulation'), formulation: formulationSchema }).passthrough();
+
+export function validateDatabase(data: unknown): { ok: true; db: Database } | { ok: false; error: string } {
+  const r = databaseSchema.safeParse(data);
+  if (!r.success) return { ok: false, error: r.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') };
+  const d = r.data as unknown as Database;
+  if (d.schemaVersion > SCHEMA_VERSION) return { ok: false, error: `Backup was made with a newer PolyLab AI (schema ${d.schemaVersion}).` };
+  return { ok: true, db: migrate({ ...d, app: 'PolyLab AI', settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) } }) };
+}
+
+export function migrate(db: Database): Database {
+  // schema 1 is current; future upgrades go here.
+  // Ensure built-in records that are missing (new in this version) are added without touching user edits.
+  const ids = new Set(db.library.map((c) => c.id));
+  const missing = builtinLibrary().filter((c) => !ids.has(c.id));
+  return { ...db, schemaVersion: SCHEMA_VERSION, library: [...db.library, ...missing] };
+}
+
+// --- Legacy prototype import (keys 'materials', 'calculations') -------------------------
+const LEGACY_GROUP: Record<string, string> = {
+  amine_primary: 'amine_primary',
+  amine_secondary: 'amine_secondary',
+  hydroxyl: 'hydroxyl',
+  epoxy: 'epoxide',
+  carboxyl: 'carboxylic_acid',
+  isocyanate: 'isocyanate',
+  anhydride: 'anhydride',
+  acrylate: 'acrylate',
+  thiol: 'thiol',
+  phenolic: 'phenol',
+  maleimide: 'maleimide',
+  cyanate: 'cyanate',
+  silane: 'silane_h',
+};
+
+interface LegacyMaterial {
+  id: string;
+  name: string;
+  batch?: string;
+  supplier?: string;
+  mw?: number;
+  density?: number;
+  purity_percent?: number;
+  cost_per_kg?: number;
+  groups?: { type: string; count: number }[];
+  industrial_standards?: { eew?: number; ahew?: number; amine_value?: number; acid_value?: number; oh_value?: number; isocyanate_percent?: number };
+  notes?: string;
+  category?: string;
+}
+
+export function convertLegacyMaterial(m: LegacyMaterial): Chemical {
+  const std = m.industrial_standards ?? {};
+  const groups: GroupEntry[] = (m.groups ?? [])
+    .filter((g) => LEGACY_GROUP[g.type])
+    .map((g) => ({ group: LEGACY_GROUP[g.type], count: g.count, countKind: 'nominal' as const }));
+  const setEw = (group: string, ew: number | undefined, src: string) => {
+    if (!ew || !(ew > 0)) return;
+    const e = groups.find((g) => g.group === group);
+    if (e) Object.assign(e, { ew, ewBasis: 'as_supplied', ewSource: src });
+  };
+  setEw('epoxide', std.eew, 'EEW (imported from prototype)');
+  if (std.oh_value) setEw('hydroxyl', industrial.ewFromKohValue(std.oh_value), `OH value ${std.oh_value} mg KOH/g`);
+  if (std.acid_value) setEw('carboxylic_acid', industrial.ewFromKohValue(std.acid_value), `Acid value ${std.acid_value} mg KOH/g`);
+  if (std.isocyanate_percent) setEw('isocyanate', industrial.ewFromNcoPercent(std.isocyanate_percent), `NCO ${std.isocyanate_percent} %`);
+  const cat = m.category === 'catalyst' ? 'catalyst' : m.category === 'additive' ? 'additive' : 'monomer';
+  const t = nowIso();
+  return {
+    id: uid('chem'),
+    name: m.name,
+    kind: 'small_molecule',
+    category: cat,
+    mw: m.mw && m.mw > 0 ? m.mw : undefined,
+    density: m.density && m.density > 0 ? m.density : undefined,
+    purity: m.purity_percent,
+    groups,
+    ahew: std.ahew,
+    supplier: m.supplier,
+    lot: m.batch,
+    costPerKg: m.cost_per_kg,
+    notes: m.notes,
+    propertySource: 'Imported from the earlier PolyLab prototype — please verify values.',
+    createdAt: t,
+    updatedAt: t,
+    revision: 1,
+  };
+}
+
+// --- Store ---------------------------------------------------------------------------
+export interface KV {
+  getItem(k: string): string | null;
+  setItem(k: string, v: string): void;
+  removeItem(k: string): void;
+}
+
+export function loadDatabase(kv: KV): { db: Database; notices: string[] } {
+  const notices: string[] = [];
+  const raw = kv.getItem(STORAGE_KEY);
+  if (raw) {
+    try {
+      const v = validateDatabase(JSON.parse(raw));
+      if (v.ok) return { db: v.db, notices };
+      notices.push(`Stored data could not be read (${v.error}). A copy was kept under "${STORAGE_KEY}.corrupt".`);
+    } catch (e) {
+      notices.push(`Stored data is not valid JSON. A copy was kept under "${STORAGE_KEY}.corrupt".`);
+    }
+    kv.setItem(`${STORAGE_KEY}.corrupt`, raw);
+  }
+  const db = emptyDatabase();
+  const legacy = kv.getItem('materials');
+  if (legacy) {
+    try {
+      const mats = JSON.parse(legacy) as LegacyMaterial[];
+      if (Array.isArray(mats) && mats.length) {
+        db.library.push(...mats.map(convertLegacyMaterial));
+        notices.push(`Imported ${mats.length} materials from the earlier PolyLab prototype into the chemical library. Please verify their properties.`);
+      }
+    } catch {
+      /* ignore unreadable legacy data */
+    }
+  }
+  return { db, notices };
+}
+
+export function saveDatabase(kv: KV, db: Database): { ok: boolean; error?: string } {
+  try {
+    kv.setItem(STORAGE_KEY, JSON.stringify({ ...db, savedAt: nowIso() }));
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Save a formulation, creating a revision snapshot of the previous stored version. */
+export function upsertFormulation(db: Database, f: Formulation, note?: string): Database {
+  const idx = db.formulations.findIndex((x) => x.id === f.id);
+  const t = nowIso();
+  if (idx < 0) {
+    const saved = { ...f, revision: Math.max(1, f.revision), createdAt: f.createdAt ?? t, updatedAt: t };
+    return { ...db, formulations: [saved, ...db.formulations] };
+  }
+  const prev = db.formulations[idx];
+  const { history: _h, ...snapshot } = prev;
+  void _h;
+  const history = [{ revision: prev.revision, savedAt: prev.updatedAt, note, snapshot }, ...(prev.history ?? [])].slice(0, 50);
+  const saved: Formulation = { ...f, history, revision: prev.revision + 1, updatedAt: t };
+  const formulations = [...db.formulations];
+  formulations[idx] = saved;
+  return { ...db, formulations };
+}
+
+export function duplicateFormulation(f: Formulation, name?: string): Formulation {
+  const t = nowIso();
+  const g = structuredClone(f);
+  return { ...g, id: uid('f'), name: name ?? `${f.name} (copy)`, parentId: f.id, history: [], revision: 0, actuals: [], createdAt: t, updatedAt: t };
+}
+
+export function restoreRevision(f: Formulation, revision: number): Formulation | undefined {
+  const r = f.history.find((h) => h.revision === revision);
+  if (!r) return undefined;
+  return { ...structuredClone(r.snapshot), history: f.history, id: f.id };
+}
+
+/** Library records changed since a formulation line's snapshot was taken. */
+export function staleLines(db: Database, f: Formulation): { lineId: string; libraryRevision: number; lineRevision: number }[] {
+  const out: { lineId: string; libraryRevision: number; lineRevision: number }[] = [];
+  for (const l of f.lines) {
+    const lib = db.library.find((c) => c.id === l.libraryId);
+    if (lib && lib.revision !== l.chemical.revision) out.push({ lineId: l.id, libraryRevision: lib.revision, lineRevision: l.chemical.revision });
+  }
+  return out;
+}
