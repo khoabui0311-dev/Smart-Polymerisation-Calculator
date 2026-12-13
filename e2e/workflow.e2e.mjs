@@ -8,7 +8,7 @@
  */
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 // Playwright may be a project dependency or a globally installed package.
@@ -73,6 +73,17 @@ const pasteInto = (selector, text) =>
     },
     [selector, text],
   );
+
+// Accessibility audit (axe-core, WCAG 2 A/AA rules) of the current view.
+const AXE = readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
+const audited = [];
+const axe = async (name) => {
+  await page.addScriptTag({ content: AXE });
+  const r = await page.evaluate(() => window.axe.run(document, { resultTypes: ['violations'] }));
+  const v = r.violations.map((x) => `${name}: ${x.impact} ${x.id} (${x.nodes.length}) ${x.nodes[0]?.target.join(' ')}`);
+  assert.deepEqual(v, [], 'accessibility violations:\n' + v.join('\n'));
+  audited.push(name);
+};
 
 try {
   await page.goto(APP_URL);
@@ -283,6 +294,77 @@ try {
     await page.getByText(/^Series: /).first().waitFor();
   });
 
+  await step('spreadsheet: paste a column of amounts, select rows with Shift+↓ and copy them', async () => {
+    await nav('Formulations');
+    await page.getByRole('button', { name: 'Start quick calculation' }).click();
+    await pasteInto('[aria-label="Add material"]', 'DGEBA\t1\tg\nIPDA\t1\tg\nDBU\t1\tg\n');
+    await page.getByText('Ready to weigh.').waitFor();
+    // Paste three cells from Excel into the mass column starting at row 1.
+    await pasteInto('[data-cell="0:mass"]', '10\n2.5\n0.1\n');
+    await page.waitForFunction(() => document.querySelector('[data-cell="total:mass"]')?.value.trim() === '12.6000');
+    // Select rows 1–2 and copy them as tab-separated text.
+    await cell('0:mass').click();
+    await page.keyboard.press('Shift+ArrowDown');
+    assert.equal(await page.locator('tr[aria-selected="true"]').count(), 2);
+    const copied = await page.evaluate(() => {
+      const dt = new DataTransfer();
+      document.activeElement.dispatchEvent(new ClipboardEvent('copy', { clipboardData: dt, bubbles: true, cancelable: true }));
+      return dt.getData('text/plain');
+    });
+    const rows = copied.trim().split('\n');
+    assert.equal(rows.length, 2, copied);
+    assert.match(rows[0], /^DGEBA\t/);
+    assert.match(rows[1], /^IPDA\t/);
+  });
+
+  await step('replace a material in place (keeps its row and amount)', async () => {
+    await page.getByRole('button', { name: /^Actions for (IPDA|Isophorone)/ }).first().click();
+    await page.getByRole('menuitem', { name: /Replace with another material/ }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByRole('combobox').fill('DETA');
+    await dlg.getByRole('listbox').getByRole('option').first().waitFor();
+    await axe('replace-material dialog');
+    await dlg.getByRole('combobox').press('Enter');
+    await page.getByText(/replaced by .*Its amount or target was kept/).first().waitFor();
+    assert.equal(await cell('1:mass').inputValue().then((v) => v.trim()), '2.5000');
+  });
+
+  await step('dialogs and menus are keyboard operable (Tab stays inside, Escape closes, focus returns)', async () => {
+    await page.getByRole('button', { name: 'Create series' }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.waitFor();
+    for (let i = 0; i < 25; i++) await page.keyboard.press('Tab');
+    assert.ok(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')), 'focus left the dialog');
+    await page.keyboard.press('Escape');
+    await dlg.waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Create series');
+  });
+
+  await step('accessibility audit (axe-core) of every main view', async () => {
+    await nav('Formulations');
+    await axe('home');
+    await page.getByRole('button', { name: /Vinylogous urethane vitrimer/ }).click();
+    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByRole('button', { name: /Scientific analysis/ }).click();
+    await page.getByRole('button', { name: /Calculation details/ }).click();
+    await axe('workspace (analysis and details open)');
+    await page.getByRole('button', { name: 'Create series' }).click();
+    await axe('series dialog');
+    await page.keyboard.press('Escape');
+    await nav('Chemical Library');
+    await axe('library');
+    await page.getByRole('button', { name: 'New material' }).click();
+    await axe('new-material dialog');
+    await page.keyboard.press('Escape');
+    await nav('Saved Projects');
+    await axe('saved projects');
+    await nav('Settings');
+    await axe('settings');
+    await page.getByRole('button', { name: 'Open scientific methods' }).click();
+    await page.getByText('Reaction model registry').waitFor();
+    await axe('scientific methods');
+  });
+
   await step('screenshots at laptop and desktop resolutions, no horizontal overflow', async () => {
     for (const [w, h] of [
       [1366, 768],
@@ -303,7 +385,7 @@ try {
   });
 
   assert.deepEqual(errors, [], 'browser errors:\n' + errors.join('\n'));
-  console.log(`\nE2E passed: ${steps.length} steps, 0 browser errors.`);
+  console.log(`\nE2E passed: ${steps.length} steps, 0 browser errors, 0 accessibility violations in ${audited.length} audited views.`);
 } catch (e) {
   await page.screenshot({ path: SHOTS + 'failure.png', fullPage: true }).catch(() => {});
   console.error('\nE2E FAILED after steps:', steps.join(' | '));

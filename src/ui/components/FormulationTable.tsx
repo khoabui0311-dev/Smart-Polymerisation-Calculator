@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Lock, LockOpen, MoreHorizontal, Columns3, ClipboardCopy, Plus, ArrowUp, ArrowDown, Trash2, Settings2, Target, Check, Star, Replace } from 'lucide-react';
 import type { Chemical, Constraint, Formulation, Role } from '../../engine/types';
 import { C, formatSig, fromBase, groupRegistry, newLine, toBase, type CalculationResult } from '../../engine';
@@ -669,7 +669,7 @@ export function FormulationTable({
       {replacing && (
         <Modal title={`Replace ${f.lines.find((x) => x.id === replacing)?.chemical.name ?? ''}`} onClose={() => setReplacing(null)}>
           <p className="mb-3 text-sm text-slate-600">The row keeps its position, role and amount or target; only the material changes. Useful for substitutions (e.g. one diamine for another).</p>
-          <AddMaterial inputRef={{ current: null }} exclude={[]} onPick={(c) => replaceLine(replacing, c)} placeholder="Search the library…" autoFocus />
+          <AddMaterial inputRef={{ current: null }} exclude={[]} onPick={(c) => replaceLine(replacing, c)} placeholder="Search the library…" label="Replacement material" autoFocus />
         </Modal>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
@@ -701,7 +701,9 @@ function AddMaterial({
   onPasteRows,
   placeholder,
   autoFocus,
+  label = 'Add material',
 }: {
+  label?: string;
   inputRef: RefObject<HTMLInputElement | null>;
   exclude: string[];
   onPick: (c: Chemical) => void;
@@ -715,6 +717,7 @@ function AddMaterial({
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const listId = useId();
   const favs = db.settings.favorites ?? [];
   const recent = useMemo(() => {
     const ids: string[] = [];
@@ -765,9 +768,12 @@ function AddMaterial({
         className="h-8 w-full rounded-md border border-dashed border-slate-300 bg-transparent px-2.5 text-sm placeholder:text-slate-500 hover:border-slate-400 focus:border-solid focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20"
         placeholder={placeholder ?? 'Add material — type a name, abbreviation, CAS or type, or paste rows from Excel'}
         autoFocus={autoFocus}
-        aria-label="Add material"
+        aria-label={label}
         role="combobox"
-        aria-expanded={open}
+        aria-autocomplete="list"
+        aria-expanded={open && items.length > 0}
+        aria-controls={open && items.length > 0 ? listId : undefined}
+        aria-activedescendant={open && items[active] ? `${listId}-${active}` : undefined}
         value={q}
         onChange={(e) => {
           setQ(e.target.value);
@@ -801,12 +807,14 @@ function AddMaterial({
         }}
       />
       {open && items.length > 0 && (
-        <div role="listbox" className="absolute z-40 mt-1 max-h-80 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+        <div role="listbox" id={listId} aria-label={label} className="absolute z-40 mt-1 max-h-80 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
           {items.map((it, k) => (
             <div key={it.chem?.id ?? 'create'}>
               {it.section && <div className="px-2.5 pb-0.5 pt-1.5 text-xs font-medium text-slate-500">{it.section}</div>}
               <button
                 type="button"
+                id={`${listId}-${k}`}
+                tabIndex={-1}
                 role="option"
                 aria-selected={k === active}
                 className={`flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-left text-sm ${k === active ? 'bg-teal-50' : 'hover:bg-slate-50'}`}
