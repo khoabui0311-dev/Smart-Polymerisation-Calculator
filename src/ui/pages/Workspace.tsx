@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Undo2, Redo2, Layers, Save, Download, MoreHorizontal, Copy, Trash2, Printer, Scale, ChevronRight, CheckCircle2, AlertTriangle, XCircle, Info, Plus, X, ArrowLeft } from 'lucide-react';
-import { useStore, download, safeFileName, openPrint } from '../store';
+import { Undo2, Redo2, Layers, Save, Download, MoreHorizontal, Copy, Trash2, Printer, Scale, ChevronRight, CheckCircle2, AlertTriangle, XCircle, Info, Plus, X, FlaskConical, Microscope, History, Archive } from 'lucide-react';
+import { useStore, download, safeFileName, openPrint, type WorkspaceTab } from '../store';
 import type { Constraint, Formulation, FormulationLine, ReactionSystem } from '../../engine/types';
 import { calculate, C, formatSig, fromBase, getReactionModel, groupInventory, groupRegistry, isPredictive, newLine, newReactionSystem, REACTION_MODELS, describeConstraint, type CalculationResult } from '../../engine';
 import { formulationJSON, formulationRows, recipeHTML, toCSV, toXLSX } from '../../io/export';
@@ -9,15 +9,16 @@ import { Empty, MenuItem, Modal, NumberField, Popover } from '../components/ui';
 import { ResultList } from '../components/Results';
 import { AdvancedConstraintEditor, LineSpecEditor } from '../components/ConstraintEditors';
 import { ChemicalEditor, blankChemical } from './Library';
-import { Details, GelTab, LedgerTab, ModelTab, ActualTab, HistoryTab } from '../components/BottomTabs';
+import { Details, GelTab, LedgerTab, ModelTab, HistoryTab } from '../components/BottomTabs';
 import { FormulationSettings, LineEditor } from '../components/WorkspaceParts';
 import { FormulationTable } from '../components/FormulationTable';
 import { TargetsSection } from '../components/Targets';
-import { SeriesPanel } from '../components/SeriesPanel';
+import { SeriesView } from '../components/SeriesView';
+import { WeighView } from '../components/WeighView';
 import { assumptions, friendlyStatus, lineName, suggestReactions, type FriendlyStatus, type StatusAction } from '../friendly';
 import type { SpecKind } from '../specs';
 
-export function WorkspacePage({ id }: { id: string }) {
+export function WorkspacePage({ id, tab }: { id: string; tab: WorkspaceTab }) {
   const { getFormulation, navigate } = useStore();
   const f = getFormulation(id);
   if (!f) {
@@ -26,13 +27,13 @@ export function WorkspacePage({ id }: { id: string }) {
         <Empty>
           This formulation does not exist (it may have been deleted).{' '}
           <button className="underline" onClick={() => navigate({ page: 'home' })}>
-            Back to formulations
+            Back to the Workspace
           </button>
         </Empty>
       </div>
     );
   }
-  return <Workspace f={f} />;
+  return <Workspace f={f} tab={tab} />;
 }
 
 /** Undo/redo over whole-formulation snapshots (in memory, per open workspace). */
@@ -69,26 +70,18 @@ function useUndo(f: Formulation, update: (f: Formulation) => void) {
   return { apply, undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
 }
 
-const OPEN_KEY = 'polylab.ui.sections';
-function useOpenSections() {
-  const [open, setOpen] = useState<Record<string, boolean>>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(OPEN_KEY) ?? '{}');
-    } catch {
-      return {};
-    }
-  });
-  const toggle = (k: string) =>
-    setOpen((o) => {
-      const n = { ...o, [k]: !o[k] };
-      localStorage.setItem(OPEN_KEY, JSON.stringify(n));
-      return n;
-    });
-  return [open, toggle] as const;
-}
 
-function Workspace({ f }: { f: Formulation }) {
-  const { db, updateFormulation, commitVersion, navigate, duplicate, deleteFormulation, upsertChemical } = useStore();
+const TABS: { id: WorkspaceTab; label: string; icon: typeof Info; hint: string }[] = [
+  { id: 'recipe', label: 'Recipe', icon: FlaskConical, hint: 'Materials, targets and amounts' },
+  { id: 'analysis', label: 'Analysis', icon: Microscope, hint: 'Equivalents, composition, network predictions and traceability' },
+  { id: 'weigh', label: 'Weigh', icon: Scale, hint: 'Record what you actually weigh' },
+  { id: 'series', label: 'Series', icon: Layers, hint: 'One-factor screening series' },
+];
+
+type Msg = { text: string; tone: 'info' | 'ok' | 'warn'; confirm?: { label: string; run: () => void } };
+
+function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
+  const { db, updateFormulation, commitVersion, navigate, duplicate, deleteFormulation, upsertChemical, setSettings, savedAt, saveError } = useStore();
   const res = useMemo(() => calculate(f), [f]);
   const status = useMemo(() => friendlyStatus(f, res), [f, res]);
   const assum = useMemo(() => assumptions(f, res), [f, res]);
@@ -97,23 +90,30 @@ function Workspace({ f }: { f: Formulation }) {
   const [propsLine, setPropsLine] = useState<string | null>(null);
   const [advanced, setAdvanced] = useState<{ c?: Constraint } | null>(null);
   const [createName, setCreateName] = useState<string | null>(null);
-  const [series, setSeries] = useState(false);
   const [saveNote, setSaveNote] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string>();
+  const [versions, setVersions] = useState(false);
+  const [msg, setMsg] = useState<Msg>();
   const [focusTarget, setFocusTarget] = useState<string>();
-  const [open, toggle] = useOpenSections();
+  const [subsystem, setSubsystem] = useState<string>('all');
   const addRef = useRef<HTMLInputElement>(null);
   const dec = db.settings.massDecimals;
   const sig = db.settings.sigFigs;
+  const setNotice = useCallback((text: string) => setMsg({ text, tone: 'info' }), []);
+  const setTab = (t: WorkspaceTab) => navigate({ page: 'workspace', id: f.id, tab: t });
+  const multi = f.reactions.length > 1;
+  const sub = multi && f.reactions.some((r) => r.id === subsystem) ? subsystem : undefined;
 
+  // Short confirmations clear themselves; warnings and questions stay until handled.
   useEffect(() => {
-    if (!notice) return;
-    const t = setTimeout(() => setNotice(undefined), notice && notice.length > 120 ? 12000 : 6000);
+    if (!msg || msg.confirm || msg.tone === 'warn' || msg.text.length > 140) return;
+    const t = setTimeout(() => setMsg(undefined), 8000);
     return () => clearTimeout(t);
-  }, [notice]);
+  }, [msg]);
 
-  // Focus "add material" for a new, empty formulation.
+  // Recently opened (for the Workspace landing page)
   useEffect(() => {
+    const prev = db.settings.recentIds ?? [];
+    if (prev[0] !== f.id) setSettings({ recentIds: [f.id, ...prev.filter((x) => x !== f.id)].slice(0, 12) });
     if (f.lines.length === 0) addRef.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -155,9 +155,12 @@ function Workspace({ f }: { f: Formulation }) {
   const onAction = (a: StatusAction) => {
     if (a.kind === 'remove-constraint' && a.id) apply({ ...f, constraints: f.constraints.filter((c) => c.id !== a.id) });
     if (a.kind === 'add-batch') {
-      const el = document.querySelector<HTMLInputElement>('[data-cell="total:mass"]');
-      el?.scrollIntoView({ block: 'center' });
-      el?.focus();
+      if (tab !== 'recipe') setTab('recipe');
+      setTimeout(() => {
+        const el = document.querySelector<HTMLInputElement>('[data-cell="total:mass"]');
+        el?.scrollIntoView({ block: 'center' });
+        el?.focus();
+      }, 30);
     }
     if (a.kind === 'add-ratio' && a.id) {
       const m = getReactionModel(f.reactions.find((r) => r.id === a.id)!.config);
@@ -187,53 +190,75 @@ function Workspace({ f }: { f: Formulation }) {
     }
     if (kind === 'json') download(`${base}.polylab.json`, formulationJSON(f), 'application/json');
     if (kind === 'print') openPrint(recipeHTML(f, res, { decimals: dec }));
-  };  const printRef = useRef(() => exportAs('print'));
+  };
+  const printRef = useRef(() => exportAs('print'));
   printRef.current = () => exportAs('print');
 
-
   const stale = staleLines(db, f);
+  const solved = res.solve.status === 'solved';
+  const openRecords = f.actuals.filter((a) => a.status !== 'final').length;
+  const seriesCount = new Set(db.formulations.filter((x) => x.seriesId && (x.parentId === f.id || x.seriesId === f.seriesId)).map((x) => x.seriesId)).size;
+  const ToneIcon = msg?.tone === 'warn' ? AlertTriangle : msg?.tone === 'ok' ? CheckCircle2 : Info;
 
   return (
-    <div className="mx-auto max-w-[1180px] px-4 pb-28 pt-5 sm:px-8">
-      {/* Header */}
-      <div className="no-print mb-1 flex items-center justify-between gap-3">
-        <button className="btn-ghost -ml-1.5 text-slate-500" onClick={() => navigate({ page: 'home' })}>
-          <ArrowLeft size={15} /> Formulations
-        </button>
-        <div className="flex items-center gap-1 text-xs text-slate-500">
-          <span className="mr-2 hidden sm:inline">Saved automatically</span>
-          <button className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
-            <Undo2 size={17} />
-          </button>
-          <button className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
-            <Redo2 size={17} />
-          </button>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <h1 className="sr-only">{f.name}</h1>
-          <TitleInput value={f.name} onCommit={(v) => apply({ ...f, name: v || 'Untitled formulation' })} />
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500">
-            <label htmlFor="sample-id" className="shrink-0 whitespace-nowrap">Sample ID</label>
+    <div className="pb-16">
+      {/* Formulation header: always visible */}
+      <div className="no-print sticky top-12 z-20 border-b border-slate-200 bg-white">
+        <div className="mx-auto max-w-[1400px] px-4 pt-2 sm:px-6">
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1">
+              <button className="hover:text-slate-900 hover:underline" onClick={() => navigate({ page: 'home' })}>
+                Workspace
+              </button>
+              <ChevronRight size={12} className="shrink-0" />
+              <span className="truncate">{f.project ?? 'No project'}</span>
+              {f.seriesName && (
+                <>
+                  <ChevronRight size={12} className="shrink-0" />
+                  <button className="truncate hover:text-slate-900 hover:underline" onClick={() => setTab('series')} title="Open the series">
+                    {f.seriesName}
+                  </button>
+                </>
+              )}
+            </nav>
+            <span className="ml-auto whitespace-nowrap" aria-live="polite">
+              {saveError ? <span className="font-medium text-red-700">Not saved</span> : savedAt ? 'All changes saved' : ''}
+              {f.archived && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">Archived</span>}
+            </span>
+            <button className="icon-btn" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
+              <Undo2 size={16} />
+            </button>
+            <button className="icon-btn" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
+              <Redo2 size={16} />
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <div className="min-w-[14rem] max-w-full flex-1 basis-[20rem]">
+              <h1 className="sr-only">{f.name}</h1>
+              <TitleInput value={f.name} onCommit={(v) => apply({ ...f, name: v || 'Untitled formulation' })} />
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500">
+            <label htmlFor="sample-id" className="shrink-0 whitespace-nowrap">
+              Sample ID
+            </label>
             <input
               id="sample-id"
-              className="w-36 min-w-0 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 hover:border-slate-200 focus:border-teal-600 focus:bg-white focus:outline-none"
+              className="field-quiet w-32 min-w-0"
               defaultValue={f.sampleId ?? ''}
               placeholder="—"
               key={f.sampleId}
               onBlur={(e) => e.target.value !== (f.sampleId ?? '') && apply({ ...f, sampleId: e.target.value || undefined })}
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
             />
-            <label htmlFor="project" className="ml-3 shrink-0 whitespace-nowrap">
+            <label htmlFor="project" className="ml-2 shrink-0 whitespace-nowrap">
               Project
             </label>
             <input
               id="project"
               list="project-names"
-              className="w-44 min-w-0 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 hover:border-slate-200 focus:border-teal-600 focus:bg-white focus:outline-none"
+              className="field-quiet w-40 min-w-0"
               defaultValue={f.project ?? ''}
-              placeholder="—"
+              placeholder="none (assign later)"
               key={`p-${f.project}`}
               onBlur={(e) => e.target.value.trim() !== (f.project ?? '') && apply({ ...f, project: e.target.value.trim() || undefined })}
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
@@ -243,140 +268,209 @@ function Workspace({ f }: { f: Formulation }) {
                 <option key={p} value={p} />
               ))}
             </datalist>
+            {f.seriesVariable && (
+              <span className="ml-2 whitespace-nowrap" title="This formulation is a member of a screening series">
+                {f.seriesVariable} = <span className="num font-medium text-slate-700">{f.seriesValue !== undefined ? String(+f.seriesValue.toPrecision(6)) : '?'}</span>
+              </span>
+            )}
+          </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {tab === 'recipe' && (
+                <button className="btn-primary" onClick={() => setTab('weigh')} disabled={!solved} title={solved ? 'Go to the Weigh view to record actual amounts' : 'Available when every amount is determined'}>
+                  <Scale size={15} /> Start weighing
+                </button>
+              )}
+              <button
+                className="btn"
+                onClick={() => {
+                  const nid = duplicate(f.id);
+                  if (nid) navigate({ page: 'workspace', id: nid });
+                }}
+                title="Make a copy to modify (the original stays unchanged)"
+              >
+                <Copy size={15} /> Duplicate
+              </button>
+              <Popover
+                button={
+                  <>
+                    <Download size={15} /> Export
+                  </>
+                }
+                className="btn"
+                align="right"
+                panelClass="w-60"
+              >
+                {(close) => (
+                  <>
+                    <MenuItem onClick={() => (close(), exportAs('print'))}>
+                      <Printer size={14} /> Lab recipe (print / PDF) <span className="ml-auto text-xs text-slate-500">Ctrl+P</span>
+                    </MenuItem>
+                    <MenuItem onClick={() => (close(), exportAs('xlsx'))}>Excel workbook</MenuItem>
+                    <MenuItem onClick={() => (close(), exportAs('csv'))}>CSV table</MenuItem>
+                    <MenuItem onClick={() => (close(), exportAs('json'))}>JSON (complete record)</MenuItem>
+                  </>
+                )}
+              </Popover>
+              <Popover button={<MoreHorizontal size={18} />} label="More actions" className="icon-btn" align="right" panelClass="w-64">
+                {(close) => (
+                  <>
+                    <MenuItem onClick={() => (close(), setSaveNote(''))}>
+                      <Save size={14} /> Save version… <span className="ml-auto text-xs text-slate-500">Ctrl+S</span>
+                    </MenuItem>
+                    <MenuItem onClick={() => (close(), setVersions(true))}>
+                      <History size={14} /> Version history ({f.history.length})
+                    </MenuItem>
+                    <MenuItem
+                      onClick={() => {
+                        close();
+                        updateFormulation({ ...f, archived: f.archived ? undefined : true });
+                        setMsg({ text: f.archived ? 'Restored from the archive.' : 'Archived. It is hidden from the Workspace list unless “Show archived” is on.', tone: 'ok' });
+                      }}
+                    >
+                      <Archive size={14} /> {f.archived ? 'Restore from archive' : 'Archive'}
+                    </MenuItem>
+                    <MenuItem
+                      danger
+                      onClick={() => {
+                        close();
+                        if (confirm(`Delete "${f.name}", its version history and ${f.actuals.length} lab record(s)? This cannot be undone.`)) {
+                          deleteFormulation(f.id);
+                          navigate({ page: 'home' });
+                        }
+                      }}
+                    >
+                      <Trash2 size={14} /> Delete…
+                    </MenuItem>
+                  </>
+                )}
+              </Popover>
+            </div>
+          </div>
+          <div role="tablist" aria-label="Formulation views" className="-mb-px mt-1 flex gap-1 overflow-x-auto">
+            {TABS.map((t) => (
+              <button key={t.id} role="tab" id={`tab-${t.id}`} aria-controls="workspace-panel" aria-selected={tab === t.id} className="tab" title={t.hint} onClick={() => setTab(t.id)}>
+                <t.icon size={15} />
+                {t.label}
+                {t.id === 'weigh' && f.actuals.length > 0 && <span className="text-xs text-slate-500">({f.actuals.length}{openRecords ? `, ${openRecords} open` : ''})</span>}
+                {t.id === 'series' && seriesCount > 0 && <span className="text-xs text-slate-500">({seriesCount})</span>}
+              </button>
+            ))}
+            {!solved && res.solve.status !== 'empty' && (
+              <span className={`ml-auto self-center whitespace-nowrap text-xs ${status.tone === 'error' ? 'text-red-700' : 'text-amber-800'}`} title={status.detail}>
+                {status.title}
+              </span>
+            )}
           </div>
         </div>
-        <div className="no-print flex flex-wrap items-center gap-2 pt-1">
-          <button className="btn" onClick={() => navigate({ page: 'weigh', id: f.id })} disabled={res.solve.status !== 'solved'} title="Weighing mode: record what you actually weigh, with deviations">
-            <Scale size={15} /> Weigh
-          </button>
-          <button
-            className="btn"
-            onClick={() => {
-              const nid = duplicate(f.id);
-              if (nid) navigate({ page: 'workspace', id: nid });
-            }}
-            title="Make a copy to modify (the original stays unchanged)"
-          >
-            <Copy size={15} /> Duplicate
-          </button>
-          <button className="btn" onClick={() => setSeries(true)}>
-            <Layers size={15} /> Create series
-          </button>
-          <button className="btn" onClick={() => setSaveNote('')} title="Save a named version (Ctrl+S). Your work is also saved automatically.">
-            <Save size={15} /> Save version
-          </button>
-          <Popover
-            button={
-              <>
-                <Download size={15} /> Export
-              </>
-            }
-            className="btn-primary"
-            align="right"
-            panelClass="w-60"
-          >
-            {(close) => (
-              <>
-                <MenuItem onClick={() => (close(), exportAs('print'))}>
-                  <Printer size={14} /> Lab recipe (print / PDF)
-                </MenuItem>
-                <MenuItem onClick={() => (close(), exportAs('xlsx'))}>Excel workbook</MenuItem>
-                <MenuItem onClick={() => (close(), exportAs('csv'))}>CSV table</MenuItem>
-                <MenuItem onClick={() => (close(), exportAs('json'))}>JSON (complete record)</MenuItem>
-              </>
-            )}
-          </Popover>
-          <Popover button={<MoreHorizontal size={18} />} label="More actions" className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100" align="right" panelClass="w-52">
-            {(close) => (
-              <>
-                <MenuItem
-                  danger
-                  onClick={() => {
-                    close();
-                    if (confirm(`Delete "${f.name}" and its version history? This cannot be undone.`)) {
-                      deleteFormulation(f.id);
-                      navigate({ page: 'home' });
+        {msg && (
+          <div className="mx-auto max-w-[1400px] px-4 pb-2 pt-2 sm:px-6">
+            <div className={`msg ${msg.tone === 'warn' ? 'msg-warn' : msg.tone === 'ok' ? 'msg-ok' : 'msg-info'}`} role={msg.confirm ? 'alertdialog' : 'status'} aria-label={msg.confirm ? 'Confirm change' : undefined} data-testid="workspace-message">
+              <ToneIcon size={16} className="mt-0.5 shrink-0" />
+              <span className="flex-1">{msg.text}</span>
+              {msg.confirm && (
+                <>
+                  <button
+                    className="btn !py-0.5"
+                    autoFocus
+                    onClick={() => {
+                      msg.confirm!.run();
+                      setMsg(undefined);
+                    }}
+                  >
+                    {msg.confirm.label}
+                  </button>
+                  <button className="btn-ghost !py-0.5" onClick={() => setMsg(undefined)}>
+                    Keep the target
+                  </button>
+                </>
+              )}
+              {!msg.confirm && (
+                <button className="icon-btn !p-0.5" onClick={() => setMsg(undefined)} aria-label="Dismiss message" title="Dismiss">
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div id="workspace-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="mx-auto max-w-[1400px] px-4 sm:px-6">
+        {tab === 'recipe' && (
+          <div className="space-y-2 pt-3">
+            {stale.length > 0 && (
+              <div className="msg msg-info">
+                <Info size={16} className="mt-0.5 shrink-0" />
+                <span>
+                  {stale.length} material{stale.length > 1 ? 's were' : ' was'} edited in the library after being added; this formulation keeps its own copy of the values it was made with.{' '}
+                  <button
+                    className="font-medium text-teal-800 underline"
+                    onClick={() =>
+                      apply({
+                        ...f,
+                        lines: f.lines.map((l) => {
+                          const lib = db.library.find((c) => c.id === l.libraryId);
+                          return lib && stale.some((s) => s.lineId === l.id) ? { ...l, chemical: structuredClone(lib) } : l;
+                        }),
+                      })
                     }
-                  }}
-                >
-                  <Trash2 size={14} /> Delete formulation
-                </MenuItem>
-              </>
+                  >
+                    Use the updated library values
+                  </button>
+                </span>
+              </div>
             )}
-          </Popover>
-        </div>
-      </div>
-
-      {/* Reaction + targets: label column on the left, document-style properties */}
-      <div className="mt-6">
-        <PropRow label="Reaction" hint="Choose the chemistry to get equivalents, ratios and network predictions. Leave as a physical mixture for dilutions and blends.">
-          <ReactionControls f={f} apply={apply} onNotice={setNotice} />
-        </PropRow>
-        <PropRow label="Targets" hint="What the formulation must satisfy. Amounts you do not fix yourself are calculated.">
-          <TargetsSection
-            f={f}
-            apply={apply}
-            conflictIds={status.conflictConstraintIds}
-            onLineTarget={(lineId, kind) => setTarget({ lineId, kind })}
-            onAdvanced={(c) => setAdvanced({ c })}
-            focusId={focusTarget}
-            onAdded={setFocusTarget}
-          />
-        </PropRow>
-      </div>
-
-      {/* Materials table */}
-      <h2 className="mb-1 mt-8 text-sm font-semibold text-slate-900">Materials</h2>
-      {stale.length > 0 && (
-        <p className="mb-2 text-xs text-slate-500">
-          {stale.length} material{stale.length > 1 ? 's were' : ' was'} edited in the library after being added; this formulation keeps the values it was made with.{' '}
-          <button
-            className="text-teal-800 underline"
-            onClick={() =>
-              apply({
-                ...f,
-                lines: f.lines.map((l) => {
-                  const lib = db.library.find((c) => c.id === l.libraryId);
-                  return lib && stale.some((s) => s.lineId === l.id) ? { ...l, chemical: structuredClone(lib) } : l;
-                }),
-              })
-            }
-          >
-            Use the updated library values
-          </button>
-        </p>
-      )}
-      <FormulationTable
-        f={f}
-        res={res}
-        apply={apply}
-        status={status}
-        onTarget={(lineId) => setTarget({ lineId })}
-        onProperties={setPropsLine}
-        onCreateMaterial={(name) => setCreateName(name)}
-        onNotice={setNotice}
-        addRef={addRef}
-      />
-
-      {/* Status, essential results, assumptions */}
-      <StatusBox status={status} onAction={onAction} />
-      {res.evaluation && <KeyResults f={f} res={res} />}
-      {assum.length > 0 && <Assumptions items={assum} f={f} onEdit={setPropsLine} />}
-
-      {/* Level 2 & 3 */}
-      <div className="mt-10 border-t border-slate-200">
-        <Section id="analysis" title="Scientific analysis" subtitle="equivalents, gel point, network and polymer predictions, with their assumptions" open={!!open.analysis} toggle={toggle}>
-          <Analysis f={f} res={res} apply={apply} sig={sig} />
-        </Section>
-        <Section id="trace" title="Calculation details" subtitle="properties used, functional-group ledger, equations solved, references" open={!!open.trace} toggle={toggle}>
-          <Traceability f={f} res={res} />
-        </Section>
-        <Section id="lab" title={`Lab records${f.actuals.length ? ` (${f.actuals.length})` : ''}`} subtitle="what was actually weighed, compared with the plan" open={!!open.lab} toggle={toggle}>
-          <ActualTab f={f} res={res} set={(p) => apply({ ...f, ...p })} />
-        </Section>
-        <Section id="history" title={`Version history${f.history.length ? ` (${f.history.length})` : ''}`} subtitle="saved versions of this formulation" open={!!open.history} toggle={toggle}>
-          <HistoryTab f={f} commit={commitVersion} />
-        </Section>
+            <div className="grid items-start gap-x-4 gap-y-1 md:grid-cols-[5.5rem_minmax(0,1fr)]">
+              <div className="pt-1.5 text-sm font-medium text-slate-500" title="Choose the chemistry to get equivalents, ratios and network predictions. Leave as a physical mixture for dilutions and blends.">
+                {multi ? 'Networks' : 'Reaction'}
+              </div>
+              <div className="min-w-0">
+                {multi && <SubsystemBar f={f} res={res} value={sub ?? 'all'} onChange={setSubsystem} onAdd={() => apply({ ...f, reactions: [...f.reactions, newReactionSystem('none', `Network ${f.reactions.length + 1}`, f.reactions.length + 1)] })} />}
+                {(!multi || sub) && <ReactionControls f={f} apply={apply} onNotice={setNotice} only={sub} />}
+              </div>
+              <div className="pt-1.5 text-sm font-medium text-slate-500" title="What the formulation must satisfy. Amounts you do not fix yourself are calculated.">
+                Targets
+              </div>
+              <div className="min-w-0">
+                <TargetsSection
+                  f={f}
+                  apply={apply}
+                  conflictIds={status.conflictConstraintIds}
+                  onLineTarget={(lineId, kind) => setTarget({ lineId, kind })}
+                  onAdvanced={(c) => setAdvanced({ c })}
+                  focusId={focusTarget}
+                  onAdded={setFocusTarget}
+                  only={sub}
+                />
+              </div>
+            </div>
+            <FormulationTable
+              f={f}
+              res={res}
+              apply={apply}
+              status={status}
+              onTarget={(lineId) => setTarget({ lineId })}
+              onProperties={setPropsLine}
+              onCreateMaterial={(name) => setCreateName(name)}
+              onNotice={setNotice}
+              addRef={addRef}
+              subsystem={sub}
+              onConfirmReplace={(text, run) => setMsg({ text, tone: 'warn', confirm: { label: 'Replace the target', run } })}
+            />
+            <StatusBox status={status} onAction={onAction} />
+            {assum.length > 0 && <Assumptions items={assum} f={f} onEdit={setPropsLine} />}
+            {solved && (
+              <p className="text-sm text-slate-500">
+                Equivalents, composition and network predictions:{' '}
+                <button className="font-medium text-teal-800 hover:underline" onClick={() => setTab('analysis')}>
+                  Analysis
+                </button>
+              </p>
+            )}
+          </div>
+        )}
+        {tab === 'analysis' && <AnalysisView f={f} res={res} apply={apply} sig={sig} assum={assum} onEdit={(id) => (setTab('recipe'), setPropsLine(id))} />}
+        {tab === 'weigh' && <WeighView f={f} res={res} save={updateFormulation} />}
+        {tab === 'series' && <SeriesView f={f} />}
       </div>
 
       {/* Dialogs */}
@@ -419,7 +513,11 @@ function Workspace({ f }: { f: Formulation }) {
           }}
         />
       )}
-      {series && <SeriesPanel f={f} onClose={() => setSeries(false)} />}
+      {versions && (
+        <Modal title={`Version history (${f.history.length})`} onClose={() => setVersions(false)} wide>
+          <HistoryTab f={f} commit={commitVersion} />
+        </Modal>
+      )}
       {saveNote !== null && (
         <Modal
           title="Save version"
@@ -434,7 +532,7 @@ function Workspace({ f }: { f: Formulation }) {
                 onClick={() => {
                   commitVersion(f, saveNote || undefined);
                   setSaveNote(null);
-                  setNotice('Version saved.');
+                  setMsg({ text: 'Version saved. See More → Version history.', tone: 'ok' });
                 }}
               >
                 Save version
@@ -449,14 +547,92 @@ function Workspace({ f }: { f: Formulation }) {
           <input id="version-note" className="field" value={saveNote} onChange={(e) => setSaveNote(e.target.value)} autoFocus placeholder="e.g. increased crosslinker to 15 mol%" />
         </Modal>
       )}
-      {notice && (
-        <div role="status" className="no-print fixed bottom-5 left-1/2 z-50 flex max-w-xl -translate-x-1/2 items-start gap-3 rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg">
-          <span>{notice}</span>
-          <button className="text-slate-500 hover:text-white" onClick={() => setNotice(undefined)} aria-label="Dismiss">
-            <X size={15} />
+    </div>
+  );
+}
+
+/** Multi-network summary and subsystem selector (All materials / each network). */
+function SubsystemBar({ f, res, value, onChange, onAdd }: { f: Formulation; res: CalculationResult; value: string; onChange: (id: string) => void; onAdd: () => void }) {
+  const ev = res.evaluation;
+  const total = ev?.totals.total;
+  const memberOf = (l: FormulationLine) => l.reactionIds ?? [f.reactions[0].id];
+  const stages = new Set(f.reactions.map((r) => r.stage ?? 1));
+  return (
+    <div className="mb-1 space-y-1.5" data-subsystems>
+      <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Show subsystem">
+        <button role="tab" aria-selected={value === 'all'} className="chip" onClick={() => onChange('all')}>
+          All materials
+        </button>
+        {f.reactions.map((r) => (
+          <button key={r.id} role="tab" aria-selected={value === r.id} className="chip" onClick={() => onChange(r.id)}>
+            {r.name}
           </button>
-        </div>
-      )}
+        ))}
+        <button className="btn-ghost text-xs text-slate-500" onClick={onAdd} title="Add an independently formulated network or a sequential cure stage">
+          <Plus size={13} /> Add network or stage
+        </button>
+      </div>
+      {value !== 'all' && (() => {
+        const r = f.reactions.find((x) => x.id === value)!;
+        const m = getReactionModel(r.config);
+        const idx = f.lines.map((l, i) => (memberOf(l).includes(r.id) ? i : -1)).filter((i) => i >= 0);
+        const mass = ev ? idx.reduce((s, i) => s + ev.lines[i].mass, 0) : undefined;
+        const t = ev?.reactions[r.id];
+        return (
+          <p className="text-sm text-slate-600" data-subsystem-summary>
+            Stage {r.stage ?? 1} · {idx.length} materials · {mass !== undefined ? `${mass.toFixed(3)} g` : '—'}
+            {mass !== undefined && total ? ` (${((100 * mass) / total).toFixed(1)} wt% of batch)` : ''}
+            {t?.ratio !== undefined ? ` · ${t.ratioName} ${formatSig(t.ratio, 4)}` : ''} · {r.conversion !== undefined ? `p = ${r.conversion}` : 'complete conversion assumed'}
+            {m.byproduct ? ` · ${m.byproduct.name} ${r.byproductFate === 'retained' ? 'retained' : 'removed'}` : ''}. Rows of other networks are dimmed.
+          </p>
+        );
+      })()}
+      {value === 'all' && (<>
+      <div className="relative overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs text-slate-500">
+              <th className="py-1 pr-3 font-medium">Network</th>
+              <th className="py-1 pr-3 font-medium">Stage</th>
+              <th className="py-1 pr-3 font-medium">Mechanism</th>
+              <th className="py-1 pr-3 text-right font-medium">Mass (g)</th>
+              <th className="py-1 pr-3 text-right font-medium">Share of batch</th>
+              <th className="py-1 pr-3 font-medium">Group ratio</th>
+              <th className="py-1 font-medium">Conversion / byproduct</th>
+            </tr>
+          </thead>
+          <tbody>
+            {f.reactions.map((r) => {
+              const m = getReactionModel(r.config);
+              const idx = f.lines.map((l, i) => (memberOf(l).includes(r.id) ? i : -1)).filter((i) => i >= 0);
+              const mass = ev ? idx.reduce((s, i) => s + ev.lines[i].mass, 0) : undefined;
+              const t = ev?.reactions[r.id];
+              return (
+                <tr key={r.id} className={`border-t border-slate-100 ${value === r.id ? 'bg-teal-50/60' : ''}`}>
+                  <td className="py-1 pr-3">
+                    <button className="font-medium text-slate-900 hover:text-teal-800 hover:underline" onClick={() => onChange(r.id)}>
+                      {r.name}
+                    </button>
+                  </td>
+                  <td className="num py-1 pr-3">{r.stage ?? 1}</td>
+                  <td className="py-1 pr-3 text-slate-700">{m.id === 'none' ? 'No reaction chosen' : m.name}</td>
+                  <td className="num py-1 pr-3 text-right">{mass !== undefined ? mass.toFixed(3) : '—'}</td>
+                  <td className="num py-1 pr-3 text-right">{mass !== undefined && total ? `${((100 * mass) / total).toFixed(1)} wt%` : '—'}</td>
+                  <td className="py-1 pr-3">{t?.ratio !== undefined ? `${t.ratioName} ${formatSig(t.ratio, 4)}` : '—'}</td>
+                  <td className="py-1 text-slate-600">
+                    {[r.conversion !== undefined ? `p = ${r.conversion}` : 'complete conversion assumed', m.byproduct ? `${m.byproduct.name} ${r.byproductFate === 'retained' ? 'retained' : 'removed'}` : ''].filter(Boolean).join(' · ')}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-slate-500">
+        {stages.size > 1 ? 'Different stage numbers are cured sequentially. ' : 'All networks are formulated in the same stage. '}
+        Materials shared by two networks count in both rows. Composition alone does not establish interpenetration or morphology.
+      </p>
+      </>)}
     </div>
   );
 }
@@ -469,7 +645,7 @@ function TitleInput({ value, onCommit }: { value: string; onCommit: (v: string) 
   return (
     <input
       aria-label="Formulation name"
-      className="-ml-1.5 w-full rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-2xl font-semibold tracking-tight text-slate-900 hover:border-slate-200 focus:border-teal-600 focus:bg-white focus:outline-none"
+      className="-ml-1.5 w-full rounded-md border border-transparent bg-transparent px-1.5 py-0 text-[22px] font-semibold tracking-tight text-slate-900 hover:border-slate-200 focus:border-teal-600 focus:bg-white focus:outline-none"
       value={t}
       onChange={(e) => setT(e.target.value)}
       onBlur={() => t !== value && onCommit(t.trim())}
@@ -478,33 +654,11 @@ function TitleInput({ value, onCommit }: { value: string; onCommit: (v: string) 
   );
 }
 
-function PropRow({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-x-6 gap-y-1 border-b border-slate-100 py-3 md:grid-cols-[9.5rem_minmax(0,1fr)]">
-      <div className="pt-1.5 text-sm font-medium text-slate-500" title={hint}>
-        {label}
-      </div>
-      <div className="min-w-0">{children}</div>
-    </div>
-  );
-}
 
-function Section({ id, title, subtitle, open, toggle, children }: { id: string; title: string; subtitle?: string; open: boolean; toggle: (k: string) => void; children: ReactNode }) {
-  return (
-    <section className="border-b border-slate-200">
-      <button className="flex w-full items-center gap-2 py-4 text-left" onClick={() => toggle(id)} aria-expanded={open}>
-        <ChevronRight size={17} className={`shrink-0 text-slate-500 transition-transform ${open ? 'rotate-90' : ''}`} />
-        <span className="text-base font-semibold text-slate-900">{title}</span>
-        {subtitle && <span className="hidden truncate text-sm text-slate-500 md:inline">— {subtitle}</span>}
-      </button>
-      {open && <div className="pb-8 pl-6">{children}</div>}
-    </section>
-  );
-}
 
 // ------------------------------------------------------------------------------------------
 
-function ReactionControls({ f, apply, onNotice }: { f: Formulation; apply: (f: Formulation) => void; onNotice: (s: string) => void }) {
+function ReactionControls({ f, apply, onNotice, only }: { f: Formulation; apply: (f: Formulation) => void; onNotice: (s: string) => void; only?: string }) {
   /** Changing the chemistry must not silently reinterpret a functional-group ratio target. */
   const changeModel = (r: ReactionSystem, modelId: string) => {
     const before = getReactionModel(r.config);
@@ -526,14 +680,15 @@ function ReactionControls({ f, apply, onNotice }: { f: Formulation; apply: (f: F
   const suggestions = f.reactions.every((r) => r.config.modelId === 'none') ? suggestReactions(f) : [];
   const multi = f.reactions.length > 1;
   return (
-    <div className="space-y-2">
+    <div className="space-y-1">
       {f.reactions.map((r, idx) => {
+        if (only && r.id !== only) return null;
         const m = getReactionModel(r.config);
         return (
           <div key={r.id} className="flex flex-wrap items-center gap-2">
             {multi && (
               <input
-                className="w-36 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm font-medium hover:border-slate-200 focus:border-teal-600 focus:outline-none"
+                className="w-56 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm font-medium hover:border-slate-200 focus:border-teal-600 focus:outline-none"
                 defaultValue={r.name}
                 key={r.name}
                 aria-label="Network / stage name"
@@ -603,12 +758,12 @@ function ReactionControls({ f, apply, onNotice }: { f: Formulation; apply: (f: F
           <span className="text-xs text-slate-500">— mechanisms are not equivalent; choose the one you run.</span>
         </div>
       )}
-      {f.reactions[0]?.config.modelId !== 'none' && (
+      {!multi && f.reactions[0]?.config.modelId !== 'none' && (
         <button className="btn-ghost text-xs text-slate-500" onClick={() => apply({ ...f, reactions: [...f.reactions, newReactionSystem('none', `Network ${f.reactions.length + 1}`, f.reactions.length + 1)] })}>
           <Plus size={13} /> Add a second network or cure stage (IPN, dual cure)
         </button>
       )}
-      {multi && <p className="text-xs text-slate-500">Assign materials to a network from the material's properties (click its name).</p>}
+      {multi && !only && <p className="text-xs text-slate-500">Assign a material to a network from its properties (click its name in the table).</p>}
     </div>
   );
 }
@@ -625,8 +780,8 @@ const TONE: Record<string, { cls: string; icon: typeof Info }> = {
 function StatusBox({ status, onAction }: { status: FriendlyStatus; onAction: (a: StatusAction) => void }) {
   const t = TONE[status.tone];
   return (
-    <div className="mt-5 space-y-2" aria-live="polite">
-      <div role="status" className={`flex gap-2.5 rounded-lg ${status.tone === 'ok' ? 'px-0 py-1' : 'px-4 py-3'} ${t.cls}`}>
+    <div className="mt-1 space-y-1.5" aria-live="polite">
+      <div role="status" data-testid="calc-status" className={`flex gap-2.5 rounded-md ${status.tone === 'ok' ? 'px-0 py-0.5' : 'px-3 py-2'} ${t.cls}`}>
         <t.icon size={18} className="mt-0.5 shrink-0" />
         <div className="min-w-0 text-sm">
           <div className="font-semibold">{status.title}</div>
@@ -643,7 +798,7 @@ function StatusBox({ status, onAction }: { status: FriendlyStatus; onAction: (a:
         </div>
       </div>
       {status.notes.map((n, i) => (
-        <div key={i} className={`flex gap-2.5 rounded-lg px-4 py-2.5 text-sm ${TONE[n.tone].cls}`}>
+        <div key={i} className={`flex gap-2.5 rounded-md px-3 py-2 text-sm ${TONE[n.tone].cls}`}>
           <AlertTriangle size={16} className="mt-0.5 shrink-0" />
           <div>
             {n.text}
@@ -688,7 +843,7 @@ function KeyResults({ f, res }: { f: Formulation; res: CalculationResult }) {
     }
   }
   return (
-    <div className="mt-5 flex flex-wrap gap-x-12 gap-y-4">
+    <div className="flex flex-wrap gap-x-12 gap-y-4">
       {items.map((it, i) => (
         <div key={i}>
           <div className="text-xs text-slate-500">{it.label}</div>
@@ -703,7 +858,7 @@ function KeyResults({ f, res }: { f: Formulation; res: CalculationResult }) {
 function Assumptions({ items, f, onEdit }: { items: { text: string; lineIds: string[]; warn?: boolean }[]; f: Formulation; onEdit: (lineId: string) => void }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="mt-5 text-sm text-slate-600">
+    <div className="text-sm text-slate-600">
       <div className="flex items-start gap-2">
         {items[0].warn ? <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-700" /> : <Info size={15} className="mt-0.5 shrink-0 text-slate-500" />}
         <div>
@@ -739,11 +894,66 @@ function Assumptions({ items, f, onEdit }: { items: { text: string; lineIds: str
 
 // ------------------------------------------------------------------------------------------
 
-function Analysis({ f, res, apply, sig }: { f: Formulation; res: CalculationResult; apply: (f: Formulation) => void; sig: number }) {
-  const setR = (id: string, p: Partial<ReactionSystem>) => apply({ ...f, reactions: f.reactions.map((r) => (r.id === id ? { ...r, ...p } : r)) });
-  if (!res.evaluation) return <p className="text-sm text-slate-500">Available once all amounts are determined.</p>;
+function ASection({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
-    <div className="space-y-10">
+    <section className="border-t border-slate-200 pt-4">
+      <h2 className="section-title">{title}</h2>
+      {note && <p className="mb-2 text-xs text-slate-500">{note}</p>}
+      <div className="mt-2">{children}</div>
+    </section>
+  );
+}
+
+function AnalysisView({
+  f,
+  res,
+  apply,
+  sig,
+  assum,
+  onEdit,
+}: {
+  f: Formulation;
+  res: CalculationResult;
+  apply: (f: Formulation) => void;
+  sig: number;
+  assum: { text: string; lineIds: string[]; warn?: boolean }[];
+  onEdit: (lineId: string) => void;
+}) {
+  const { db } = useStore();
+  const setR = (id: string, p: Partial<ReactionSystem>) => apply({ ...f, reactions: f.reactions.map((r) => (r.id === id ? { ...r, ...p } : r)) });
+  if (!res.evaluation)
+    return (
+      <div className="msg msg-warn mt-4" role="status">
+        <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+        No analysis is shown while the recipe is not solved — results would not correspond to a real formulation. Complete the recipe in the Recipe tab.
+      </div>
+    );
+  const reg = groupRegistry(db.customGroups);
+  const hasRx = f.reactions.some((r) => r.config.modelId !== 'none');
+  const mb = res.evaluation.massBalance;
+  return (
+    <div className="space-y-6 pt-4" data-analysis>
+      <div className="text-xs text-slate-500">
+        <span className="text-indigo-600">model</span> = idealised theoretical prediction under the stated assumptions · <span className="text-amber-700">empirical</span> = uses your empirical parameters ·{' '}
+        <span className="text-rose-700">needs experiment</span> = cannot be predicted from the formulation · unmarked values are exact arithmetic from the recipe.
+      </div>
+      <ASection title="Key outputs">
+        <KeyResults f={f} res={res} />
+      </ASection>
+      {hasRx && (
+        <ASection title="Functional-group balance" note="Reactive equivalents per material and per reaction (exact arithmetic from the recipe).">
+          <LedgerTab res={res} reg={reg} />
+        </ASection>
+      )}
+      <ASection title="Composition and mass balance">
+        {res.composition && res.composition.length > 0 && <ResultList sections={res.composition} sig={sig} />}
+        <p className="mt-2 text-sm text-slate-600">
+          Mass balance: Σ materials = {mb.sumLines.toFixed(6)} g; solids + volatile = {mb.solidsPlusSolvent.toFixed(6)} g ({mb.ok ? 'closed' : 'NOT closed'}).
+        </p>
+      </ASection>
+      {hasRx && (
+        <ASection title="Network and polymerization predictions" note="Ideal-model predictions: they assume equal reactivity, no side reactions and no intramolecular cyclization unless stated.">
+          <div className="space-y-8">
       {res.reactions?.map((ra) => {
         const r = f.reactions.find((x) => x.id === ra.reactionId)!;
         const m = ra.model;
@@ -788,23 +998,49 @@ function Analysis({ f, res, apply, sig }: { f: Formulation; res: CalculationResu
           </div>
         );
       })}
-      {res.composition && res.composition.length > 0 && (
-        <div>
-          <h3 className="mb-3 text-base font-semibold text-slate-900">Composition</h3>
-          <ResultList sections={res.composition} sig={sig} />
-        </div>
+          {(res.reactions ?? []).some((r) => r.gelCurve?.some((p) => p.pc !== null)) && (
+            <details>
+              <summary className="cursor-pointer text-sm font-medium text-slate-700">Ideal gel point versus ratio (chart)</summary>
+              <div className="mt-2">
+                <GelTab res={res} />
+              </div>
+            </details>
+          )}
+          </div>
+        </ASection>
       )}
-      {(res.reactions ?? []).some((r) => r.gelCurve?.some((p) => p.pc !== null)) && (
-        <div>
-          <h3 className="mb-3 text-base font-semibold text-slate-900">Ideal gel point versus ratio</h3>
-          <GelTab res={res} />
+      <ASection title="Model assumptions">
+        {assum.length ? (
+          <ul className="space-y-1.5 text-sm text-slate-700">
+            {assum.map((a, i) => (
+              <li key={i} className={`flex gap-2 ${a.warn ? 'text-amber-800' : ''}`}>
+                {a.warn ? <AlertTriangle size={15} className="mt-0.5 shrink-0" /> : <Info size={15} className="mt-0.5 shrink-0 text-slate-400" />}
+                <span>
+                  {a.text}
+                  {a.lineIds.map((id) => (
+                    <button key={id} className="ml-1.5 rounded border border-slate-200 px-1.5 text-xs text-teal-800 hover:bg-slate-50" onClick={() => onEdit(id)}>
+                      edit {lineName(f, id)}
+                    </button>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-slate-500">No special assumptions beyond those stated with each result.</p>
+        )}
+      </ASection>
+      <details className="border-t border-slate-200 pt-4">
+        <summary className="cursor-pointer text-base font-semibold text-slate-900">Calculation traceability</summary>
+        <p className="mb-3 mt-1 text-xs text-slate-500">Properties used, equations solved, solver diagnostics, models and references.</p>
+        <Traceability f={f} res={res} />
+      </details>
+      <details className="border-t border-slate-200 pt-4">
+        <summary className="cursor-pointer text-base font-semibold text-slate-900">Analysis settings</summary>
+        <div className="mt-3">
+          <FormulationSettings f={f} set={(p) => apply({ ...f, ...p })} />
         </div>
-      )}
-      <div className="text-sm text-slate-500">
-        <span className="text-indigo-600">model</span> = idealised theoretical prediction under the stated assumptions · <span className="text-amber-700">empirical</span> = uses your empirical parameters ·{' '}
-        <span className="text-rose-700">needs experiment</span> = cannot be predicted from the formulation. Unmarked values are exact arithmetic.
-      </div>
-      <FormulationSettings f={f} set={(p) => apply({ ...f, ...p })} />
+      </details>
     </div>
   );
 }

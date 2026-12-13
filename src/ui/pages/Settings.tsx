@@ -31,8 +31,8 @@ export function SettingsPage() {
   const used = (id: string) => db.library.some((c) => c.groups.some((g) => g.group === id)) || db.formulations.some((f) => f.lines.some((l) => l.chemical.groups.some((g) => g.group === id)));
 
   return (
-    <div className="mx-auto max-w-[900px] space-y-6 px-4 pb-20 pt-8 sm:px-8">
-      <PageHeader title="Settings" subtitle="Display, backup, custom functional groups and documentation." />
+    <div className="mx-auto max-w-[900px] space-y-6 px-4 pb-20 pt-6 sm:px-6">
+      <PageHeader title="Settings" subtitle="Preferences, backup, custom functional groups, scientific methods and application information." />
       {msg && <div className="rounded-md bg-slate-50 px-3 py-2 text-sm">{msg}</div>}
 
       <section className="space-y-3 border-b border-slate-200 pb-6">
@@ -45,6 +45,15 @@ export function SettingsPage() {
           <div>
             <label className="label">Significant figures (results)</label>
             <NumberField value={s.sigFigs} onCommit={(v) => setSettings({ sigFigs: Math.max(2, Math.min(10, Math.round(v ?? 4))) })} />
+          </div>
+          <div>
+            <label className="label" htmlFor="density">
+              Table density
+            </label>
+            <select id="density" className="field" value={s.density ?? 'compact'} onChange={(e) => setSettings({ density: e.target.value as 'compact' | 'comfortable' })}>
+              <option value="compact">Compact (fits more rows)</option>
+              <option value="comfortable">Comfortable (taller rows)</option>
+            </select>
           </div>
         </div>
         <Hint>Calculations always use full double precision; these settings affect display and exports only.</Hint>

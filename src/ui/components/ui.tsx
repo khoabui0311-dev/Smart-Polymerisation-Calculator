@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { X, ChevronDown, ChevronRight, Info } from 'lucide-react';
 import type { ResultKind } from '../../engine';
 
@@ -264,13 +264,44 @@ export function Popover({
     };
   }, [open]);
   const close = () => setOpen(false);
+  // The panel is positioned against the window (fixed), so scrolling tables and cards never clip it;
+  // it opens upwards when there is not enough room below, and closes when the page scrolls.
+  const panel = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left?: number; right?: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open || !btn.current) return setPos(null);
+    const r = btn.current.getBoundingClientRect();
+    const h = panel.current?.offsetHeight ?? 0;
+    const below = window.innerHeight - r.bottom - 8;
+    const top = h > below && r.top - 8 > below ? Math.max(8, r.top - 4 - h) : r.bottom + 4;
+    setPos(align === 'right' ? { top, right: Math.max(8, window.innerWidth - r.right) } : { top, left: Math.max(8, Math.min(r.left, window.innerWidth - (panel.current?.offsetWidth ?? 0) - 8)) });
+  }, [open, align]);
+  useEffect(() => {
+    if (!open) return;
+    const onScroll = (e: Event) => {
+      if (panel.current && e.target instanceof Node && panel.current.contains(e.target)) return;
+      setOpen(false);
+    };
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [open]);
   return (
     <div className="relative inline-block" ref={ref}>
       <button ref={btn} type="button" className={className} onClick={() => setOpen(!open)} aria-haspopup={panelRole} aria-expanded={open} aria-label={label} title={label}>
         {button}
       </button>
       {open && (
-        <div role={panelRole} aria-label={label} className={`absolute z-40 mt-1 rounded-lg border border-slate-200 bg-white p-1 shadow-lg ${align === 'right' ? 'right-0' : 'left-0'} ${panelClass}`}>
+        <div
+          ref={panel}
+          role={panelRole}
+          aria-label={label}
+          style={pos ? { position: 'fixed', top: pos.top, left: pos.left, right: pos.right } : { position: 'fixed', visibility: 'hidden', top: 0, left: 0 }}
+          className={`z-50 max-h-[80vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg ${panelClass}`}
+        >
           {typeof children === 'function' ? children(close) : children}
         </div>
       )}

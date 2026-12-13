@@ -138,6 +138,10 @@ export function LineEditor({ f, lineId, setLine, onClose }: { f: Formulation; li
             </button>
           )}
         </div>
+        <p className="text-xs text-slate-500" data-snapshot-note>
+          This formulation keeps its own copy of the material's properties. Editing it here changes only this formulation; editing the global entry in Materials never changes saved formulations
+          {lib ? ` (library entry: revision ${lib.revision ?? 1}${lib.revision === l.chemical.revision ? ', same values' : ', differs from this copy'})` : ' (no library entry)'}.
+        </p>
         {f.reactions.length > 1 && (l.role === 'reactive' || l.role === 'control_agent') && (
           <div>
             <label className="label">Takes part in reaction subsystem(s)</label>

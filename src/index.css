@@ -1,31 +1,89 @@
 @import "tailwindcss";
 
+/*
+ * PolyLab AI design tokens (architecture v2). See docs/UX_SPEC_v2.md §6.
+ * Brand colours are mapped onto the Tailwind palette so every existing utility follows them:
+ * primary = teal-700, ink = slate-900, border = slate-200, surface = slate-50.
+ */
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-primary: #0f766e;
+  --color-ink: #142b30;
+  --color-surface: #f5f7fa;
+  --color-line: #dce3ea;
+  --color-canvas: #ffffff;
+
+  --color-teal-700: #0f766e;
+  --color-slate-900: #142b30;
+  --color-slate-200: #dce3ea;
+  --color-slate-50: #f5f7fa;
+}
+
+:root {
+  /* spacing scale 4 / 8 / 12 / 16 / 24 */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  /* table density (Settings → Display) */
+  --cell-h: 30px;
+  --row-py: 3px;
+}
+:root.density-comfortable {
+  --cell-h: 36px;
+  --row-py: 4px;
 }
 
 html, body, #root { height: 100%; }
-body { @apply bg-white text-slate-800 antialiased; font-size: 14.5px; }
+body { @apply bg-white text-slate-800 antialiased; font-size: 14px; }
 .num { font-variant-numeric: tabular-nums; }
 input[type=number]::-webkit-inner-spin-button { opacity: 0.4; }
 :focus-visible { outline: 2px solid var(--color-teal-600); outline-offset: 1px; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
 
 @layer components {
+/* Typography */
+.page-title { @apply text-[22px] font-semibold tracking-tight text-slate-900; }
+.section-title { @apply text-base font-semibold text-slate-900; }
+.eyebrow { @apply text-xs font-semibold uppercase tracking-wide text-slate-500; }
+
 /* Inputs: one consistent look everywhere; visible focus ring for keyboard users. */
 .field { @apply w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm transition-colors placeholder:text-slate-400 hover:border-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none; }
 .field-sm { @apply rounded-md border border-slate-300 bg-white px-1.5 py-1 text-sm placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none; }
+.field-quiet { @apply rounded-md border border-transparent bg-transparent px-1.5 py-0.5 hover:border-slate-200 focus:border-teal-600 focus:bg-white focus:outline-none; }
 .label { @apply mb-1 block text-xs font-medium text-slate-600; }
 
-/* Buttons: primary (one per area), secondary, ghost, danger. */
-.btn { @apply inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:border-slate-400 disabled:opacity-50 disabled:hover:bg-white; }
-.btn-primary { @apply inline-flex items-center gap-1.5 rounded-md bg-teal-700 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-teal-800 disabled:opacity-50 disabled:hover:bg-teal-700; }
-.btn-ghost { @apply inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-sm text-slate-600 transition-colors hover:bg-slate-100; }
+/* Buttons: primary (one per view), secondary, ghost, danger. */
+.btn { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:border-slate-400 disabled:opacity-50 disabled:hover:bg-white; }
+.btn-primary { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-teal-700 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-teal-800 disabled:opacity-50 disabled:hover:bg-teal-700; }
+.btn-ghost { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-sm text-slate-600 transition-colors hover:bg-slate-100; }
 .btn-danger { @apply inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50; }
+.icon-btn { @apply inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30; }
+
+/* Tabs (views of one formulation) */
+.tab { @apply -mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm text-slate-500 hover:text-slate-900; }
+.tab[aria-selected="true"] { @apply border-teal-700 font-medium text-slate-900; }
+
+/* Chips: subsystem / filter selectors */
+.chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2.5 py-1 text-sm text-slate-600 hover:border-slate-400; }
+.chip[aria-pressed="true"], .chip[aria-selected="true"] { @apply border-teal-700 bg-teal-50 font-medium text-teal-900; }
+
+/* Inline messages (never overlay content) */
+.msg { @apply flex items-start gap-2 rounded-md px-3 py-1.5 text-sm; }
+.msg-info { @apply bg-slate-50 text-slate-700; }
+.msg-ok { @apply bg-emerald-50 text-emerald-900; }
+.msg-warn { @apply bg-amber-50 text-amber-900; }
+.msg-error { @apply bg-red-50 text-red-800; }
+
+/* Surfaces and tables */
 .card { @apply rounded-lg border border-slate-200 bg-white; }
+.panel { @apply rounded-lg border border-slate-200 bg-slate-50; }
 .th { @apply px-2 py-2 text-left text-xs font-medium text-slate-500; }
 .td { @apply px-2 py-1.5 align-middle; }
+.sticky-th th { @apply sticky top-0 z-10 bg-white; }
 }
 
 @media print {

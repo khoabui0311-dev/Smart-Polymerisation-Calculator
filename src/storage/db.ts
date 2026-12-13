@@ -27,8 +27,14 @@ export interface Settings {
   backupReminderSnoozedUntil?: string;
   /** Weighing mode: tolerance for "on target" (% of the target amount). */
   weighTolerancePct?: number;
-  /** Saved Projects: how the list is grouped. */
+  /** Workspace list: how formulations are grouped. */
   savedGroupBy?: 'project' | 'reaction' | 'series' | 'none';
+  /** Workspace list sort order. */
+  savedSort?: 'updated' | 'name' | 'sample';
+  /** Table row density. */
+  density?: 'compact' | 'comfortable';
+  /** Most recently opened formulation ids, newest first. */
+  recentIds?: string[];
 }
 
 export interface Database {

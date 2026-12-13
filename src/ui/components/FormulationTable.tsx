@@ -18,7 +18,7 @@ export const OPTIONAL_COLUMNS: { id: ColId; label: string; def: boolean }[] = [
   { id: 'target', label: 'Target (how the amount is set)', def: true },
   { id: 'wt', label: 'wt% of total', def: true },
   { id: 'mmol', label: 'Amount of substance (mmol)', def: true },
-  { id: 'meq', label: 'Reactive equivalents (meq)', def: true },
+  { id: 'meq', label: 'Reactive equivalents (meq)', def: false },
   { id: 'volume', label: 'Volume', def: false },
   { id: 'M', label: 'Molar mass', def: false },
   { id: 'f', label: 'Functionality in the reaction', def: false },
@@ -147,7 +147,7 @@ function GridCell({
       inputMode="decimal"
       readOnly={readOnly}
       placeholder={placeholder}
-      className={`num h-8 w-full min-w-[5.5rem] rounded-md border border-transparent bg-transparent px-2 text-right text-[13.5px] outline-none placeholder:text-amber-600/70 hover:border-slate-300 focus:border-teal-600 focus:bg-white focus:ring-2 focus:ring-teal-600/20 ${STATE_CLASS[state]} ${readOnly ? 'cursor-default hover:border-transparent' : ''} ${selected ? '!bg-teal-100/70' : ''} ${bad ? '!border-red-500 !bg-red-50' : ''}`}
+      className={`num h-[var(--cell-h)] w-full min-w-[5.5rem] rounded-md border border-transparent bg-transparent px-2 text-right text-[13.5px] outline-none placeholder:text-amber-600/70 hover:border-slate-300 focus:border-teal-600 focus:bg-white focus:ring-2 focus:ring-teal-600/20 ${STATE_CLASS[state]} ${readOnly ? 'cursor-default hover:border-transparent' : ''} ${selected ? '!bg-teal-100/70' : ''} ${bad ? '!border-red-500 !bg-red-50' : ''}`}
       aria-selected={selected || undefined}
       onMouseDown={(e) => {
         if (e.shiftKey && onShiftClick) {
@@ -233,6 +233,8 @@ export function FormulationTable({
   onCreateMaterial,
   onNotice,
   addRef,
+  subsystem,
+  onConfirmReplace,
 }: {
   f: Formulation;
   res: CalculationResult;
@@ -243,6 +245,10 @@ export function FormulationTable({
   onCreateMaterial: (name: string) => void;
   onNotice: (text: string) => void;
   addRef: RefObject<HTMLInputElement | null>;
+  /** Selected reaction subsystem: rows of other subsystems are dimmed (still editable). */
+  subsystem?: string;
+  /** Asked before an entry replaces a material's target; the change is applied only if confirmed. */
+  onConfirmReplace?: (message: string, confirm: () => void) => void;
 }) {
   const { db, setSettings, upsertChemical } = useStore();
   const tableRef = useRef<HTMLTableElement>(null);
@@ -467,20 +473,6 @@ export function FormulationTable({
 
   return (
     <div>
-      <div className="mb-1 flex items-center justify-end gap-1">
-        <Popover button={<><Columns3 size={15} /> Columns</>} className="btn-ghost text-xs" align="right" panelClass="w-72" panelRole="dialog" label="Show columns">
-          <div className="px-2 py-1 text-xs font-semibold text-slate-500">Show columns</div>
-          {OPTIONAL_COLUMNS.map((c) => (
-            <label key={c.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-slate-50">
-              <input type="checkbox" checked={shown(c.id)} onChange={(e) => setSettings({ columns: { ...db.settings.columns, [c.id]: e.target.checked } })} />
-              {c.label}
-            </label>
-          ))}
-        </Popover>
-        <button className="btn-ghost text-xs" onClick={copyTable} title="Copy as a tab-separated table">
-          <ClipboardCopy size={15} /> Copy table
-        </button>
-      </div>
       <div className="relative overflow-x-auto">
         <table ref={tableRef} className="w-full border-separate border-spacing-0 text-sm">
           <thead>
@@ -510,7 +502,21 @@ export function FormulationTable({
               {cols.volume && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">Volume</th>}
               {cols.wtSolids && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">wt% solids</th>}
               {cols.molpct && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">mol% reactive</th>}
-              <th className="w-16 border-b border-slate-200"><span className="sr-only">Actions</span></th>
+              <th className="w-16 whitespace-nowrap border-b border-slate-200 text-right font-normal">
+                <span className="sr-only">Actions</span>
+                <Popover button={<Columns3 size={15} />} className="icon-btn" align="right" panelClass="w-72" panelRole="dialog" label="Show columns">
+                  <div className="px-2 py-1 text-xs font-semibold text-slate-500">Show columns</div>
+                  {OPTIONAL_COLUMNS.map((c) => (
+                    <label key={c.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm font-normal normal-case text-slate-700 hover:bg-slate-50">
+                      <input type="checkbox" checked={shown(c.id)} onChange={(e) => setSettings({ columns: { ...db.settings.columns, [c.id]: e.target.checked } })} />
+                      {c.label}
+                    </label>
+                  ))}
+                </Popover>
+                <button className="icon-btn" onClick={copyTable} title="Copy table (tab-separated, for Excel or a notebook)" aria-label="Copy table">
+                  <ClipboardCopy size={15} />
+                </button>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -553,6 +559,11 @@ export function FormulationTable({
                   placeholder={col === 'mass' && missing ? 'enter' : undefined}
                   onCommit={(v) => {
                     const replaced = v !== undefined && tgt && !ent ? tgt.text : undefined;
+                    if (replaced && onConfirmReplace) {
+                      const name = l.chemical.abbreviation || l.chemical.name;
+                      onConfirmReplace(`${name}: entering ${v} (${COL_NAME[col]}) replaces the target “${replaced}”. The amount would then be fixed instead of calculated.`, () => apply(setOwn(l.id, col, v)));
+                      return;
+                    }
                     apply(setOwn(l.id, col, v));
                     if (replaced) onNotice(`${l.chemical.abbreviation || l.chemical.name}: the target “${replaced}” was replaced by the amount you typed. Ctrl+Z restores the target.`);
                   }}
@@ -573,7 +584,12 @@ export function FormulationTable({
                 />
               );
               return (
-                <tr key={l.id} className={`group ${inSel(i) ? 'bg-teal-50/70' : ''}`} aria-selected={inSel(i) || undefined}>
+                <tr
+                  key={l.id}
+                  className={`group ${inSel(i) ? 'bg-teal-50/70' : ''} ${subsystem && !(l.reactionIds ?? [f.reactions[0]?.id]).includes(subsystem) ? 'opacity-45' : ''}`}
+                  aria-selected={inSel(i) || undefined}
+                  data-subsystem-member={subsystem ? (l.reactionIds ?? [f.reactions[0]?.id]).includes(subsystem) || undefined : undefined}
+                >
                   <td
                     className="cursor-default select-none border-b border-slate-100 py-1 pl-2 text-xs text-slate-500"
                     title="Shift+click to select rows for copying (Ctrl+C)"
@@ -588,13 +604,15 @@ export function FormulationTable({
                     {i + 1}
                   </td>
                   <td className="border-b border-slate-100 px-2 py-1">
-                    <button className="text-left font-medium text-slate-900 hover:text-teal-700" onClick={() => onProperties(l.id)} title="Material properties, stock solution and role">
-                      {l.chemical.abbreviation || l.chemical.name}
-                    </button>
-                    <div className="max-w-[18rem] truncate text-xs text-slate-500" title={l.chemical.name}>
-                      {l.chemical.abbreviation ? l.chemical.name : ''}
-                      {l.chemical.abbreviation && sub ? ' · ' : ''}
-                      {sub}
+                    <div className="flex min-w-0 max-w-[26rem] items-baseline gap-2">
+                      <button className="shrink-0 text-left font-medium text-slate-900 hover:text-teal-700" onClick={() => onProperties(l.id)} title={`${l.chemical.name} — material properties, stock solution and role`}>
+                        {l.chemical.abbreviation || l.chemical.name}
+                      </button>
+                      <span className="min-w-0 truncate text-xs text-slate-500" title={[l.chemical.abbreviation ? l.chemical.name : '', sub].filter(Boolean).join(' · ')}>
+                        {l.chemical.abbreviation ? l.chemical.name : ''}
+                        {l.chemical.abbreviation && sub ? ' · ' : ''}
+                        {sub}
+                      </span>
                     </div>
                   </td>
                   {cols.role && (

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { FlaskConical, AlertTriangle, X, Check, Download } from 'lucide-react';
 import { backupReminder } from '../storage/db';
 import { WHERE } from './platform';
@@ -5,8 +6,7 @@ import { useStore, exportBackup, type Route } from './store';
 import { HomePage } from './pages/Home';
 import { LibraryPage } from './pages/Library';
 import { WorkspacePage } from './pages/Workspace';
-import { WeighPage } from './pages/Weigh';
-import { SavedPage } from './pages/Saved';
+import { ComparePage } from './pages/Compare';
 import { MethodsPage } from './pages/Methods';
 import { SettingsPage } from './pages/Settings';
 
@@ -14,18 +14,26 @@ export function App() {
   const { db, route, navigate, notices, dismissNotice, saveError, savedAt, storageFraction, setSettings } = useStore();
   const reminder = backupReminder(db);
   // The backup reminder is shown on the overview pages, not while working in a formulation.
-  const showReminder = reminder.due && (route.page === 'home' || route.page === 'saved' || route.page === 'settings');
+  const showReminder = reminder.due && (route.page === 'home' || route.page === 'settings');
+  const density = db.settings.density ?? 'compact';
+  useEffect(() => {
+    document.documentElement.classList.toggle('density-comfortable', density === 'comfortable');
+  }, [density]);
   const storageHigh = storageFraction >= 0.7;
+  // A new page starts at the top (switching tabs within a formulation keeps the position).
+  const pageKey = route.page === 'workspace' ? `w:${route.id}` : route.page === 'compare' ? `c:${route.ids.join(',')}` : route.page;
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pageKey]);
   const nav: { label: string; r: Route; active: boolean }[] = [
-    { label: 'Formulations', r: { page: 'home' }, active: route.page === 'home' || route.page === 'workspace' || route.page === 'weigh' },
-    { label: 'Chemical Library', r: { page: 'library' }, active: route.page === 'library' },
-    { label: 'Saved Projects', r: { page: 'saved' }, active: route.page === 'saved' },
+    { label: 'Workspace', r: { page: 'home' }, active: route.page === 'home' || route.page === 'workspace' || route.page === 'compare' },
+    { label: 'Materials', r: { page: 'library' }, active: route.page === 'library' },
     { label: 'Settings', r: { page: 'settings' }, active: route.page === 'settings' || route.page === 'methods' },
   ];
   return (
     <div className="min-h-full">
       <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-12 max-w-[1400px] items-center gap-6 px-4 sm:px-8">
+        <div className="mx-auto flex h-12 max-w-[1400px] items-center gap-6 px-4 sm:px-6">
           <button className="flex items-center gap-1.5 text-[15px] font-semibold tracking-tight text-slate-900" onClick={() => navigate({ page: 'home' })}>
             <FlaskConical className="text-teal-700" size={20} />
             PolyLab <span className="text-teal-700">AI</span>
@@ -56,7 +64,7 @@ export function App() {
       </header>
       <main className="min-w-0" id="main">
         {(saveError || notices.length > 0 || showReminder || storageHigh) && (
-          <div className="no-print mx-auto max-w-[1180px] space-y-1 px-4 pt-3 sm:px-8">
+          <div className="no-print mx-auto max-w-[1400px] space-y-1 px-4 pt-3 sm:px-6">
             {saveError && (
               <div className="flex items-start gap-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" /> {saveError}
@@ -96,9 +104,8 @@ export function App() {
         )}
         {route.page === 'home' && <HomePage />}
         {route.page === 'library' && <LibraryPage />}
-        {route.page === 'workspace' && <WorkspacePage key={route.id} id={route.id} />}
-        {route.page === 'weigh' && <WeighPage key={route.id} id={route.id} />}
-        {route.page === 'saved' && <SavedPage />}
+        {route.page === 'workspace' && <WorkspacePage key={route.id} id={route.id} tab={route.tab ?? 'recipe'} />}
+        {route.page === 'compare' && <ComparePage ids={route.ids} />}
         {route.page === 'methods' && <MethodsPage />}
         {route.page === 'settings' && <SettingsPage />}
       </main>

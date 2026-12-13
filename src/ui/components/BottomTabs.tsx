@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Plus, Trash2, Printer, RotateCcw } from 'lucide-react';
 import type { CalculationResult } from '../../engine';
-import { analyzeMasses, describeConstraint, formatSig } from '../../engine';
+import { analyzeMasses, calculate, describeConstraint, formatSig } from '../../engine';
 import { BASIS_LABEL as BASIS_LABEL_UI } from '../../engine/solver';
 import type { ActualRecord, Formulation, Basis } from '../../engine/types';
-import { actualMasses, formulationWithActualStocks } from '../../engine/series';
+import { actualMasses, formulationWithActualStocks, recordBasis } from '../../engine/series';
 import { restoreRevision } from '../../storage/db';
 import { recipeHTML } from '../../io/export';
 import { uid, nowIso } from '../../engine';
@@ -192,11 +192,15 @@ export function LedgerTab({ res, reg }: { res: CalculationResult; reg: ReturnTyp
         </div>
       )}
       <div className="text-xs text-slate-600">
-        {L.stagesUsed.map((s, i) => (
-          <div key={i}>
-            {s.reaction}: {s.conversionStated ? `stated conversion applied (${formatSig(s.bonds * 1000, 4)} mmol bonds)` : 'no conversion stated → treated as unreacted in this ledger'}
-          </div>
-        ))}
+        {L.stagesUsed.map((s, i) =>
+          // Without a stated conversion, step-growth reactions use complete conversion of the limiting group
+          // (explained in the notes below); other mechanisms are left unreacted.
+          !s.conversionStated && s.bonds > 0 ? null : (
+            <div key={i}>
+              {s.reaction}: {s.conversionStated ? `stated conversion applied (${formatSig(s.bonds * 1000, 4)} mmol bonds)` : 'no conversion stated → treated as unreacted in this ledger'}
+            </div>
+          ),
+        )}
         {L.notes.map((n, i) => (
           <div key={`n${i}`}>{n}</div>
         ))}
@@ -273,18 +277,23 @@ export function GelTab({ res }: { res: CalculationResult }) {
   );
 }
 
-export function ActualTab({ f, res, set }: { f: Formulation; res: CalculationResult; set: (p: Partial<Formulation>) => void }) {
-  const [sel, setSel] = useState<string | undefined>(f.actuals[f.actuals.length - 1]?.id);
-  const rec = f.actuals.find((a) => a.id === sel);
-  const theo = res.solve.masses;
+export function ActualTab({ f, res, set, recId, embedded }: { f: Formulation; res: CalculationResult; set: (p: Partial<Formulation>) => void; recId?: string; embedded?: boolean }) {
+  const [ownSel, setSel] = useState<string | undefined>(f.actuals[f.actuals.length - 1]?.id);
+  const sel = embedded ? recId : ownSel;
+  const rec0 = f.actuals.find((a) => a.id === sel);
+  // A record is evaluated against the recipe it was weighed from (its snapshot), never the edited recipe.
+  const basisF = useMemo(() => (rec0 ? recordBasis(f, rec0) : f), [f, rec0]);
+  const basisRes = useMemo(() => (basisF === f ? res : calculate(basisF)), [basisF, f, res]);
+  const rec = rec0;
+  const theo = basisRes.solve.masses;
   const setRec = (p: Partial<ActualRecord>) => rec && set({ actuals: f.actuals.map((a) => (a.id === rec.id ? { ...a, ...p } : a)) });
   const evalActual = useMemo(() => {
     if (!rec || !theo) return undefined;
-    const am = actualMasses(f, rec, theo);
+    const am = actualMasses(basisF, rec, theo);
     if (am.missing.length) return { am };
-    const fa = formulationWithActualStocks(f, rec);
+    const fa = formulationWithActualStocks(basisF, rec);
     return { am, an: analyzeMasses(fa, am.masses) };
-  }, [f, rec, theo]);
+  }, [basisF, rec, theo]);
 
   const pasteColumn = async () => {
     if (!rec) return;
@@ -299,7 +308,7 @@ export function ActualTab({ f, res, set }: { f: Formulation; res: CalculationRes
       .map((s) => s.split('\t')[0].trim().replace(',', '.'))
       .filter((s) => s !== '');
     setRec({
-      entries: f.lines.map((l, i) => {
+      entries: basisF.lines.map((l, i) => {
         const old = rec.entries.find((e) => e.lineId === l.id);
         const v = Number(vals[i]);
         return { ...old, lineId: l.id, mass: vals[i] !== undefined && Number.isFinite(v) ? v : old?.mass };
@@ -311,6 +320,7 @@ export function ActualTab({ f, res, set }: { f: Formulation; res: CalculationRes
   return (
     <div className="space-y-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
+        {!embedded && (<>
         <select className="field w-auto" value={sel ?? ''} onChange={(e) => setSel(e.target.value || undefined)} aria-label="Select record">
           <option value="">— select a record —</option>
           {f.actuals.map((a) => (
@@ -336,12 +346,13 @@ export function ActualTab({ f, res, set }: { f: Formulation; res: CalculationRes
         >
           <Plus size={14} /> New lab record
         </button>
+        </>)}
         {rec && (
           <>
             <button className="btn" onClick={pasteColumn} title="Paste a column of masses (g) copied from a spreadsheet or balance log">
               Paste masses column
             </button>
-            <button className="btn" onClick={() => openPrint(recipeHTML(f, res, { actual: rec }))}>
+            <button className="btn" onClick={() => openPrint(recipeHTML(basisF, basisRes, { actual: rec }))}>
               <Printer size={14} /> Print record
             </button>
             <button
@@ -393,7 +404,7 @@ export function ActualTab({ f, res, set }: { f: Formulation; res: CalculationRes
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {f.lines.map((l, i) => {
+              {basisF.lines.map((l, i) => {
                 const e = rec.entries.find((x) => x.lineId === l.id) ?? { lineId: l.id };
                 const d = evalActual?.am.deviations[i];
                 const setE = (p: Partial<typeof e>) =>
@@ -429,9 +440,9 @@ export function ActualTab({ f, res, set }: { f: Formulation; res: CalculationRes
             <div>
               <h4 className="mb-1 font-semibold">Results recalculated from the actual amounts</h4>
               <div className="mb-2 grid gap-1 text-xs sm:grid-cols-2">
-                {f.reactions.map((r) => {
+                {basisF.reactions.map((r) => {
                   const a = evalActual.an.evaluation.reactions[r.id];
-                  const t = res.evaluation?.reactions[r.id];
+                  const t = basisRes.evaluation?.reactions[r.id];
                   if (a?.ratio === undefined) return null;
                   return (
                     <div key={r.id} className="rounded bg-slate-50 p-2">

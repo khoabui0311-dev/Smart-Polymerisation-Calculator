@@ -72,8 +72,8 @@ export function LibraryPage() {
   return (
     <div className="mx-auto max-w-[1180px] px-4 pb-20 pt-8 sm:px-8">
       <PageHeader
-        title="Chemical library"
-        subtitle="Your materials and their properties. Formulations keep their own copy, so editing here never changes a saved formulation."
+        title="Materials"
+        subtitle="Global library of materials and their properties. Each formulation keeps its own copy, so editing an entry here never changes a saved formulation."
         actions={
           <>
             <Popover button={<>Import / export</>} className="btn" align="right" panelClass="w-64">

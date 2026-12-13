@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Check, Download, LineChart as ChartIcon, Save } from 'lucide-react';
+import { AlertTriangle, Check, Download, FolderOpen, GitCompare, LineChart as ChartIcon, Save } from 'lucide-react';
 import type { Formulation } from '../../engine/types';
 import { formatSig } from '../../engine';
-import { displayValue, generateSeries, linspace, parseValueList, type SeriesMember } from '../../engine/series';
+import { defaultSeriesName, displayValue, generateSeries, linspace, parseValueList, seriesVariableName, type SeriesMember } from '../../engine/series';
 import { toCSV, toXLSX, type Rows } from '../../io/export';
 import { download, safeFileName, useStore } from '../store';
 import { constraintName } from '../friendly';
-import { Modal, NumberField } from './ui';
+import { NumberField } from './ui';
 
 const STATUS_SHORT: Record<string, string> = {
   solved: 'ready',
@@ -54,8 +54,75 @@ function outputOptions(members: SeriesMember[]): OutputOpt[] {
   return opts;
 }
 
-export function SeriesPanel({ f, onClose }: { f: Formulation; onClose: () => void }) {
-  const { db, addFormulations, navigate } = useStore();
+/** Saved series this formulation belongs to or was the reference of, grouped by their stable series id. */
+function SavedSeries({ f }: { f: Formulation }) {
+  const { db, navigate } = useStore();
+  const groups = useMemo(() => {
+    const m = new Map<string, Formulation[]>();
+    for (const x of db.formulations) {
+      if (!x.seriesId) continue;
+      if (x.seriesId !== f.seriesId && x.parentId !== f.id) continue;
+      if (!m.has(x.seriesId)) m.set(x.seriesId, []);
+      m.get(x.seriesId)!.push(x);
+    }
+    // a series is shown when this formulation is its reference or one of its members
+    return [...m.entries()]
+      .filter(([sid, xs]) => sid === f.seriesId || xs.some((x) => x.parentId === f.id))
+      .map(([sid]) => [sid, db.formulations.filter((x) => x.seriesId === sid).sort((a, b) => (a.seriesIndex ?? 0) - (b.seriesIndex ?? 0))] as const);
+  }, [db.formulations, f.id, f.seriesId]);
+  if (!groups.length) return null;
+  return (
+    <section className="space-y-3" aria-label="Saved series">
+      <h3 className="section-title">Saved series</h3>
+      {groups.map(([sid, xs]) => (
+        <div key={sid} className="rounded-md border border-slate-200" data-saved-series={sid}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+            <span className="font-semibold text-slate-900">{xs[0].seriesName ?? 'Series'}</span>
+            <span className="text-slate-500">
+              {xs.length} samples · {xs[0].seriesVariable}
+            </span>
+            <button className="btn-ghost ml-auto" onClick={() => navigate({ page: 'compare', ids: xs.map((x) => x.id) })}>
+              <GitCompare size={14} /> Compare all
+            </button>
+          </div>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-slate-500">
+                <th className="px-3 py-1.5 font-medium">#</th>
+                <th className="px-3 py-1.5 font-medium">Sample</th>
+                <th className="px-3 py-1.5 text-right font-medium">{xs[0].seriesVariable}</th>
+                <th className="px-3 py-1.5 font-medium">Sample ID</th>
+                <th className="px-3 py-1.5"><span className="sr-only">Open</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {xs.map((x) => (
+                <tr key={x.id} className={`border-t border-slate-100 ${x.id === f.id ? 'bg-teal-50' : ''}`}>
+                  <td className="num px-3 py-1 text-slate-500">{x.seriesIndex}</td>
+                  <td className="px-3 py-1">{x.name}</td>
+                  <td className="num px-3 py-1 text-right">{x.seriesValue !== undefined ? String(+x.seriesValue.toPrecision(6)) : ''}</td>
+                  <td className="px-3 py-1 text-slate-600">{x.sampleId ?? ''}</td>
+                  <td className="px-3 py-1 text-right">
+                    {x.id === f.id ? (
+                      <span className="text-xs text-slate-500">this formulation</span>
+                    ) : (
+                      <button className="btn-ghost" onClick={() => navigate({ page: 'workspace', id: x.id })}>
+                        <FolderOpen size={14} /> Open
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export function SeriesView({ f }: { f: Formulation }) {
+  const { db, addFormulations } = useStore();
   const dec = db.settings.massDecimals;
   const candidates = f.constraints;
   const [cid, setCid] = useState((candidates.find((x) => x.type === 'ratio' && !x.ownerLineId) ?? candidates[0])?.id ?? '');
@@ -70,11 +137,13 @@ export function SeriesPanel({ f, onClose }: { f: Formulation; onClose: () => voi
   const [chart, setChart] = useState(false);
   const [saved, setSaved] = useState(false);
   const [err, setErr] = useState<string>();
+  const [seriesName, setSeriesName] = useState('');
 
   const values = mode === 'range' ? (start !== undefined && end !== undefined && steps && steps >= 2 ? linspace(start, end, Math.round(steps)) : []) : parseValueList(list);
   const opts = useMemo(() => (members ? outputOptions(members) : []), [members]);
   const chosen = opts.filter((o) => outputs.includes(o.id));
-  const variable = c ? constraintName(f, c.id).replace(/[:=]\s*[^:=]*$/, '').trim() : '';
+  const variable = c ? seriesVariableName(c, f) : '';
+  const suggestedName = c ? defaultSeriesName(f.name, displayValue(c), values, variable) : '';
 
   const rows: Rows = useMemo(() => {
     if (!members) return [];
@@ -84,7 +153,7 @@ export function SeriesPanel({ f, onClose }: { f: Formulation; onClose: () => voi
       ...members.map((m) => {
         const ev = m.result.evaluation;
         return [
-          m.formulation.sampleId ?? m.formulation.name.replace(/^.*— /, ''),
+          m.formulation.sampleId ?? `S${String(m.formulation.seriesIndex ?? 0).padStart(2, '0')}`,
           m.value,
           STATUS_SHORT[m.result.solve.status],
           ...m.formulation.lines.map((_, j) => (ev ? +ev.lines[j].mass.toFixed(dec) : '')),
@@ -109,7 +178,7 @@ export function SeriesPanel({ f, onClose }: { f: Formulation; onClose: () => voi
     if (!c) return setErr('Choose the target to vary.');
     if (!values.length) return setErr('Enter a range (start, end and at least 2 samples) or a list of values.');
     if (values.length > 50) return setErr('At most 50 samples per series.');
-    const ms = generateSeries(f, c.id, values);
+    const ms = generateSeries(f, c.id, values, undefined, seriesName.trim() || undefined);
     setMembers(ms);
     if (!outputs.length) {
       const ro = outputOptions(ms).find((o) => o.id.endsWith('|ratio'));
@@ -118,7 +187,9 @@ export function SeriesPanel({ f, onClose }: { f: Formulation; onClose: () => voi
   };
 
   return (
-    <Modal title="Create a formulation series" onClose={onClose} wide>
+    <div className="space-y-6 pt-3">
+      <SavedSeries f={f} />
+      <h3 className="section-title">New one-factor series</h3>
       {candidates.length === 0 ? (
         <p className="text-sm text-slate-600">A series varies one of your entries or targets. Add a batch size, an amount or a ratio first.</p>
       ) : (
@@ -173,7 +244,14 @@ export function SeriesPanel({ f, onClose }: { f: Formulation; onClose: () => voi
               </ul>
             </div>
           )}
-          {err && <p className="text-red-700">{err}</p>}
+          <div className="max-w-xl">
+            <label className="label" htmlFor="series-name">
+              Series name
+            </label>
+            <input id="series-name" className="field" value={seriesName} onChange={(e) => setSeriesName(e.target.value)} placeholder={suggestedName} />
+            <p className="mt-1 text-xs text-slate-500">Each generation creates new samples with a new series id; saved samples and earlier series are never overwritten.</p>
+          </div>
+          {err && <p className="msg msg-error">{err}</p>}
           <div>
             <button className="btn-primary" onClick={generate}>
               Generate series
@@ -219,6 +297,12 @@ export function SeriesPanel({ f, onClose }: { f: Formulation; onClose: () => voi
                   </tbody>
                 </table>
               </div>
+              {members.some((m) => m.result.solve.status !== 'solved') && (
+                <div className="msg msg-warn flex gap-2" role="status">
+                  <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                  {members.filter((m) => m.result.solve.status !== 'solved').length} of {members.length} samples are not solved (see Status). They can be saved, but they have no amounts until fixed.
+                </div>
+              )}
               <div className="flex flex-wrap gap-2">
                 <button
                   className="btn-primary"
@@ -241,11 +325,7 @@ export function SeriesPanel({ f, onClose }: { f: Formulation; onClose: () => voi
                     <ChartIcon size={15} /> {chart ? 'Hide chart' : 'Show chart'}
                   </button>
                 )}
-                {saved && (
-                  <button className="btn-ghost text-teal-800" onClick={() => (onClose(), navigate({ page: 'saved' }))}>
-                    Open in Saved projects →
-                  </button>
-                )}
+                {saved && <span className="self-center text-sm text-emerald-800" role="status">Saved as one series in the Workspace (listed above).</span>}
               </div>
               {chart && (
                 <div className="grid gap-4 md:grid-cols-2">
@@ -274,6 +354,6 @@ export function SeriesPanel({ f, onClose }: { f: Formulation; onClose: () => voi
           )}
         </div>
       )}
-    </Modal>
+    </div>
   );
 }

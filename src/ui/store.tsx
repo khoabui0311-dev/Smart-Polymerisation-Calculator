@@ -16,34 +16,45 @@ import {
 } from '../storage/db';
 import { nowIso } from '../engine';
 
+/** Views of one formulation (architecture v2). */
+export type WorkspaceTab = 'recipe' | 'analysis' | 'weigh' | 'series';
+const TABS: WorkspaceTab[] = ['recipe', 'analysis', 'weigh', 'series'];
+
 export type Route =
   | { page: 'home' }
-  | { page: 'workspace'; id: string }
-  | { page: 'weigh'; id: string }
+  | { page: 'workspace'; id: string; tab?: WorkspaceTab }
+  | { page: 'compare'; ids: string[] }
   | { page: 'library' }
-  | { page: 'saved' }
   | { page: 'methods' }
   | { page: 'settings' };
 
+/** Parses the URL hash. Links from earlier versions (#/saved, #/weigh/<id>, #/screening/<id>) still resolve. */
 export function parseHash(hash: string): Route {
   const p = hash.replace(/^#\/?/, '').split('/');
+  const id = p[1] ? decodeURIComponent(p[1]) : undefined;
   switch (p[0]) {
     case 'workspace':
-      return p[1] ? { page: 'workspace', id: decodeURIComponent(p[1]) } : { page: 'home' };
+    case 'f': {
+      if (!id) return { page: 'home' };
+      const tab = TABS.find((t) => t === p[2]);
+      return tab && tab !== 'recipe' ? { page: 'workspace', id, tab } : { page: 'workspace', id };
+    }
     case 'weigh':
-      return p[1] ? { page: 'weigh', id: decodeURIComponent(p[1]) } : { page: 'home' };
-    case 'library':
-      return { page: 'library' };
+      return id ? { page: 'workspace', id, tab: 'weigh' } : { page: 'home' };
     case 'screening':
-      // Screening now lives inside each formulation ("Create series"); keep old links working.
-      return p[1] ? { page: 'workspace', id: decodeURIComponent(p[1]) } : { page: 'saved' };
-    case 'saved':
-      return { page: 'saved' };
+      // Screening lives inside each formulation (Series view); keep old links working.
+      return id ? { page: 'workspace', id, tab: 'series' } : { page: 'home' };
+    case 'compare':
+      return { page: 'compare', ids: (id ?? '').split(',').filter(Boolean) };
+    case 'library':
+    case 'materials':
+      return { page: 'library' };
     case 'methods':
       return { page: 'methods' };
     case 'settings':
       return { page: 'settings' };
     default:
+      // '', 'home', 'saved' (Saved Projects merged into the Workspace landing page)
       return { page: 'home' };
   }
 }
@@ -51,9 +62,11 @@ export function parseHash(hash: string): Route {
 export function routeHash(r: Route): string {
   switch (r.page) {
     case 'workspace':
-      return `#/workspace/${encodeURIComponent(r.id)}`;
-    case 'weigh':
-      return `#/weigh/${encodeURIComponent(r.id)}`;
+      return `#/workspace/${encodeURIComponent(r.id)}${r.tab && r.tab !== 'recipe' ? `/${r.tab}` : ''}`;
+    case 'compare':
+      return `#/compare/${r.ids.map(encodeURIComponent).join(',')}`;
+    case 'home':
+      return '#/';
     default:
       return `#/${r.page}`;
   }

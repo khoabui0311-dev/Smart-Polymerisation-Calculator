@@ -1,11 +1,28 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { WHERE } from '../platform';
-import { ArrowRight, Calculator, Target } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  Calculator,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  FolderInput,
+  GitCompare,
+  Layers,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { useStore } from '../store';
 import { TEMPLATES } from '../../engine/templates';
-import { newFormulation, calculate, C, getReactionModel, REACTION_MODELS, isPredictive } from '../../engine';
+import { newFormulation, calculate, C, getReactionModel, REACTION_MODELS, isPredictive, uid, nowIso } from '../../engine';
 import type { Formulation } from '../../engine/types';
-import { NumberField } from '../components/ui';
+import { formulationFileSchema } from '../../storage/db';
+import { MenuItem, Modal, NumberField, Popover } from '../components/ui';
 
 export function statusWord(f: Formulation): { text: string; cls: string } {
   const s = calculate(f).solve.status;
@@ -19,125 +36,597 @@ export function reactionLabel(f: Formulation): string {
   return names.length ? names.join(' + ') : 'Mixture';
 }
 
+/** "Today 14:05", "3 Dec 14:05" this year, otherwise "3 Dec 2025". */
+export function shortDate(iso: string): string {
+  const d = new Date(iso);
+  const now = new Date();
+  const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return `Today ${time}`;
+  if (d.getFullYear() === now.getFullYear()) return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${time}`;
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+const fmtValue = (v: number | undefined) => (v === undefined ? '' : String(+v.toPrecision(6)));
+
+type Item = { kind: 'f'; f: Formulation } | { kind: 'series'; id: string; name: string; variable?: string; members: Formulation[] };
+type Group = { key: string; label: string; items: Item[]; count: number };
+
+/** Workspace landing page: entry points, recent work, and every formulation organised by project and series. */
 export function HomePage() {
-  const { db, navigate, createFormulation } = useStore();
-  const recent = useMemo(() => [...db.formulations].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 8), [db.formulations]);
-  const [name, setName] = useState('');
-  const [model, setModel] = useState('');
-  const [batch, setBatch] = useState<number | undefined>(5);
-  const families = [...new Set(REACTION_MODELS.filter((m) => m.id !== 'none').map((m) => m.family))];
+  const { db, navigate, createFormulation, duplicate, deleteFormulation, updateFormulation, addFormulations, setSettings } = useStore();
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState<string[]>([]);
+  const [showArchived, setShowArchived] = useState(false);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [rename, setRename] = useState<Formulation | null>(null);
+  const [move, setMove] = useState<string[] | null>(null);
+  const [msg, setMsg] = useState<string>();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const groupBy = db.settings.savedGroupBy === 'series' ? 'project' : (db.settings.savedGroupBy ?? 'project');
+  const sort = db.settings.savedSort ?? 'updated';
+  const projects = useMemo(() => [...new Set(db.formulations.map((f) => f.project?.trim()).filter(Boolean) as string[])].sort(), [db.formulations]);
 
   const open = (f: Formulation) => {
     createFormulation(f);
     navigate({ page: 'workspace', id: f.id });
   };
   const quick = () => open(newFormulation('Quick calculation', 'none'));
-  const design = () => {
+  const fromTemplate = (id: string) => open(TEMPLATES.find((x) => x.id === id)!.build(db.library));
+
+  // Recent: formulations opened most recently (falls back to last changed).
+  const recent = useMemo(() => {
+    const byId = new Map(db.formulations.map((f) => [f.id, f]));
+    const opened = (db.settings.recentIds ?? []).map((id) => byId.get(id)).filter((f): f is Formulation => !!f && !f.archived);
+    const rest = [...db.formulations].filter((f) => !f.archived && !opened.includes(f)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return [...opened, ...rest].slice(0, 6);
+  }, [db.formulations, db.settings.recentIds]);
+
+  const list = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const cmp = (a: Formulation, b: Formulation) =>
+      sort === 'name' ? a.name.localeCompare(b.name) : sort === 'sample' ? (a.sampleId ?? '￿').localeCompare(b.sampleId ?? '￿') || a.name.localeCompare(b.name) : b.updatedAt.localeCompare(a.updatedAt);
+    return db.formulations
+      .filter((f) => (showArchived ? true : !f.archived))
+      .filter((f) => !s || [f.name, f.sampleId, f.description, f.project, f.seriesName, f.seriesVariable, reactionLabel(f)].some((x) => x?.toLowerCase().includes(s)))
+      .sort(cmp);
+  }, [db.formulations, q, sort, showArchived]);
+
+  const groups: Group[] = useMemo(() => {
+    const keyOf = (f: Formulation) => (groupBy === 'project' ? f.project?.trim() || '' : groupBy === 'reaction' ? reactionLabel(f) : '');
+    const map = new Map<string, Group>();
+    const seriesItem = new Map<string, Item & { kind: 'series' }>();
+    for (const f of list) {
+      const k = keyOf(f);
+      if (!map.has(k)) map.set(k, { key: k, label: groupBy === 'project' ? k || 'No project' : groupBy === 'reaction' ? k : 'All formulations', items: [], count: 0 });
+      const g = map.get(k)!;
+      g.count++;
+      if (f.seriesId) {
+        const sk = `${k}|${f.seriesId}`;
+        let it = seriesItem.get(sk);
+        if (!it) {
+          it = { kind: 'series', id: f.seriesId, name: f.seriesName ?? 'Series', variable: f.seriesVariable, members: [] };
+          seriesItem.set(sk, it);
+          g.items.push(it);
+        }
+        it.members.push(f);
+      } else g.items.push({ kind: 'f', f });
+    }
+    for (const it of seriesItem.values()) it.members.sort((a, b) => (a.seriesIndex ?? 0) - (b.seriesIndex ?? 0) || (a.seriesValue ?? 0) - (b.seriesValue ?? 0));
+    // named projects first (alphabetical), then "No project"
+    return [...map.values()].sort((a, b) => (a.key === '' ? 1 : b.key === '' ? -1 : a.label.localeCompare(b.label)));
+  }, [list, groupBy]);
+
+  const statuses = useMemo(() => new Map(list.map((f) => [f.id, statusWord(f)])), [list]);
+  const toggleSel = (ids: string[], on: boolean) => setSel((s) => (on ? [...new Set([...s, ...ids])] : s.filter((x) => !ids.includes(x))));
+  const selected = db.formulations.filter((f) => sel.includes(f.id));
+
+  const importFile = async (file: File) => {
+    try {
+      const data = JSON.parse(await file.text());
+      const parsed = formulationFileSchema.safeParse(data);
+      if (!parsed.success) throw new Error('Not a PolyLab formulation file (expected kind "polylab-formulation").');
+      const f = parsed.data.formulation as unknown as Formulation;
+      const exists = db.formulations.some((x) => x.id === f.id);
+      const g: Formulation = exists ? { ...f, id: uid('f'), name: `${f.name} (imported)`, updatedAt: nowIso() } : f;
+      addFormulations([g]);
+      setMsg(`Imported “${g.name}”.`);
+    } catch (e) {
+      setMsg(`Import failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const setArchived = (ids: string[], archived: boolean) => {
+    for (const f of db.formulations.filter((x) => ids.includes(x.id))) updateFormulation({ ...f, archived: archived || undefined });
+    setMsg(`${ids.length} formulation${ids.length === 1 ? '' : 's'} ${archived ? 'archived (hidden; “Show archived” lists them)' : 'restored'}.`);
+    setSel([]);
+  };
+  const remove = (ids: string[]) => {
+    const names = db.formulations.filter((f) => ids.includes(f.id)).map((f) => f.name);
+    if (!confirm(`Delete ${ids.length === 1 ? `“${names[0]}”` : `${ids.length} formulations`} with their versions and lab records? This cannot be undone.\n\nTip: Archive hides formulations without deleting them.`)) return;
+    ids.forEach(deleteFormulation);
+    setSel([]);
+    setMsg(`Deleted ${ids.length} formulation${ids.length === 1 ? '' : 's'}.`);
+  };
+
+  const rowMenu = (f: Formulation) => (
+    <Popover button={<MoreHorizontal size={16} />} label={`Actions for ${f.name}`} className="icon-btn" align="right" panelClass="w-52">
+      {(close) => (
+        <>
+          <MenuItem onClick={() => (close(), navigate({ page: 'workspace', id: f.id }))}>Open</MenuItem>
+          <MenuItem
+            onClick={() => {
+              close();
+              const id = duplicate(f.id);
+              if (id) navigate({ page: 'workspace', id });
+            }}
+          >
+            <Copy size={14} /> Duplicate
+          </MenuItem>
+          <MenuItem onClick={() => (close(), setRename(f))}>
+            <Pencil size={14} /> Rename…
+          </MenuItem>
+          <MenuItem onClick={() => (close(), setMove([f.id]))}>
+            <FolderInput size={14} /> Move to project…
+          </MenuItem>
+          <MenuItem onClick={() => (close(), setArchived([f.id], !f.archived))}>
+            {f.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />} {f.archived ? 'Restore from archive' : 'Archive'}
+          </MenuItem>
+          <MenuItem danger onClick={() => (close(), remove([f.id]))}>
+            <Trash2 size={14} /> Delete…
+          </MenuItem>
+        </>
+      )}
+    </Popover>
+  );
+
+  const row = (f: Formulation, inSeries: boolean) => (
+    <tr key={f.id} className={`group hover:bg-slate-50 ${f.archived ? 'text-slate-400' : ''}`}>
+      <td className="td w-8">
+        <input type="checkbox" checked={sel.includes(f.id)} onChange={(e) => toggleSel([f.id], e.target.checked)} aria-label={`Select ${f.name}`} />
+      </td>
+      <td className={`td ${inSeries ? 'pl-8' : ''}`}>
+        <button className="text-left font-medium text-slate-900 hover:text-teal-800 hover:underline" onClick={() => navigate({ page: 'workspace', id: f.id })}>
+          {f.name}
+        </button>
+        {f.archived && <span className="ml-2 rounded bg-slate-100 px-1 text-[11px] text-slate-500">archived</span>}
+      </td>
+      <td className="td num whitespace-nowrap text-slate-600">{inSeries ? fmtValue(f.seriesValue) : ''}</td>
+      <td className="td whitespace-nowrap text-slate-600">{f.sampleId ?? ''}</td>
+      {groupBy !== 'reaction' && <td className="td text-slate-600">{reactionLabel(f)}</td>}
+      {groupBy !== 'project' && <td className="td text-slate-600">{f.project ?? ''}</td>}
+      <td className={`td whitespace-nowrap ${statuses.get(f.id)?.cls}`}>{statuses.get(f.id)?.text}</td>
+      <td className="td num text-center text-slate-600">{f.actuals.length || ''}</td>
+      <td className="td whitespace-nowrap text-xs text-slate-500" title={new Date(f.updatedAt).toLocaleString()}>
+        {shortDate(f.updatedAt)}
+      </td>
+      <td className="td w-10 text-right">{rowMenu(f)}</td>
+    </tr>
+  );
+
+  const hasData = db.formulations.length > 0;
+
+  return (
+    <div className="mx-auto max-w-[1280px] px-4 pb-16 pt-5 sm:px-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="page-title mr-auto">Workspace</h1>
+        <label className="relative min-w-0 flex-1 sm:max-w-xs">
+          <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input className="field pl-8" placeholder="Search name, sample ID, project, series…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search formulations" />
+        </label>
+        <button className="btn" onClick={quick} title="Materials and amounts only — no reaction needed (mixtures, dilutions)">
+          <Calculator size={15} /> Quick calculation
+        </button>
+        <NewMenu onCreate={open} onTemplate={fromTemplate} />
+        <button className="btn-ghost" onClick={() => fileRef.current?.click()} title="Import a formulation exported as JSON">
+          <Upload size={15} /> Import
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) importFile(file);
+            e.target.value = '';
+          }}
+        />
+      </div>
+      {msg && (
+        <div className="msg msg-info mt-3" role="status">
+          {msg}
+        </div>
+      )}
+
+      {!hasData ? (
+        <GettingStarted onQuick={quick} onTemplate={fromTemplate} onCreate={open} />
+      ) : (
+        <>
+          {!q && recent.length > 0 && (
+            <section className="mt-5" aria-labelledby="recent-h">
+              <h2 id="recent-h" className="eyebrow mb-2">
+                Continue
+              </h2>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {recent.map((f) => {
+                  const s = statuses.get(f.id) ?? statusWord(f);
+                  return (
+                    <button
+                      key={f.id}
+                      className="flex min-w-0 flex-col items-start rounded-md border border-slate-200 bg-white px-3 py-2 text-left hover:border-teal-700 hover:bg-slate-50"
+                      onClick={() => navigate({ page: 'workspace', id: f.id })}
+                    >
+                      <span className="w-full truncate font-medium text-slate-900">{f.name}</span>
+                      <span className="w-full truncate text-xs text-slate-500">
+                        {[f.project, reactionLabel(f), f.sampleId].filter(Boolean).join(' · ')} · <span className={s.cls}>{s.text}</span> · {shortDate(f.updatedAt)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          <section className="mt-6" aria-labelledby="all-h">
+            <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <h2 id="all-h" className="section-title mr-auto">
+                Formulations <span className="text-sm font-normal text-slate-500">({list.length})</span>
+              </h2>
+              <label className="flex items-center gap-1.5 text-sm text-slate-600">
+                Group by
+                <select className="field-sm" value={groupBy} onChange={(e) => setSettings({ savedGroupBy: e.target.value as typeof groupBy })}>
+                  <option value="project">Project</option>
+                  <option value="reaction">Reaction system</option>
+                  <option value="none">Nothing</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-1.5 text-sm text-slate-600">
+                Sort
+                <select className="field-sm" value={sort} onChange={(e) => setSettings({ savedSort: e.target.value as typeof sort })}>
+                  <option value="updated">Last changed</option>
+                  <option value="name">Name</option>
+                  <option value="sample">Sample ID</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-1.5 text-sm text-slate-600">
+                <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived
+              </label>
+            </div>
+
+            {sel.length > 0 && (
+              <div className="sticky top-12 z-20 mb-2 flex flex-wrap items-center gap-2 rounded-md border border-teal-700/30 bg-teal-50 px-3 py-1.5 text-sm" role="region" aria-label="Selection actions">
+                <span className="mr-2 font-medium text-teal-900">{sel.length} selected</span>
+                <button className="btn-primary !py-1" disabled={sel.length < 2} onClick={() => navigate({ page: 'compare', ids: sel })} title="Compare the selected formulations side by side">
+                  <GitCompare size={14} /> Compare
+                </button>
+                <button className="btn !py-1" onClick={() => setMove(sel)}>
+                  <FolderInput size={14} /> Move to project…
+                </button>
+                {selected.every((f) => f.archived) ? (
+                  <button className="btn !py-1" onClick={() => setArchived(sel, false)}>
+                    <ArchiveRestore size={14} /> Restore
+                  </button>
+                ) : (
+                  <button className="btn !py-1" onClick={() => setArchived(sel, true)}>
+                    <Archive size={14} /> Archive
+                  </button>
+                )}
+                <button className="btn-danger !py-1" onClick={() => remove(sel)}>
+                  <Trash2 size={14} /> Delete…
+                </button>
+                <button className="btn-ghost ml-auto" onClick={() => setSel([])}>
+                  Clear selection
+                </button>
+              </div>
+            )}
+
+            {list.length === 0 ? (
+              <p className="msg msg-info">No formulations match “{q}”.</p>
+            ) : (
+              <div className="relative overflow-x-auto rounded-md border border-slate-200">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-slate-200 bg-slate-50">
+                    <tr>
+                      <th className="th w-8">
+                        <span className="sr-only">Select</span>
+                      </th>
+                      <th className="th min-w-[16rem]">Name</th>
+                      <th className="th whitespace-nowrap" title="Value of the varied target for series members">
+                        Series value
+                      </th>
+                      <th className="th">Sample ID</th>
+                      {groupBy !== 'reaction' && <th className="th">Reaction</th>}
+                      {groupBy !== 'project' && <th className="th">Project</th>}
+                      <th className="th">Status</th>
+                      <th className="th text-center" title="Laboratory records">
+                        Records
+                      </th>
+                      <th className="th">Changed</th>
+                      <th className="th">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {groups.map((g) => {
+                      const ck = `g:${g.key}`;
+                      const isOpen = !collapsed[ck];
+                      const ids = g.items.flatMap((it) => (it.kind === 'f' ? [it.f.id] : it.members.map((m) => m.id)));
+                      return (
+                        <Fragment key={ck}>
+                          {groupBy !== 'none' && (
+                            <tr className="bg-white">
+                              <td className="td">
+                                <input type="checkbox" checked={ids.every((id) => sel.includes(id))} onChange={(e) => toggleSel(ids, e.target.checked)} aria-label={`Select all in ${g.label}`} />
+                              </td>
+                              <td colSpan={9} className="py-2 pr-2">
+                                <button className="flex items-center gap-1 font-semibold text-slate-900" onClick={() => setCollapsed((c) => ({ ...c, [ck]: isOpen }))} aria-expanded={isOpen}>
+                                  {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                                  {g.label} <span className="font-normal text-slate-500">· {g.count}</span>
+                                </button>
+                              </td>
+                            </tr>
+                          )}
+                          {isOpen &&
+                            g.items.map((it) => {
+                              if (it.kind === 'f') return row(it.f, false);
+                              const sk = `s:${g.key}:${it.id}`;
+                              const sOpen = !collapsed[sk];
+                              const vals = it.members.map((m) => m.seriesValue).filter((v): v is number => v !== undefined);
+                              const mids = it.members.map((m) => m.id);
+                              return (
+                                <Fragment key={sk}>
+                                  <tr className="bg-slate-50/60" data-series={it.id}>
+                                    <td className="td">
+                                      <input type="checkbox" checked={mids.every((id) => sel.includes(id))} onChange={(e) => toggleSel(mids, e.target.checked)} aria-label={`Select series ${it.name}`} />
+                                    </td>
+                                    <td colSpan={9} className="py-1.5 pr-2">
+                                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                        <button className="flex items-center gap-1 text-left font-medium text-slate-800" onClick={() => setCollapsed((c) => ({ ...c, [sk]: sOpen }))} aria-expanded={sOpen}>
+                                          {sOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                                          <Layers size={14} className="text-teal-700" /> {it.name}
+                                        </button>
+                                        <span className="text-xs text-slate-500">
+                                          Series · {it.members.length} samples{it.variable ? ` · ${it.variable}` : ''}
+                                          {vals.length ? ` ${fmtValue(Math.min(...vals))}–${fmtValue(Math.max(...vals))}` : ''}
+                                        </span>
+                                        <button className="btn-ghost text-xs text-teal-800" onClick={() => navigate({ page: 'compare', ids: mids })}>
+                                          <GitCompare size={13} /> Compare all
+                                        </button>
+                                        <button className="btn-ghost text-xs text-teal-800" onClick={() => navigate({ page: 'workspace', id: it.members[0].id, tab: 'series' })}>
+                                          Open series
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                  {sOpen && it.members.map((m) => row(m, true))}
+                                </Fragment>
+                              );
+                            })}
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="mt-2 text-xs text-slate-500">Saved automatically {WHERE}. A project is optional: set it in a formulation (under its name) or with “Move to project…”.</p>
+          </section>
+          <details className="mt-6">
+            <summary className="cursor-pointer text-sm text-slate-600">Examples ({TEMPLATES.length})</summary>
+            <ExampleList onTemplate={fromTemplate} />
+          </details>
+        </>
+      )}
+
+      {rename && (
+        <RenameDialog
+          f={rename}
+          onClose={() => setRename(null)}
+          onSave={(name) => {
+            updateFormulation({ ...rename, name });
+            setRename(null);
+          }}
+        />
+      )}
+      {move && (
+        <MoveDialog
+          count={move.length}
+          projects={projects}
+          initial={move.length === 1 ? (db.formulations.find((f) => f.id === move[0])?.project ?? '') : ''}
+          onClose={() => setMove(null)}
+          onSave={(p) => {
+            for (const f of db.formulations.filter((x) => move.includes(x.id))) updateFormulation({ ...f, project: p || undefined });
+            setMsg(`${move.length} formulation${move.length === 1 ? '' : 's'} moved to ${p ? `“${p}”` : 'No project'}.`);
+            setMove(null);
+            setSel([]);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** "New formulation" menu: blank formulation with name / reaction / batch size, or an example. */
+function NewMenu({ onCreate, onTemplate }: { onCreate: (f: Formulation) => void; onTemplate: (id: string) => void }) {
+  return (
+    <Popover
+      button={
+        <>
+          <Plus size={15} /> New formulation
+        </>
+      }
+      className="btn-primary"
+      align="right"
+      panelClass="w-[22rem] p-3"
+      label="New formulation"
+      panelRole="dialog"
+    >
+      {() => (
+        <>
+          <NewForm onCreate={onCreate} />
+          <div className="eyebrow mb-1 mt-3 border-t border-slate-200 pt-2">From an example</div>
+          {TEMPLATES.map((t) => (
+            <MenuItem key={t.id} onClick={() => onTemplate(t.id)}>
+              {t.title}
+            </MenuItem>
+          ))}
+        </>
+      )}
+    </Popover>
+  );
+}
+
+function NewForm({ onCreate }: { onCreate: (f: Formulation) => void }) {
+  const [name, setName] = useState('');
+  const [model, setModel] = useState('');
+  const [batch, setBatch] = useState<number | undefined>(5);
+  const families = [...new Set(REACTION_MODELS.filter((m) => m.id !== 'none').map((m) => m.family))];
+  const create = () => {
     const f = newFormulation(name.trim() || 'New formulation', model || 'none');
     if (batch && batch > 0) f.constraints.push(C.batch(model && model !== 'none' ? 'reactive' : 'total', batch));
     const m = getReactionModel(f.reactions[0].config);
     if (m.mechanism === 'step') f.constraints.push(C.stoich(f.reactions[0].id, m.ratioNumerator ?? 'B', 1));
-    open(f);
+    onCreate(f);
   };
-  const fromTemplate = (id: string) => open(TEMPLATES.find((x) => x.id === id)!.build(db.library));
-
   return (
-    <div className="mx-auto max-w-[1180px] px-4 pb-20 pt-8 sm:px-8">
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Formulations</h1>
-      <p className="mt-1 text-sm text-slate-500">Start a new formulation, or continue where you left off.</p>
-
-      <div className="mt-6 grid gap-4 md:grid-cols-2">
-        <section className="rounded-xl border border-slate-200 p-5">
-          <div className="flex items-center gap-2 font-semibold text-slate-900">
-            <Calculator size={18} className="text-teal-700" /> Quick calculation
-          </div>
-          <p className="mt-1.5 text-sm text-slate-600">
-            Enter materials and the amounts you know. Mass fractions, moles and ratios are calculated as you type — no reaction needed for mixtures and dilutions.
-          </p>
-          <button className="btn-primary mt-4" onClick={quick}>
-            Start quick calculation <ArrowRight size={15} />
-          </button>
-        </section>
-        <section className="rounded-xl border border-slate-200 p-5">
-          <div className="flex items-center gap-2 font-semibold text-slate-900">
-            <Target size={18} className="text-teal-700" /> Design formulation
-          </div>
-          <p className="mt-1.5 text-sm text-slate-600">Set targets — batch size, functional-group ratio, crosslinker share, catalyst loading — and PolyLab calculates how much to weigh.</p>
-          <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_7rem]">
-            <input className="field" placeholder="Name (optional)" aria-label="Formulation name" value={name} onChange={(e) => setName(e.target.value)} />
-            <select className="field" aria-label="Reaction" value={model} onChange={(e) => setModel(e.target.value)}>
-              <option value="">Reaction…</option>
-              <option value="none">No reaction (mixture)</option>
-              {families.map((fam) => (
-                <optgroup key={fam} label={fam}>
-                  {REACTION_MODELS.filter((x) => x.family === fam && x.id !== 'none').map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name}
-                      {!isPredictive(x) ? ' (amounts only)' : ''}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-            <label className="flex items-center gap-1.5 text-sm text-slate-500">
-              <NumberField className="field w-full" value={batch} onCommit={setBatch} ariaLabel="Batch size (g)" />g
-            </label>
-          </div>
-          <button className="btn-primary mt-3" onClick={design}>
-            Create <ArrowRight size={15} />
-          </button>
-        </section>
-      </div>
-
-      <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <section>
-          <div className="mb-2 flex items-baseline justify-between">
-            <h2 className="text-sm font-semibold text-slate-900">Recent</h2>
-            {db.formulations.length > 0 && (
-              <button className="text-sm text-teal-800 hover:underline" onClick={() => navigate({ page: 'saved' })}>
-                All saved projects ({db.formulations.length}) →
-              </button>
-            )}
-          </div>
-          {recent.length === 0 ? (
-            <p className="py-6 text-sm text-slate-500">Nothing yet. Your formulations are saved automatically {WHERE}.</p>
-          ) : (
-            <table className="w-full text-sm">
-              <tbody>
-                {recent.map((f) => {
-                  const st = statusWord(f);
-                  return (
-                    <tr key={f.id} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50" onClick={() => navigate({ page: 'workspace', id: f.id })}>
-                      <td className="py-2.5 pr-3">
-                        <button className="text-left font-medium text-slate-900" onClick={() => navigate({ page: 'workspace', id: f.id })}>
-                          {f.name}
-                        </button>
-                        {f.sampleId && <span className="ml-2 text-xs text-slate-500">{f.sampleId}</span>}
-                      </td>
-                      <td className="hidden py-2.5 pr-3 text-slate-500 sm:table-cell">{reactionLabel(f)}</td>
-                      <td className={`py-2.5 pr-3 ${st.cls}`}>{st.text}</td>
-                      <td className="py-2.5 text-right text-xs text-slate-500">{new Date(f.updatedAt).toLocaleDateString()}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </section>
-        <section>
-          <h2 className="mb-2 text-sm font-semibold text-slate-900">Examples</h2>
-          <ul className="space-y-1">
-            {TEMPLATES.map((t) => (
-              <li key={t.id}>
-                <button onClick={() => fromTemplate(t.id)} className="w-full rounded-md px-2 py-1.5 text-left hover:bg-slate-50" title={t.description}>
-                  <div className="text-sm text-slate-800">{t.title}</div>
-                  <div className="line-clamp-1 text-xs text-slate-500">{t.description}</div>
-                </button>
-              </li>
+    <form
+      className="grid gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        create();
+      }}
+    >
+      <input className="field" placeholder="Name (optional)" aria-label="Formulation name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+      <select className="field" aria-label="Reaction" value={model} onChange={(e) => setModel(e.target.value)}>
+        <option value="">Reaction (optional)…</option>
+        <option value="none">No reaction (mixture)</option>
+        {families.map((fam) => (
+          <optgroup key={fam} label={fam}>
+            {REACTION_MODELS.filter((x) => x.family === fam && x.id !== 'none').map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+                {!isPredictive(x) ? ' (amounts only)' : ''}
+              </option>
             ))}
-          </ul>
-        </section>
+          </optgroup>
+        ))}
+      </select>
+      <div className="flex items-center gap-2">
+        <label className="flex flex-1 items-center gap-1.5 text-sm text-slate-600">
+          Batch
+          <NumberField className="field" value={batch} onCommit={setBatch} ariaLabel="Batch size (g)" />g
+        </label>
+        <button type="submit" className="btn-primary">
+          Create
+        </button>
       </div>
+    </form>
+  );
+}
+
+function ExampleList({ onTemplate }: { onTemplate: (id: string) => void }) {
+  return (
+    <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      {TEMPLATES.map((t) => (
+        <button key={t.id} className="rounded-md border border-slate-200 px-3 py-2 text-left hover:border-teal-700 hover:bg-slate-50" onClick={() => onTemplate(t.id)}>
+          <div className="text-sm font-medium text-slate-900">{t.title}</div>
+          <div className="mt-0.5 line-clamp-2 text-xs text-slate-500">{t.description}</div>
+        </button>
+      ))}
     </div>
+  );
+}
+
+/** First start: the two entry points and the examples, briefly explained. */
+function GettingStarted({ onQuick, onTemplate, onCreate }: { onQuick: () => void; onTemplate: (id: string) => void; onCreate: (f: Formulation) => void }) {
+  return (
+    <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <section className="card p-4">
+        <div className="flex items-center gap-2 font-semibold text-slate-900">
+          <Calculator size={17} className="text-teal-700" /> Quick calculation
+        </div>
+        <p className="mt-1 text-sm text-slate-600">Enter materials and the amounts you know: mass fractions, moles and ratios are calculated as you type. No reaction needed for mixtures and dilutions.</p>
+        <button className="btn-primary mt-3" onClick={onQuick}>
+          Start quick calculation
+        </button>
+      </section>
+      <section className="card p-4">
+        <div className="font-semibold text-slate-900">New formulation</div>
+        <p className="mb-2 mt-1 text-sm text-slate-600">Set targets — batch size, functional-group ratio, crosslinker share, catalyst loading — and PolyLab calculates how much to weigh.</p>
+        <NewForm onCreate={onCreate} />
+      </section>
+      <section className="lg:col-span-2">
+        <h2 className="eyebrow">Examples — complete formulations to explore and modify</h2>
+        <ExampleList onTemplate={onTemplate} />
+      </section>
+    </div>
+  );
+}
+
+function RenameDialog({ f, onClose, onSave }: { f: Formulation; onClose: () => void; onSave: (name: string) => void }) {
+  const [name, setName] = useState(f.name);
+  return (
+    <Modal
+      title="Rename formulation"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn-primary" disabled={!name.trim()} onClick={() => onSave(name.trim())}>
+            Rename
+          </button>
+        </>
+      }
+    >
+      <label className="label" htmlFor="rename-input">
+        Name
+      </label>
+      <input id="rename-input" className="field" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && onSave(name.trim())} autoFocus />
+    </Modal>
+  );
+}
+
+function MoveDialog({ count, projects, initial, onClose, onSave }: { count: number; projects: string[]; initial: string; onClose: () => void; onSave: (p: string) => void }) {
+  const [p, setP] = useState(initial);
+  return (
+    <Modal
+      title={`Move ${count} formulation${count === 1 ? '' : 's'} to a project`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn-primary" onClick={() => onSave(p.trim())}>
+            Move
+          </button>
+        </>
+      }
+    >
+      <label className="label" htmlFor="move-input">
+        Project (type a new name, choose one, or leave empty for “No project”)
+      </label>
+      <input id="move-input" className="field" list="move-projects" value={p} onChange={(e) => setP(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onSave(p.trim())} autoFocus />
+      <datalist id="move-projects">
+        {projects.map((x) => (
+          <option key={x} value={x} />
+        ))}
+      </datalist>
+      {projects.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {projects.map((x) => (
+            <button key={x} className="chip" aria-pressed={p === x} onClick={() => setP(x)}>
+              {x}
+            </button>
+          ))}
+          <button className="chip" aria-pressed={p === ''} onClick={() => setP('')}>
+            No project
+          </button>
+        </div>
+      )}
+    </Modal>
   );
 }

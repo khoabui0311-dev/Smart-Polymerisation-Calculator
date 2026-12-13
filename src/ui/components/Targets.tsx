@@ -32,6 +32,7 @@ export function TargetsSection({
   onAdvanced,
   focusId,
   onAdded,
+  only,
 }: {
   f: Formulation;
   apply: (f: Formulation) => void;
@@ -40,8 +41,11 @@ export function TargetsSection({
   onAdvanced: (c?: Constraint) => void;
   focusId?: string;
   onAdded?: (id: string) => void;
+  /** Show only targets of this reaction subsystem (plus targets that refer to no reaction, such as the batch size). */
+  only?: string;
 }) {
-  const globals = f.constraints.filter((c) => !c.ownerLineId);
+  const allGlobals = f.constraints.filter((c) => !c.ownerLineId);
+  const globals = only ? allGlobals.filter((c) => { const j = JSON.stringify(c); return j.includes(only) || !f.reactions.some((r) => j.includes(r.id)); }) : allGlobals;
   const replace = (c: Constraint) => apply({ ...f, constraints: f.constraints.map((x) => (x.id === c.id ? c : x)) });
   const remove = (id: string) => apply({ ...f, constraints: f.constraints.filter((x) => x.id !== id) });
   const add = (c: Constraint) => {
@@ -54,18 +58,18 @@ export function TargetsSection({
   const [pending, setPending] = useState<SpecKind | null>(null);
 
   return (
-    <div>
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
       {globals.length === 0 && <p className="py-1 text-sm text-slate-500">No targets yet. Amounts you type in the table are used as they are; add targets to let the amounts be calculated.</p>}
-      <div className="divide-y divide-slate-100">
+      <div className="contents">
         {globals.map((c) => {
           const t = targetInfo(c, f);
           const bad = conflictIds.includes(c.id);
           return (
-            <div key={c.id} className={`group flex min-h-10 items-center gap-3 py-1 ${bad ? 'rounded-md bg-red-50 px-2' : ''}`}>
+            <div key={c.id} data-target-row className={`group flex min-h-9 items-center gap-2 ${bad ? 'rounded-md bg-red-50 px-2' : ''}`}>
               {t.kind === 'batch' && c.type === 'value' && c.target.type === 'basis' ? (
                 <>
                   <select
-                    className="w-52 rounded-md border-0 bg-transparent py-1 pl-0 text-sm text-slate-600 hover:bg-slate-100"
+                    className="rounded-md border-0 bg-transparent py-1 pl-0 text-sm text-slate-600 hover:bg-slate-100"
                     value={c.target.basis}
                     aria-label="Basis of the batch target"
                     onChange={(e) => replace({ ...c, target: C.basis(e.target.value as Basis) })}
@@ -78,7 +82,7 @@ export function TargetsSection({
                   </select>
                   <div className="flex items-center gap-1">
                     <NumberField
-                      className="field w-28 text-right"
+                      className="field w-24 text-right"
                       value={t.value}
                       min={0}
                       ariaLabel={t.label}
@@ -99,29 +103,28 @@ export function TargetsSection({
                 </>
               ) : t.kind === 'ratio' || t.kind === 'solids' ? (
                 <>
-                  <span className="w-52 text-sm text-slate-600">{t.label}</span>
+                  <span className="text-sm text-slate-600">{t.label}</span>
                   <div className="flex items-center gap-1">
-                    <NumberField className="field w-28 text-right" value={t.value} min={0} ariaLabel={t.label} autoFocus={focusId === c.id} onCommit={(v) => v !== undefined && replace({ ...c, value: v })} />
+                    <NumberField className="field w-24 text-right" value={t.value} min={0} ariaLabel={t.label} autoFocus={focusId === c.id} onCommit={(v) => v !== undefined && replace({ ...c, value: v })} />
                     {t.unit && <span className="text-sm text-slate-500">{t.unit}</span>}
                   </div>
                 </>
               ) : (
                 <>
-                  <span className="flex-1 text-sm text-slate-700">{t.text}</span>
+                  <span className="text-sm text-slate-700">{t.text}</span>
                   <button className="btn-ghost" onClick={() => onAdvanced(c)} aria-label="Edit target">
                     <Pencil size={14} />
                   </button>
                 </>
               )}
-              <span className="flex-1" />
-              <button className="rounded p-1 text-slate-500 opacity-0 hover:bg-slate-100 hover:text-red-600 focus:opacity-100 group-hover:opacity-100" onClick={() => remove(c.id)} aria-label={`Remove ${t.label}`} title="Remove target">
+              <button className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-red-600 focus:opacity-100 group-hover:opacity-100" onClick={() => remove(c.id)} aria-label={`Remove ${t.label}`} title="Remove target">
                 <X size={15} />
               </button>
             </div>
           );
         })}
       </div>
-      <div className="mt-1">
+      <div>
         <Popover
           button={
             <>
