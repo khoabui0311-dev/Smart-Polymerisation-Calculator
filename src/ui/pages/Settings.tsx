@@ -1,32 +1,28 @@
 import { useRef, useState } from 'react';
 import { WHERE, IS_DESKTOP, APP_VERSION } from '../platform';
 import { Download, Upload, Plus, Trash2, AlertTriangle } from 'lucide-react';
-import { useStore, download } from '../store';
-import { BUILTIN_GROUPS, nowIso } from '../../engine';
+import { useStore, exportBackup } from '../store';
+import { BUILTIN_GROUPS } from '../../engine';
 import { emptyDatabase, migrate, validateDatabase, SCHEMA_VERSION } from '../../storage/db';
 import { Hint, NumberField, PageHeader, TextField } from '../components/ui';
 
 export function SettingsPage() {
-  const { db, setSettings, setCustomGroups, replaceDatabase, navigate } = useStore();
+  const { db, setSettings, setCustomGroups, replaceDatabase, navigate, storageFraction, canUndoRestore, undoRestore } = useStore();
   const s = db.settings;
   const [msg, setMsg] = useState<string>();
   const [gName, setGName] = useState('');
   const [gSym, setGSym] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const backup = () => {
-    const t = nowIso();
-    download(`polylab-backup-${t.slice(0, 10)}.json`, JSON.stringify({ ...db, savedAt: t }, null, 2), 'application/json');
-    setSettings({ lastBackupAt: t });
-  };
+  const backup = () => exportBackup(db, setSettings);
   const restore = async (file: File) => {
     try {
       const data = JSON.parse(await file.text());
       const v = validateDatabase(data);
       if (!v.ok) throw new Error(v.error);
       if (!confirm(`Replace the current database (${db.formulations.length} formulations, ${db.library.length} chemicals) with the backup (${v.db.formulations.length} formulations, ${v.db.library.length} chemicals)?`)) return;
-      replaceDatabase(migrate(v.db));
-      setMsg('Backup restored.');
+      const { kept } = replaceDatabase(migrate(v.db));
+      setMsg(kept ? 'Backup restored. The previous data were kept — “Undo restore/reset” below puts them back.' : 'Backup restored. (There was not enough space to keep a copy of the previous data.)');
     } catch (e) {
       setMsg(`Restore failed — nothing was changed: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -57,7 +53,8 @@ export function SettingsPage() {
       <section className="space-y-3 border-b border-slate-200 pb-6">
         <h2 className="font-semibold">Backup & restore</h2>
         <p className="text-sm text-slate-600">
-          Data are stored only {WHERE} (local storage, schema v{SCHEMA_VERSION}). {IS_DESKTOP ? 'Uninstalling keeps them; deleting the data folder (File → Open data folder) removes them.' : 'Clearing browser data deletes them.'} Last backup: {s.lastBackupAt ? new Date(s.lastBackupAt).toLocaleString() : 'never'}.
+          Data are stored only {WHERE} (local storage, schema v{SCHEMA_VERSION}). {IS_DESKTOP ? 'Uninstalling keeps them; deleting the data folder (File → Open data folder) removes them.' : 'Clearing browser data deletes them.'} Last backup: {s.lastBackupAt ? new Date(s.lastBackupAt).toLocaleString() : 'never'}. Storage used: {Math.max(1, Math.round(storageFraction * 100))} % of about 5 MB
+          {storageFraction >= 0.7 && <strong className="text-amber-700"> — nearly full; export a backup and delete old formulations</strong>}.
         </p>
         <div className="flex flex-wrap gap-2">
           <button className="btn-primary" onClick={backup}>
@@ -66,6 +63,16 @@ export function SettingsPage() {
           <button className="btn" onClick={() => fileRef.current?.click()}>
             <Upload size={15} /> Restore from backup…
           </button>
+          {canUndoRestore && (
+            <button
+              className="btn"
+              onClick={() => {
+                if (confirm('Put back the data from before the last restore/reset? The current data are kept as the new undo copy.')) setMsg(undoRestore() ? 'Previous data put back.' : 'No earlier data found.');
+              }}
+            >
+              Undo restore/reset
+            </button>
+          )}
           <input
             ref={fileRef}
             type="file"
@@ -139,9 +146,9 @@ export function SettingsPage() {
         <button
           className="btn-danger"
           onClick={() => {
-            if (confirm('Delete ALL local data? This cannot be undone.') && confirm('Really delete everything?')) {
-              replaceDatabase(emptyDatabase());
-              setMsg('Database reset.');
+            if (confirm('Delete ALL local data? A copy is kept until the next restore or reset, but export a backup first.')) {
+              const { kept } = replaceDatabase(emptyDatabase());
+              setMsg(kept ? 'Database reset. “Undo restore/reset” in Backup & restore brings the previous data back.' : 'Database reset.');
             }
           }}
         >

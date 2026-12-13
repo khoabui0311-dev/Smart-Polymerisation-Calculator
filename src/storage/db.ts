@@ -246,3 +246,56 @@ export function staleLines(db: Database, f: Formulation): { lineId: string; libr
   }
   return out;
 }
+
+/* ---------------- Data-safety helpers ---------------- */
+
+/** Where the database is kept before a restore or reset, so the step can be undone. */
+export const BEFORE_RESTORE_KEY = `${STORAGE_KEY}.before-restore`;
+/** Conservative local-storage budget (characters). Browsers allow about 5 M characters per site. */
+export const STORAGE_BUDGET_CHARS = 5_000_000;
+
+/** Approximate storage used by the database, in characters, and as a fraction of the budget. */
+export function storageUsage(kv: KV): { chars: number; fraction: number } {
+  const chars = (kv.getItem(STORAGE_KEY)?.length ?? 0) + (kv.getItem(BEFORE_RESTORE_KEY)?.length ?? 0);
+  return { chars, fraction: chars / STORAGE_BUDGET_CHARS };
+}
+
+/** Keep a copy of the current database so a restore/reset can be undone. Returns false when it did not fit. */
+export function keepBeforeRestore(kv: KV, db: Database): boolean {
+  try {
+    kv.setItem(BEFORE_RESTORE_KEY, JSON.stringify({ ...db, keptAt: nowIso() }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The database kept before the last restore/reset, if any. */
+export function readBeforeRestore(kv: KV): { db: Database; keptAt?: string } | undefined {
+  const raw = kv.getItem(BEFORE_RESTORE_KEY);
+  if (!raw) return undefined;
+  try {
+    const data = JSON.parse(raw);
+    const v = validateDatabase(data);
+    return v.ok ? { db: migrate(v.db), keptAt: typeof data.keptAt === 'string' ? data.keptAt : undefined } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Should the app remind the user to export a backup?
+ * Yes when formulations changed since the last backup (or none was ever made) and either
+ * 7 days have passed since the backup/first change, or 10 or more formulations changed.
+ */
+export function backupReminder(db: Database, now = new Date()): { due: boolean; changed: number } {
+  const s = db.settings;
+  if (s.backupReminderSnoozedUntil && s.backupReminderSnoozedUntil > now.toISOString()) return { due: false, changed: 0 };
+  const since = s.lastBackupAt ?? '';
+  const changed = db.formulations.filter((f) => f.updatedAt > since).length;
+  if (changed === 0) return { due: false, changed };
+  const week = 7 * 24 * 3600 * 1000;
+  const ref = s.lastBackupAt ?? db.formulations.reduce((m, f) => (f.createdAt < m ? f.createdAt : m), now.toISOString());
+  const old = now.getTime() - new Date(ref).getTime() >= week;
+  return { due: old || changed >= 10, changed };
+}

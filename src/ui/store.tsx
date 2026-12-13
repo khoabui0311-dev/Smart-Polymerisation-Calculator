@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { WHERE } from './platform';
 import type { Chemical, CustomGroupDef, Formulation } from '../engine/types';
@@ -5,6 +6,10 @@ import {
   duplicateFormulation,
   loadDatabase,
   saveDatabase,
+  keepBeforeRestore,
+  BEFORE_RESTORE_KEY,
+  readBeforeRestore,
+  storageUsage,
   upsertFormulation,
   type Database,
   type Settings,
@@ -59,6 +64,13 @@ interface StoreValue {
   notices: string[];
   dismissNotice: (i: number) => void;
   saveError?: string;
+  /** When the database was last written to storage (ISO). */
+  savedAt?: string;
+  /** Fraction of the local-storage budget in use (0–1). */
+  storageFraction: number;
+  /** Is there a copy from before the last restore/reset that can be put back? */
+  canUndoRestore: boolean;
+  undoRestore: () => boolean;
   route: Route;
   navigate: (r: Route) => void;
   // library
@@ -76,7 +88,8 @@ interface StoreValue {
   duplicate: (id: string) => string | undefined;
   deleteFormulation: (id: string) => void;
   setSettings: (s: Partial<Settings>) => void;
-  replaceDatabase: (db: Database) => void;
+  /** Replace everything (restore/reset). The previous database is kept so the step can be undone. */
+  replaceDatabase: (db: Database) => { kept: boolean };
 }
 
 const Ctx = createContext<StoreValue | null>(null);
@@ -90,6 +103,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [saveError, setSaveError] = useState<string>();
   const [route, setRoute] = useState<Route>(() => parseHash(typeof window !== 'undefined' ? window.location.hash : ''));
   const first = useRef(true);
+  const [savedAt, setSavedAt] = useState<string>();
+  const [storageFraction, setStorageFraction] = useState(0);
+  const [canUndoRestore, setCanUndoRestore] = useState(() => (kv ? !!kv.getItem(BEFORE_RESTORE_KEY) : false));
+  // Latest database, for the save-on-close handler below.
+  const dbRef = useRef(db);
+  dbRef.current = db;
+
+  useEffect(() => {
+    // Closing the window/tab or reloading: commit the cell being edited (blur) and write synchronously,
+    // so a value typed but not yet confirmed with Enter/Tab is not lost.
+    const flush = () => {
+      const el = document.activeElement as HTMLElement | null;
+      if (el && el !== document.body && typeof el.blur === 'function') {
+        try {
+          flushSync(() => el.blur());
+        } catch {
+          /* ignore */
+        }
+      }
+      if (kv) saveDatabase(kv, dbRef.current);
+    };
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('beforeunload', flush);
+    };
+  }, []);
 
   useEffect(() => {
     // Ask the browser not to evict our storage (best effort).
@@ -106,7 +147,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     if (!kv) return;
     const r = saveDatabase(kv, db);
-    setSaveError(r.ok ? undefined : `Could not save ${WHERE}: ${r.error}. Export a backup now (Settings → Backup).`);
+    setSaveError(r.ok ? undefined : `Could not save ${WHERE}: ${r.error}. Your latest changes are NOT stored — export a backup now (Settings → Backup), then free space by deleting old formulations.`);
+    if (r.ok) setSavedAt(nowIso());
+    setStorageFraction(storageUsage(kv).fraction);
   }, [db]);
 
   const navigate = useCallback((r: Route) => {
@@ -120,6 +163,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     notices,
     dismissNotice: (i) => setNotices((n) => n.filter((_, k) => k !== i)),
     saveError,
+    savedAt,
+    storageFraction,
+    canUndoRestore,
+    undoRestore: () => {
+      const prev = kv ? readBeforeRestore(kv) : undefined;
+      if (!prev || !kv) return false;
+      // Swap: the current database becomes the undo copy, so "undo" can itself be undone.
+      keepBeforeRestore(kv, dbRef.current);
+      setDb(prev.db);
+      return true;
+    },
     route,
     navigate,
     upsertChemical: (c) =>
@@ -154,7 +208,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     deleteFormulation: (id) => setDb((d) => ({ ...d, formulations: d.formulations.filter((f) => f.id !== id) })),
     setSettings: (s) => setDb((d) => ({ ...d, settings: { ...d.settings, ...s } })),
-    replaceDatabase: (nd) => setDb(nd),
+    replaceDatabase: (nd) => {
+      const kept = kv ? keepBeforeRestore(kv, dbRef.current) : false;
+      setCanUndoRestore(kept);
+      setDb(nd);
+      return { kept };
+    },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -190,3 +249,9 @@ export function openPrint(html: string) {
   setTimeout(() => w.print(), 300);
 }
 
+/** Download a full backup of the database and record the time of the backup. */
+export function exportBackup(db: Database, setSettings: (s: Partial<Settings>) => void) {
+  const t = nowIso();
+  download(`polylab-backup-${t.slice(0, 10)}.json`, JSON.stringify({ ...db, savedAt: t }, null, 2), 'application/json');
+  setSettings({ lastBackupAt: t, backupReminderSnoozedUntil: undefined });
+}

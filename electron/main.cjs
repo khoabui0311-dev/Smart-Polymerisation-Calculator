@@ -142,4 +142,20 @@ app.whenReady().then(() => {
   createWindow();
 });
 
-app.on('window-all-closed', () => app.quit());
+// Local storage is written to disk lazily; make sure the last edits reach the disk before quitting
+// (the page itself commits the cell being edited on 'pagehide'/'beforeunload').
+app.on('before-quit', () => {
+  try {
+    session.defaultSession.flushStorageData();
+  } catch {
+    /* ignore */
+  }
+});
+app.on('window-all-closed', () => {
+  try {
+    session.defaultSession.flushStorageData();
+  } catch {
+    /* ignore */
+  }
+  app.quit();
+});
