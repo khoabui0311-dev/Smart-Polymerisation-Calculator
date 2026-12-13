@@ -102,7 +102,8 @@ const step = (
 ): ReactionModel => ({
   mechanism: 'step',
   outputs: STEP_OUTPUTS,
-  status: 'validated',
+  // 'validated' is reserved for families with reference cases in the automated test suite.
+  status: 'implemented',
   ...m,
   assumptions: [...STEP_ASSUMPTIONS, ...(m.assumptions ?? [])],
   limitations: [
@@ -128,6 +129,7 @@ export const REACTION_MODELS: ReactionModel[] = [
   },
   step({
     id: 'generic_ab',
+    status: 'validated',
     name: 'Generic / custom A–B step-growth',
     family: 'Step-growth',
     description:
@@ -141,6 +143,7 @@ export const REACTION_MODELS: ReactionModel[] = [
   }),
   step({
     id: 'epoxy_amine',
+    status: 'validated',
     produces: [{ group: 'beta_hydroxy_amine', perBond: 1 }],
     name: 'Epoxy–amine',
     family: 'Epoxy',
@@ -232,6 +235,7 @@ export const REACTION_MODELS: ReactionModel[] = [
   }),
   step({
     id: 'thiol_michael',
+    status: 'validated',
     produces: [{ group: 'thioether', perBond: 1 }],
     name: 'Thiol–acrylate (thiol-Michael addition)',
     family: 'Thiol-X',
@@ -329,6 +333,7 @@ export const REACTION_MODELS: ReactionModel[] = [
   }),
   step({
     id: 'isocyanate_polyol',
+    status: 'validated',
     produces: [{ group: 'urethane', perBond: 1 }],
     name: 'Isocyanate–polyol (polyurethane)',
     family: 'Isocyanate',
@@ -404,6 +409,7 @@ export const REACTION_MODELS: ReactionModel[] = [
   }),
   step({
     id: 'vinylogous_urethane',
+    status: 'validated',
     produces: [{ group: 'vinylogous_urethane', perBond: 1 }],
     name: 'Vinylogous urethane (acetoacetate + primary amine)',
     family: 'Vitrimer',
@@ -486,7 +492,7 @@ export const REACTION_MODELS: ReactionModel[] = [
     name: 'Cyclotrimerization (cyanate ester / isocyanurate)',
     family: 'Homopolymerization',
     mechanism: 'trimerization',
-    status: 'validated',
+    status: 'implemented',
     description: 'Three cyanate (or isocyanate) groups form one triazine (isocyanurate) ring junction.',
     polymerizable: [
       { group: 'cyanate', sites: 1 },
@@ -580,7 +586,7 @@ export const REACTION_MODELS: ReactionModel[] = [
     family: 'Controlled radical',
     mechanism: 'living',
     controlGroup: 'alkoxyamine',
-    status: 'validated',
+    status: 'implemented',
     description: 'Alkoxyamine-initiated NMP. Lines with role "control agent" are the alkoxyamine(s); free nitroxide is an additive.',
     polymerizable: [
       { group: 'vinyl', sites: 1 },
@@ -599,7 +605,7 @@ export const REACTION_MODELS: ReactionModel[] = [
     family: 'Ring-opening',
     mechanism: 'living',
     controlGroup: 'hydroxyl',
-    status: 'validated',
+    status: 'implemented',
     description:
       'Initiated ROP of lactones/lactides/cyclic carbonates (e.g. Sn(Oct)₂ / alcohol, organocatalysts). Control-agent lines are the initiators; each initiator OH starts one chain.',
     polymerizable: [{ group: 'cyclic_ester', sites: 1 }],
@@ -660,7 +666,6 @@ export function getReactionModel(cfg: ReactionConfig): ReactionModel {
     const bp = cfg.customByproductM && cfg.customByproductM > 0;
     return {
       ...base,
-      status: 'implemented',
       sideA: { label: 'A', sites: (cfg.customA ?? []).map((s) => ({ ...s, byproductPerSite: bp ? 1 : undefined })) },
       sideB: { label: 'B', sites: (cfg.customB ?? []).map((s) => ({ ...s })) },
       byproduct: bp ? { name: cfg.customByproductName || 'byproduct', M: cfg.customByproductM! } : undefined,

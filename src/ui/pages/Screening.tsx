@@ -64,6 +64,7 @@ export function ScreeningPage({ initialId }: { initialId?: string }) {
               <label className="label">Reference formulation</label>
               <select
                 className="field"
+                aria-label="Reference formulation"
                 value={fid}
                 onChange={(e) => {
                   setFid(e.target.value);
@@ -165,13 +166,13 @@ export function ScreeningPage({ initialId }: { initialId?: string }) {
                     <h3 className="mb-2 text-sm font-semibold">Predictions across the series</h3>
                     <div className="h-64">
                       <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={chartData} margin={{ top: 8, right: 24, bottom: 20, left: 0 }}>
+                        <LineChart data={chartData} margin={{ top: 8, right: 24, bottom: 24, left: 0 }}>
                           <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" />
                           <XAxis dataKey="x" type="number" domain={['dataMin', 'dataMax']} fontSize={11} label={{ value: variable, position: 'insideBottom', offset: -10, fontSize: 12 }} />
                           <YAxis yAxisId="l" fontSize={11} domain={[0, 1]} />
                           <YAxis yAxisId="r" orientation="right" fontSize={11} />
                           <Tooltip />
-                          <Legend />
+                          <Legend verticalAlign="top" height={28} />
                           <Line yAxisId="l" dataKey="pc" name="critical conversion p_c (limiting)" stroke="#0f766e" isAnimationActive={false} connectNulls={false} />
                           <Line yAxisId="r" dataKey="xl" name="nominal junction conc. (mmol/g)" stroke="#b45309" isAnimationActive={false} connectNulls={false} />
                         </LineChart>

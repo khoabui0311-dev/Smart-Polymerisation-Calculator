@@ -74,6 +74,9 @@ function Workspace({
   const [saveNote, setSaveNote] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string>();
   const [copied, setCopied] = useState(false);
+  // On narrower screens, start with the set-up panel collapsed once a formulation is solved, so the
+  // amounts table has room; new or incomplete formulations open with the panel visible.
+  const [leftOpen, setLeftOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 1800 || res.solve.status !== 'solved');
   const set = (p: Partial<Formulation>) => update({ ...f, ...p });
   const stale = staleLines(db, f);
 
@@ -196,9 +199,19 @@ function Workspace({
         </button>
       </div>
 
-      <div className="grid flex-1 gap-3 p-3 xl:grid-cols-[19rem_minmax(0,1fr)_24rem]">
+      <div className={`grid flex-1 gap-3 p-3 ${leftOpen ? 'xl:grid-cols-[18rem_minmax(0,1fr)_22rem]' : 'xl:grid-cols-[2.25rem_minmax(0,1fr)_22rem]'}`}>
         {/* Left panel */}
+        {!leftOpen ? (
+          <aside className="no-print">
+            <button className="btn h-auto w-9 justify-center px-0 py-3 [writing-mode:vertical-rl]" onClick={() => setLeftOpen(true)} title="Show reaction & constraints panel">
+              Reaction & constraints »
+            </button>
+          </aside>
+        ) : (
         <aside className="space-y-3">
+          <button className="btn-ghost hidden w-full justify-end text-xs xl:flex" onClick={() => setLeftOpen(false)} title="Collapse panel to give the table more room">
+            « collapse panel
+          </button>
           <ReactionPanel f={f} set={set} />
           <div className="card p-3">
             <div className="mb-2 flex items-center justify-between">
@@ -227,6 +240,7 @@ function Workspace({
           </div>
           <FormulationSettings f={f} set={set} />
         </aside>
+        )}
 
         {/* Main: formulation table */}
         <section className="min-w-0 space-y-3">
@@ -276,10 +290,10 @@ function Workspace({
                       <th className="th text-right" title="Reactive sites per molecule in the selected reaction(s)">f</th>
                       <th className="th">Specification</th>
                       <th className="th text-right">Mass (g)</th>
-                      <th className="th text-right">Volume</th>
+                      <th className="th text-right">wt%</th>
                       <th className="th text-right">mmol</th>
                       <th className="th text-right">meq</th>
-                      <th className="th text-right">wt%</th>
+                      <th className="th text-right">Volume</th>
                       <th className="th"></th>
                     </tr>
                   </thead>
@@ -309,14 +323,14 @@ function Workspace({
                             <button className="text-left font-medium text-slate-800 hover:text-teal-700 hover:underline" onClick={() => setEditLine(l.id)}>
                               {l.chemical.abbreviation || l.chemical.name}
                             </button>
-                            <div className="max-w-[16rem] truncate text-[11px] text-slate-500" title={l.chemical.name}>
+                            <div className="max-w-[12rem] truncate text-[11px] text-slate-500" title={l.chemical.name}>
                               {l.chemical.abbreviation ? l.chemical.name : catLabel(l.chemical.category)}
                               {l.stock && ` · stock ${l.stock.value} ${l.stock.basis === 'wt_percent' ? 'wt%' : l.stock.basis === 'g_per_L' ? 'g/L' : 'M'}`}
                               {l.chemical.solidsContent !== undefined && l.chemical.solidsContent < 100 && ` · ${l.chemical.solidsContent} % solids`}
                             </div>
                           </td>
                           <td className="td">
-                            <select className="field-sm" value={l.role} onChange={(e) => setLine(l.id, { role: e.target.value as Role })} aria-label="Role">
+                            <select className="field-sm w-28" value={l.role} onChange={(e) => setLine(l.id, { role: e.target.value as Role })} aria-label="Role">
                               {ROLES.map((r) => (
                                 <option key={r} value={r}>
                                   {roleLabel(r)}
@@ -337,7 +351,7 @@ function Workspace({
                           <td className="td num text-right text-xs">{fs || <span className="text-slate-300">—</span>}</td>
                           <td className="td">
                             <button
-                              className={`max-w-[15rem] truncate rounded border px-1.5 py-0.5 text-left text-xs ${own ? 'border-teal-300 bg-teal-50 text-teal-900' : undet ? 'border-sky-300 bg-sky-50 text-sky-800' : 'border-dashed border-slate-300 text-slate-500'}`}
+                              className={`max-w-[11rem] truncate rounded border px-1.5 py-0.5 text-left text-xs ${own ? 'border-teal-300 bg-teal-50 text-teal-900' : undet ? 'border-sky-300 bg-sky-50 text-sky-800' : 'border-dashed border-slate-300 text-slate-500'}`}
                               onClick={() => setSpecLine(l.id)}
                               title={own ? describeConstraint(own, f) : 'Determined by the other constraints'}
                             >
@@ -345,12 +359,12 @@ function Workspace({
                             </button>
                           </td>
                           <td className={`td num text-right font-semibold ${neg ? 'text-red-700' : ''}`}>{masses ? masses[i].toFixed(dec) : '—'}</td>
+                          <td className="td num text-right text-xs">{a ? a.wtPercentTotal.toFixed(2) : '—'}</td>
+                          <td className="td num text-right text-xs">{a?.moles !== undefined ? formatSig(a.moles * 1000, sig) : '—'}</td>
+                          <td className="td num text-right text-xs">{meq > 0 ? formatSig(meq * 1000, sig) : '—'}</td>
                           <td className="td num text-right text-xs">
                             {a?.volume !== undefined ? (a.volume < 1 ? `${formatSig(fromBase(a.volume, 'µL'), sig)} µL` : `${formatSig(a.volume, sig)} mL`) : '—'}
                           </td>
-                          <td className="td num text-right text-xs">{a?.moles !== undefined ? formatSig(a.moles * 1000, sig) : '—'}</td>
-                          <td className="td num text-right text-xs">{meq > 0 ? formatSig(meq * 1000, sig) : '—'}</td>
-                          <td className="td num text-right text-xs">{a ? a.wtPercentTotal.toFixed(2) : '—'}</td>
                           <td className="td whitespace-nowrap text-right">
                             <button className="btn-ghost" onClick={() => moveLine(i, -1)} aria-label="Move up" disabled={i === 0}>
                               <ArrowUp size={13} />
@@ -377,9 +391,9 @@ function Workspace({
                           </span>
                         </td>
                         <td className="td num text-right font-semibold">{ev.totals.total.toFixed(dec)}</td>
-                        <td className="td num text-right">{ev.totals.volume !== undefined ? `${formatSig(ev.totals.volume, sig)} mL` : '—'}</td>
-                        <td colSpan={2} />
                         <td className="td num text-right">100.00</td>
+                        <td colSpan={2} />
+                        <td className="td num text-right">{ev.totals.volume !== undefined ? `${formatSig(ev.totals.volume, sig)} mL` : '—'}</td>
                         <td />
                       </tr>
                     </tfoot>

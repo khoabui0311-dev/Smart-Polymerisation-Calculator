@@ -98,6 +98,11 @@ function unknown(key: string, label: string, note: string): ResultItem {
 }
 
 /** Resolve the stated conversions (p_A, p_B) of a step-growth subsystem. */
+/** |a − b| with floating-point cancellation noise (relative 1e-12) removed. */
+function cancelNoise(d: number, scale: number): number {
+  return Math.abs(d) <= 1e-12 * Math.abs(scale) ? 0 : Math.abs(d);
+}
+
 export function stepConversions(r: ReactionSystem, eqA: number, eqB: number): { pA: number; pB: number; error?: string } | undefined {
   if (r.conversion === undefined) return undefined;
   const p = r.conversion;
@@ -150,7 +155,7 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
         tot.limiting === 'balanced' ? 'Balanced' : `Limiting population: ${tot.limiting === 'A' ? labA : labB}`,
       ),
     );
-    stoich.push(exact('excess', `Excess ${tot.limiting === 'A' ? labB : labA} groups`, mmolPerG(Math.abs(eqA! - eqB!), reactingMass), 'mmol/g', 'per g of reacting components'));
+    stoich.push(exact('excess', `Excess ${tot.limiting === 'A' ? labB : labA} groups`, mmolPerG(cancelNoise(eqA! - eqB!, Math.max(eqA!, eqB!)), reactingMass), 'mmol/g', 'per g of reacting components'));
   }
   stoich.push(exact('concA', `${labA} concentration`, eqA !== undefined ? mmolPerG(eqA, reactingMass) : undefined, 'mmol/g', 'per g of reacting components'));
   stoich.push(exact('concB', `${labB} concentration`, eqB !== undefined ? mmolPerG(eqB, reactingMass) : undefined, 'mmol/g', 'per g of reacting components'));
