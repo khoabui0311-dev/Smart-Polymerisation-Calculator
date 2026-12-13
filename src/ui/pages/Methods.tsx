@@ -73,7 +73,7 @@ export function MethodsPage() {
   const [open, setOpen] = useState<string>();
   const families = [...new Set(REACTION_MODELS.map((m) => m.family))];
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
+    <div className="mx-auto max-w-[1180px] space-y-6 px-4 pb-20 pt-8 sm:px-8">
       <PageHeader title="Scientific methods" subtitle="Equations, assumptions, applicability and validation status of every model. Full derivations: SCIENTIFIC_METHODS.md and VALIDATION_REPORT.md in the repository." />
       <section className="card p-4">
         <h2 className="mb-2 font-semibold">How results are classified</h2>

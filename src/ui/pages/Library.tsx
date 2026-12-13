@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
-import { Plus, Pencil, Copy, Trash2, Search, Calculator } from 'lucide-react';
-import { useStore } from '../store';
+import { useMemo, useRef, useState } from 'react';
+import { Plus, Pencil, Copy, Trash2, Search, Calculator, Star, Upload, Download, ChevronRight } from 'lucide-react';
+import { useStore, download } from '../store';
+import { toCSV } from '../../io/export';
+import { CHEM_CSV_COLUMNS, chemicalsFromRows, chemicalsToRows, parseCSV } from '../../io/chemicalsCsv';
 import type { Chemical, ChemicalCategory, ChemicalKind, GroupEntry } from '../../engine/types';
 import { groupRegistry, industrial, REACTION_MODELS, uid, nowIso, formatSig } from '../../engine';
 import { tryMolarMass } from '../../engine/formula';
-import { Modal, NumberField, TextField, Hint, PageHeader, Empty } from '../components/ui';
+import { Modal, NumberField, TextField, Hint, PageHeader, Empty, Popover, MenuItem } from '../components/ui';
 
 export const CATEGORIES: { id: ChemicalCategory; label: string }[] = [
   { id: 'monomer', label: 'Monomer' },
@@ -35,34 +37,96 @@ export function groupSummary(c: Chemical, custom = groupRegistry()): string {
 }
 
 export function LibraryPage() {
-  const { db, upsertChemical, deleteChemical } = useStore();
+  const { db, upsertChemical, deleteChemical, setSettings } = useStore();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<string>('all');
+  const [view, setView] = useState<'all' | 'favorites' | 'recent'>('all');
   const [editing, setEditing] = useState<Chemical | null>(null);
+  const [msg, setMsg] = useState<string>();
+  const fileRef = useRef<HTMLInputElement>(null);
   const reg = useMemo(() => groupRegistry(db.customGroups), [db.customGroups]);
-  const list = db.library.filter(
+  const favs = db.settings.favorites ?? [];
+  const toggleFav = (id: string) => setSettings({ favorites: favs.includes(id) ? favs.filter((x) => x !== id) : [...favs, id] });
+  const recent = useMemo(() => {
+    const ids: string[] = [];
+    for (const f of [...db.formulations].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)))
+      for (const l of f.lines) if (l.libraryId && !ids.includes(l.libraryId)) ids.push(l.libraryId);
+    return ids;
+  }, [db.formulations]);
+  const s = q.trim().toLowerCase();
+  let list = db.library.filter(
     (c) =>
       (cat === 'all' || c.category === cat) &&
-      (!q || [c.name, c.abbreviation, c.cas, c.formula, c.supplier, c.lot].some((x) => x?.toLowerCase().includes(q.toLowerCase()))),
+      (view !== 'favorites' || favs.includes(c.id)) &&
+      (view !== 'recent' || recent.includes(c.id)) &&
+      (!s || [c.name, c.abbreviation, c.cas, c.formula, catLabel(c.category), c.supplier, c.lot].some((x) => x?.toLowerCase().includes(s))),
   );
+  if (view === 'recent') list = [...list].sort((a, b) => recent.indexOf(a.id) - recent.indexOf(b.id));
+
+  const importCsv = async (file: File) => {
+    const r = chemicalsFromRows(parseCSV(await file.text()), new Set(reg.keys()));
+    r.chemicals.forEach(upsertChemical);
+    setMsg(`Imported ${r.chemicals.length} material${r.chemicals.length === 1 ? '' : 's'}.${r.skipped.length ? ' Notes: ' + r.skipped.slice(0, 5).join(' ') + (r.skipped.length > 5 ? ` (+${r.skipped.length - 5} more)` : '') : ''}`);
+  };
+
   return (
-    <div className="mx-auto max-w-7xl p-6">
+    <div className="mx-auto max-w-[1180px] px-4 pb-20 pt-8 sm:px-8">
       <PageHeader
         title="Chemical library"
-        subtitle="Editable, persistent record of chemicals and commercial materials. Formulations keep their own snapshot, so editing here never changes saved formulations."
+        subtitle="Your materials and their properties. Formulations keep their own copy, so editing here never changes a saved formulation."
         actions={
-          <button className="btn-primary" onClick={() => setEditing(blankChemical())}>
-            <Plus size={16} /> New chemical
-          </button>
+          <>
+            <Popover button={<>Import / export</>} className="btn" align="right" panelClass="w-64">
+              {(close) => (
+                <>
+                  <MenuItem onClick={() => (close(), fileRef.current?.click())}>
+                    <Upload size={14} /> Import materials from CSV…
+                  </MenuItem>
+                  <MenuItem onClick={() => (close(), download('polylab-chemicals.csv', toCSV(chemicalsToRows(list)), 'text/csv;charset=utf-8'))}>
+                    <Download size={14} /> Export {list.length === db.library.length ? 'all' : 'shown'} as CSV
+                  </MenuItem>
+                  <div className="px-3 pb-1.5 pt-1 text-xs text-slate-500">Columns: {CHEM_CSV_COLUMNS.join(', ')}. Groups as “amine_primary:2;hydroxyl:1”.</div>
+                </>
+              )}
+            </Popover>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".csv,.tsv,.txt,text/csv"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) importCsv(f);
+                e.target.value = '';
+              }}
+            />
+            <button className="btn-primary" onClick={() => setEditing(blankChemical())}>
+              <Plus size={16} /> New material
+            </button>
+          </>
         }
       />
-      <div className="mb-3 flex flex-wrap gap-2">
+      {msg && <div className="mb-3 rounded-md bg-slate-50 px-3 py-2 text-sm">{msg}</div>}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative">
-          <Search size={15} className="absolute left-2 top-2 text-slate-400" />
-          <input className="field w-64 pl-7" placeholder="Search name, CAS, formula, lot…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search library" />
+          <Search size={15} className="absolute left-2.5 top-2.5 text-slate-400" />
+          <input className="field w-72 pl-8" placeholder="Search name, abbreviation, CAS, type…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search library" autoFocus />
         </div>
-        <select className="field w-48" value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Category filter">
-          <option value="all">All categories</option>
+        <div className="flex rounded-md bg-slate-100 p-0.5 text-sm" role="tablist">
+          {(
+            [
+              ['all', `All (${db.library.length})`],
+              ['favorites', `Favourites (${favs.filter((id) => db.library.some((c) => c.id === id)).length})`],
+              ['recent', 'Recently used'],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={view === id} className={`rounded px-2.5 py-1 ${view === id ? 'bg-white font-medium shadow-sm' : 'text-slate-600'}`} onClick={() => setView(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <select className="field w-44" value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Type filter">
+          <option value="all">All types</option>
           {CATEGORIES.map((c) => (
             <option key={c.id} value={c.id}>
               {c.label}
@@ -71,49 +135,48 @@ export function LibraryPage() {
         </select>
       </div>
       {list.length === 0 ? (
-        <Empty>No chemicals match.</Empty>
+        <Empty>{view === 'favorites' ? 'No favourites yet — click the star next to a material.' : view === 'recent' ? 'Materials used in your formulations appear here.' : 'No materials match.'}</Empty>
       ) : (
-        <div className="card overflow-x-auto">
+        <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50">
+            <thead className="border-b border-slate-200">
               <tr>
+                <th className="th w-8"></th>
                 <th className="th">Name</th>
-                <th className="th">Category</th>
-                <th className="th">Formula / CAS</th>
+                <th className="th">Type</th>
                 <th className="th text-right">M (g/mol)</th>
                 <th className="th text-right">ρ (g/mL)</th>
                 <th className="th">Functional groups</th>
-                <th className="th">Lot / supplier</th>
                 <th className="th"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {list.map((c) => (
-                <tr key={c.id} className="hover:bg-slate-50">
+                <tr key={c.id} className="group hover:bg-slate-50">
                   <td className="td">
-                    <div className="font-medium">{c.name}</div>
-                    {c.abbreviation && <div className="text-xs text-slate-500">{c.abbreviation}</div>}
+                    <button className={favs.includes(c.id) ? 'text-amber-500' : 'text-slate-300 hover:text-slate-500'} onClick={() => toggleFav(c.id)} aria-label={favs.includes(c.id) ? `Remove ${c.name} from favourites` : `Add ${c.name} to favourites`} aria-pressed={favs.includes(c.id)}>
+                      <Star size={15} fill={favs.includes(c.id) ? 'currentColor' : 'none'} />
+                    </button>
                   </td>
-                  <td className="td text-xs">{catLabel(c.category)}</td>
-                  <td className="td text-xs">
-                    <div>{c.formula ?? '—'}</div>
-                    <div className="text-slate-400">{c.cas}</div>
+                  <td className="td">
+                    <button className="text-left" onClick={() => setEditing(structuredClone(c))}>
+                      <span className="font-medium text-slate-900">{c.abbreviation || c.name}</span>
+                      {c.abbreviation && <span className="ml-2 text-slate-500">{c.name}</span>}
+                      {c.cas && <span className="ml-2 text-xs text-slate-400">{c.cas}</span>}
+                    </button>
                   </td>
-                  <td className="td num text-right">{c.mn ? `Mn ${formatSig(c.mn, 5)}` : c.mw ? formatSig(c.mw, 6) : <span className="text-slate-400">unknown</span>}</td>
+                  <td className="td text-slate-600">{catLabel(c.category)}</td>
+                  <td className="td num text-right">{c.mn ? `Mn ${formatSig(c.mn, 5)}` : c.mw ? formatSig(c.mw, 6) : <span className="text-amber-700">unknown</span>}</td>
                   <td className="td num text-right">{c.density ?? <span className="text-slate-400">—</span>}</td>
-                  <td className="td text-xs">{groupSummary(c, reg) || <span className="text-slate-400">none</span>}</td>
-                  <td className="td text-xs">
-                    {c.lot && <div>Lot {c.lot}</div>}
-                    <div className="text-slate-500">{c.supplier}</div>
-                  </td>
-                  <td className="td whitespace-nowrap text-right">
-                    <button className="btn-ghost" title="Edit" onClick={() => setEditing(structuredClone(c))}>
+                  <td className="td text-slate-600">{groupSummary(c, reg) || <span className="text-slate-400">—</span>}</td>
+                  <td className="td whitespace-nowrap text-right opacity-60 group-hover:opacity-100">
+                    <button className="btn-ghost" title="Edit" aria-label={`Edit ${c.name}`} onClick={() => setEditing(structuredClone(c))}>
                       <Pencil size={15} />
                     </button>
-                    <button className="btn-ghost" title="Duplicate (e.g. new lot)" onClick={() => setEditing({ ...structuredClone(c), id: uid('chem'), name: `${c.name} (copy)`, builtin: false, revision: 1 })}>
+                    <button className="btn-ghost" title="Duplicate (e.g. new lot)" aria-label={`Duplicate ${c.name}`} onClick={() => setEditing({ ...structuredClone(c), id: uid('chem'), name: `${c.name} (copy)`, builtin: false, revision: 1 })}>
                       <Copy size={15} />
                     </button>
-                    <button className="btn-ghost text-red-600" title="Delete" onClick={() => confirm(`Delete "${c.name}" from the library? Formulations keep their own copy.`) && deleteChemical(c.id)}>
+                    <button className="btn-ghost text-red-600" title="Delete" aria-label={`Delete ${c.name}`} onClick={() => confirm(`Delete "${c.name}" from the library? Formulations keep their own copy.`) && deleteChemical(c.id)}>
                       <Trash2 size={15} />
                     </button>
                   </td>
@@ -178,10 +241,19 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title }: { chemical
     })
     .filter(Boolean) as { model: string; text: string }[];
 
+  const [more, setMore] = useState(false);
+  const [groupDetail, setGroupDetail] = useState(c.groups.some((g) => g.ewSource || g.countKind === 'measured' || g.ewBasis === 'active'));
+  const noGroupsExpected = ['solvent', 'filler'].includes(c.category);
+  const [showGroups, setShowGroups] = useState(!noGroupsExpected || c.groups.length > 0);
+  const moreSet = [c.kind !== 'small_molecule' && c.mw, c.mwWeightAvg, c.repeatUnitM, c.degreeOfFunctionalization, c.solidsContent, c.ahew, c.latent, c.costPerKg, c.supplier, c.lot, c.reference, c.propertySource, c.notes].filter(
+    (x) => x !== undefined && x !== false && x !== '',
+  ).length;
+  const polymeric = c.kind !== 'small_molecule';
+
   return (
     <Modal
       wide
-      title={title ?? (chemical.name ? `Edit: ${chemical.name}` : 'New chemical')}
+      title={title ?? (chemical.name ? `Edit: ${chemical.name}` : 'New material')}
       onClose={onCancel}
       footer={
         <>
@@ -189,37 +261,38 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title }: { chemical
             Cancel
           </button>
           <button className="btn-primary" disabled={!valid} onClick={() => onSave({ ...c, name: c.name.trim(), updatedAt: nowIso() })}>
-            Save
+            Save material
           </button>
         </>
       }
     >
-      <div className="grid gap-3 md:grid-cols-4">
+      <p className="mb-4 text-sm text-slate-500">Only the name is required. Molar mass is needed for moles; functional groups for reaction ratios. Leave unknown values empty — they are flagged, never guessed.</p>
+      <div className="grid gap-x-4 gap-y-3 md:grid-cols-4">
         <div className="md:col-span-2">
           <label className="label">Name *</label>
-          <TextField value={c.name} onCommit={(v) => set({ name: v })} ariaLabel="Name" />
+          <input className="field" value={c.name} onChange={(e) => set({ name: e.target.value })} aria-label="Name" autoFocus={!c.name} />
         </div>
         <div>
           <label className="label">Abbreviation</label>
-          <TextField value={c.abbreviation} onCommit={(v) => set({ abbreviation: v || undefined })} />
+          <TextField value={c.abbreviation} onCommit={(v) => set({ abbreviation: v || undefined })} ariaLabel="Abbreviation" />
         </div>
         <div>
           <label className="label">CAS number</label>
-          <TextField value={c.cas} onCommit={(v) => set({ cas: v || undefined })} />
+          <TextField value={c.cas} onCommit={(v) => set({ cas: v || undefined })} ariaLabel="CAS number" />
         </div>
         <div>
-          <label className="label">Material type</label>
-          <select className="field" value={c.kind} onChange={(e) => set({ kind: e.target.value as ChemicalKind })}>
-            {KINDS.map((k) => (
-              <option key={k.id} value={k.id}>
-                {k.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="label">Category</label>
-          <select className="field" value={c.category} onChange={(e) => set({ category: e.target.value as ChemicalCategory })}>
+          <label className="label">Type</label>
+          <select
+            className="field"
+            aria-label="Type"
+            value={c.category}
+            onChange={(e) => {
+              const category = e.target.value as ChemicalCategory;
+              const kind = c.kind === 'small_molecule' && (category === 'polymer' || category === 'oligomer') ? category : c.kind;
+              set({ category, kind });
+              if (!['solvent', 'filler'].includes(category)) setShowGroups(true);
+            }}
+          >
             {CATEGORIES.map((k) => (
               <option key={k.id} value={k.id}>
                 {k.label}
@@ -227,183 +300,160 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title }: { chemical
             ))}
           </select>
         </div>
+        {polymeric ? (
+          <div>
+            <label className="label">Mn (g/mol)</label>
+            <NumberField value={c.mn} onCommit={(v) => set({ mn: v })} min={0} ariaLabel="Mn" />
+          </div>
+        ) : (
+          <div>
+            <label className="label">Molar mass (g/mol)</label>
+            <div className="flex gap-1">
+              <NumberField value={c.mw} onCommit={(v) => set({ mw: v })} min={0} ariaLabel="Molecular weight" />
+              {formulaM && c.mw === undefined && (
+                <button className="btn px-1.5" title={`Use ${formulaM.toFixed(3)} g/mol from the formula`} onClick={() => set({ mw: +formulaM.toFixed(3) })}>
+                  <Calculator size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         <div>
-          <label className="label">Molecular formula</label>
-          <TextField value={c.formula} onCommit={(v) => set({ formula: v || undefined })} placeholder="e.g. C6H18N4" />
+          <label className="label">Formula</label>
+          <TextField value={c.formula} onCommit={(v) => set({ formula: v || undefined })} placeholder="e.g. C6H18N4" ariaLabel="Formula" />
           {c.formula && (formulaM ? <span className="text-xs text-slate-500">→ {formulaM.toFixed(3)} g/mol</span> : <span className="text-xs text-red-600">Formula not recognised</span>)}
         </div>
         <div>
-          <label className="label">Molecular weight M (g/mol)</label>
-          <div className="flex gap-1">
-            <NumberField value={c.mw} onCommit={(v) => set({ mw: v })} min={0} ariaLabel="Molecular weight" />
-            {formulaM && (
-              <button className="btn px-1.5" title="Use molar mass from formula" onClick={() => set({ mw: +formulaM.toFixed(3) })}>
-                <Calculator size={14} />
-              </button>
-            )}
-          </div>
-        </div>
-        {c.kind !== 'small_molecule' && (
-          <>
-            <div>
-              <label className="label">Mn (g/mol)</label>
-              <NumberField value={c.mn} onCommit={(v) => set({ mn: v })} min={0} />
-              <Hint>Used instead of M for moles.</Hint>
-            </div>
-            <div>
-              <label className="label">Mw (g/mol)</label>
-              <NumberField value={c.mwWeightAvg} onCommit={(v) => set({ mwWeightAvg: v })} min={0} />
-            </div>
-            <div>
-              <label className="label">Repeat-unit M (g/mol)</label>
-              <NumberField value={c.repeatUnitM} onCommit={(v) => set({ repeatUnitM: v })} min={0} />
-            </div>
-            <div>
-              <label className="label">Degree of functionalization (%)</label>
-              <NumberField value={c.degreeOfFunctionalization} onCommit={(v) => set({ degreeOfFunctionalization: v })} min={0} />
-              <Hint>Applied to nominal group counts.</Hint>
-            </div>
-          </>
-        )}
-        <div>
           <label className="label">Density (g/mL)</label>
-          <NumberField value={c.density} onCommit={(v) => set({ density: v })} min={0} />
+          <NumberField value={c.density} onCommit={(v) => set({ density: v })} min={0} ariaLabel="Density" />
         </div>
         <div>
-          <label className="label">Purity / active content (%)</label>
-          <NumberField value={c.purity} onCommit={(v) => set({ purity: v })} min={0} />
-          <Hint>Of the non-volatile part. Blank = unknown (100 % used, flagged).</Hint>
+          <label className="label">Purity (%)</label>
+          <NumberField value={c.purity} onCommit={(v) => set({ purity: v })} min={0} ariaLabel="Purity" placeholder="unknown" />
         </div>
-        <div>
-          <label className="label">Solids content as supplied (%)</label>
-          <NumberField value={c.solidsContent} onCommit={(v) => set({ solidsContent: v })} min={0} />
-          <Hint>For dispersions/solutions sold as such.</Hint>
-        </div>
-        {c.solidsContent !== undefined && c.solidsContent < 100 && (
-          <div>
-            <label className="label">Volatile carrier</label>
-            <TextField value={c.carrierName} onCommit={(v) => set({ carrierName: v || undefined })} placeholder="e.g. water" />
-          </div>
-        )}
       </div>
 
-      <h3 className="mb-1 mt-4 text-sm font-semibold text-slate-700">Functional groups (identity only — reactive sites are defined by each reaction)</h3>
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-xs text-slate-500">
-            <th className="text-left font-medium">Group</th>
-            <th className="text-left font-medium">Groups / molecule</th>
-            <th className="text-left font-medium">Count basis</th>
-            <th className="text-left font-medium">Measured EW (g/eq of group)</th>
-            <th className="text-left font-medium">EW basis</th>
-            <th className="text-left font-medium">EW source</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {c.groups.map((g, i) => (
-            <tr key={i}>
-              <td className="py-0.5 pr-1">
-                <select className="field-sm w-full" value={g.group} onChange={(e) => setGroup(i, { group: e.target.value })} aria-label="Group type">
-                  {[...reg.values()]
-                    .filter((x) => !x.product || x.id === g.group || x.dynamic)
-                    .map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.name}
-                      </option>
-                    ))}
-                </select>
-              </td>
-              <td className="py-0.5 pr-1">
-                <NumberField className="field-sm w-20" value={g.count} onCommit={(v) => setGroup(i, { count: v })} min={0} ariaLabel="Count" />
-              </td>
-              <td className="py-0.5 pr-1">
-                <select className="field-sm" value={g.countKind ?? 'nominal'} onChange={(e) => setGroup(i, { countKind: e.target.value as 'nominal' | 'measured' })}>
-                  <option value="nominal">nominal</option>
-                  <option value="measured">measured avg.</option>
-                </select>
-              </td>
-              <td className="py-0.5 pr-1">
-                <div className="flex gap-1">
-                  <NumberField className="field-sm w-24" value={g.ew} onCommit={(v) => setGroup(i, { ew: v })} min={0} ariaLabel="Equivalent weight" />
-                  <button className="btn px-1 py-0 text-xs" onClick={() => setConv({ i, kind: reg.get(g.group)?.kohTitration ?? (g.group === 'isocyanate' ? '%NCO' : 'mmol/g') })}>
-                    convert…
-                  </button>
-                </div>
-              </td>
-              <td className="py-0.5 pr-1">
-                <select className="field-sm" value={g.ewBasis ?? 'as_supplied'} onChange={(e) => setGroup(i, { ewBasis: e.target.value as 'as_supplied' | 'active' })}>
-                  <option value="as_supplied">as supplied</option>
-                  <option value="active">active substance</option>
-                </select>
-              </td>
-              <td className="py-0.5 pr-1">
-                <TextField className="field-sm w-full" value={g.ewSource} onCommit={(v) => setGroup(i, { ewSource: v || undefined })} placeholder="CoA / titration…" />
-              </td>
-              <td>
-                <button className="btn-ghost text-red-600" onClick={() => set({ groups: c.groups.filter((_, k) => k !== i) })} aria-label="Remove group">
-                  <Trash2 size={14} />
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <button className="btn mt-1" onClick={() => set({ groups: [...c.groups, { group: 'hydroxyl', count: undefined, countKind: 'nominal' }] })}>
-        <Plus size={14} /> Add group
-      </button>
-      {conv && (
-        <div className="mt-2 flex flex-wrap items-end gap-2 rounded-md bg-slate-50 p-2 text-sm">
-          <div>
-            <label className="label">Convert from</label>
-            <select className="field-sm" value={conv.kind} onChange={(e) => setConv({ ...conv, kind: e.target.value })}>
-              <option>OH value</option>
-              <option>acid value</option>
-              <option>amine value</option>
-              <option>%NCO</option>
-              <option>mmol/g</option>
-            </select>
+      {showGroups ? (
+        <div className="mt-5">
+          <div className="mb-1 flex items-baseline justify-between gap-3">
+            <h3 className="text-sm font-semibold text-slate-800">Functional groups</h3>
+            <label className="flex items-center gap-1.5 text-xs text-slate-500">
+              <input type="checkbox" checked={groupDetail} onChange={(e) => setGroupDetail(e.target.checked)} /> measurement details
+            </label>
           </div>
-          <div>
-            <label className="label">{conv.kind === '%NCO' ? '% NCO (w/w)' : conv.kind === 'mmol/g' ? 'mmol/g' : 'mg KOH/g'}</label>
-            <NumberField className="field-sm w-28" value={conv.value} onCommit={(v) => setConv({ ...conv, value: v })} autoFocus />
-          </div>
-          <button
-            className="btn-primary"
-            disabled={!conv.value}
-            onClick={() => {
-              const v = conv.value!;
-              const ew = conv.kind === '%NCO' ? industrial.ewFromNcoPercent(v) : conv.kind === 'mmol/g' ? industrial.ewFromMmolPerGram(v) : industrial.ewFromKohValue(v);
-              setGroup(conv.i, { ew: +ew.toFixed(3), ewBasis: 'as_supplied', ewSource: `${conv.kind} ${v}${conv.kind === '%NCO' ? ' %' : conv.kind === 'mmol/g' ? '' : ' mg KOH/g'}` });
-              setConv(null);
-            }}
-          >
-            Apply
+          <p className="mb-2 text-xs text-slate-500">Which groups the molecule carries. How many react depends on the reaction you choose (e.g. a primary amine has 2 N–H for epoxides, 1 NH₂ for acetoacetates).</p>
+          {c.groups.length > 0 && (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-xs text-slate-500">
+                  <th className="pb-1 text-left font-medium">Group</th>
+                  <th className="pb-1 text-left font-medium">Per molecule</th>
+                  <th className="pb-1 text-left font-medium">Equivalent weight (g/eq), if measured</th>
+                  {groupDetail && (
+                    <>
+                      <th className="pb-1 text-left font-medium">Count basis</th>
+                      <th className="pb-1 text-left font-medium">EW basis</th>
+                      <th className="pb-1 text-left font-medium">EW source</th>
+                    </>
+                  )}
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {c.groups.map((g, i) => (
+                  <tr key={i}>
+                    <td className="py-0.5 pr-2">
+                      <select className="field-sm w-full" value={g.group} onChange={(e) => setGroup(i, { group: e.target.value })} aria-label="Group type">
+                        {[...reg.values()]
+                          .filter((x) => !x.product || x.id === g.group || x.dynamic)
+                          .map((x) => (
+                            <option key={x.id} value={x.id}>
+                              {x.name}
+                            </option>
+                          ))}
+                      </select>
+                    </td>
+                    <td className="py-0.5 pr-2">
+                      <NumberField className="field-sm w-20" value={g.count} onCommit={(v) => setGroup(i, { count: v })} min={0} ariaLabel="Count" />
+                    </td>
+                    <td className="py-0.5 pr-2">
+                      <div className="flex gap-1">
+                        <NumberField className="field-sm w-24" value={g.ew} onCommit={(v) => setGroup(i, { ew: v })} min={0} ariaLabel="Equivalent weight" placeholder="—" />
+                        <button className="btn-ghost px-1 py-0 text-xs" onClick={() => setConv({ i, kind: reg.get(g.group)?.kohTitration ?? (g.group === 'isocyanate' ? '%NCO' : 'mmol/g') })}>
+                          from OH/acid value, %NCO…
+                        </button>
+                      </div>
+                    </td>
+                    {groupDetail && (
+                      <>
+                        <td className="py-0.5 pr-2">
+                          <select className="field-sm" value={g.countKind ?? 'nominal'} onChange={(e) => setGroup(i, { countKind: e.target.value as 'nominal' | 'measured' })} aria-label="Count basis">
+                            <option value="nominal">nominal</option>
+                            <option value="measured">measured avg.</option>
+                          </select>
+                        </td>
+                        <td className="py-0.5 pr-2">
+                          <select className="field-sm" value={g.ewBasis ?? 'as_supplied'} onChange={(e) => setGroup(i, { ewBasis: e.target.value as 'as_supplied' | 'active' })} aria-label="EW basis">
+                            <option value="as_supplied">as supplied</option>
+                            <option value="active">active substance</option>
+                          </select>
+                        </td>
+                        <td className="py-0.5 pr-2">
+                          <TextField className="field-sm w-full" value={g.ewSource} onCommit={(v) => setGroup(i, { ewSource: v || undefined })} placeholder="CoA / titration…" ariaLabel="EW source" />
+                        </td>
+                      </>
+                    )}
+                    <td>
+                      <button className="btn-ghost text-slate-400 hover:text-red-600" onClick={() => set({ groups: c.groups.filter((_, k) => k !== i) })} aria-label="Remove group">
+                        <Trash2 size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <button className="btn-ghost mt-1 text-sm text-teal-800" onClick={() => set({ groups: [...c.groups, { group: 'hydroxyl', count: undefined, countKind: 'nominal' }] })}>
+            <Plus size={14} /> Add group
           </button>
-          <button className="btn" onClick={() => setConv(null)}>
-            Cancel
-          </button>
-          <Hint>EW = 56100 / (mg KOH/g); EW = 4202 / %NCO; EW = 1000 / (mmol/g). Amine value gives EW per basic N (not AHEW).</Hint>
-        </div>
-      )}
-      <div className="mt-3 grid gap-3 md:grid-cols-4">
-        <div>
-          <label className="label">AHEW (g/eq N–H, as supplied)</label>
-          <NumberField value={c.ahew} onCommit={(v) => set({ ahew: v })} min={0} />
-          <Hint>Used where amine N–H is the reacting site (epoxy–amine, aza-Michael).</Hint>
-        </div>
-        <div className="md:col-span-3">
-          <label className="label">Reaction-specific functionality (sites per molecule, from nominal counts)</label>
-          {funcPreview.length ? (
-            <div className="flex flex-wrap gap-1 text-xs">
-              {funcPreview.map((p) => (
-                <span key={p.model} className="rounded bg-slate-100 px-1.5 py-0.5">
-                  {p.model}: <b>{p.text}</b>
-                </span>
-              ))}
+          {conv && (
+            <div className="mt-2 flex flex-wrap items-end gap-2 rounded-md bg-slate-50 p-2 text-sm">
+              <div>
+                <label className="label">Convert from</label>
+                <select className="field-sm" value={conv.kind} onChange={(e) => setConv({ ...conv, kind: e.target.value })}>
+                  <option>OH value</option>
+                  <option>acid value</option>
+                  <option>amine value</option>
+                  <option>%NCO</option>
+                  <option>mmol/g</option>
+                </select>
+              </div>
+              <div>
+                <label className="label">{conv.kind === '%NCO' ? '% NCO (w/w)' : conv.kind === 'mmol/g' ? 'mmol/g' : 'mg KOH/g'}</label>
+                <NumberField className="field-sm w-28" value={conv.value} onCommit={(v) => setConv({ ...conv, value: v })} autoFocus />
+              </div>
+              <button
+                className="btn-primary"
+                disabled={!conv.value}
+                onClick={() => {
+                  const v = conv.value!;
+                  const ew = conv.kind === '%NCO' ? industrial.ewFromNcoPercent(v) : conv.kind === 'mmol/g' ? industrial.ewFromMmolPerGram(v) : industrial.ewFromKohValue(v);
+                  setGroup(conv.i, { ew: +ew.toFixed(3), ewBasis: 'as_supplied', ewSource: `${conv.kind} ${v}${conv.kind === '%NCO' ? ' %' : conv.kind === 'mmol/g' ? '' : ' mg KOH/g'}` });
+                  setConv(null);
+                }}
+              >
+                Apply
+              </button>
+              <button className="btn" onClick={() => setConv(null)}>
+                Cancel
+              </button>
+              <Hint>EW = 56100 / (mg KOH/g); EW = 4202 / %NCO; EW = 1000 / (mmol/g). Amine value gives EW per basic N (not AHEW).</Hint>
             </div>
-          ) : (
-            <p className="text-xs text-slate-400">No step-growth reaction uses these groups.</p>
+          )}
+          {funcPreview.length > 0 && (
+            <p className="mt-2 text-xs text-slate-500">
+              Reacting sites per molecule: {funcPreview.map((p) => `${p.model}: ${p.text}`).join(' · ')}
+            </p>
           )}
           {M && c.groups.some((g) => g.ew && g.count) && (
             <p className="mt-1 text-xs text-slate-500">
@@ -414,52 +464,110 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title }: { chemical
             </p>
           )}
         </div>
+      ) : (
+        <button className="btn-ghost mt-4 text-sm text-teal-800" onClick={() => setShowGroups(true)}>
+          <Plus size={14} /> Add functional groups
+        </button>
+      )}
+
+      <div className="mt-5 border-t border-slate-100 pt-3">
+        <button className="flex items-center gap-1.5 text-sm font-semibold text-slate-700" onClick={() => setMore(!more)} aria-expanded={more}>
+          <ChevronRight size={15} className={`transition-transform ${more ? 'rotate-90' : ''}`} /> More properties
+          <span className="font-normal text-slate-400">— structure, Mw, solids content, AHEW, latent catalyst, supplier, sources{moreSet ? ` (${moreSet} set)` : ''}</span>
+        </button>
+        {more && (
+          <div className="mt-3 grid gap-x-4 gap-y-3 md:grid-cols-4">
+            <div>
+              <label className="label">Structure</label>
+              <select className="field" value={c.kind} onChange={(e) => set({ kind: e.target.value as ChemicalKind })} aria-label="Structure">
+                {KINDS.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {polymeric && (
+              <>
+                <div>
+                  <label className="label">M (g/mol), if defined</label>
+                  <NumberField value={c.mw} onCommit={(v) => set({ mw: v })} min={0} />
+                  <Hint>Mn is used for moles when given.</Hint>
+                </div>
+                <div>
+                  <label className="label">Mw (g/mol)</label>
+                  <NumberField value={c.mwWeightAvg} onCommit={(v) => set({ mwWeightAvg: v })} min={0} />
+                </div>
+                <div>
+                  <label className="label">Repeat-unit M (g/mol)</label>
+                  <NumberField value={c.repeatUnitM} onCommit={(v) => set({ repeatUnitM: v })} min={0} />
+                </div>
+                <div>
+                  <label className="label">Degree of functionalization (%)</label>
+                  <NumberField value={c.degreeOfFunctionalization} onCommit={(v) => set({ degreeOfFunctionalization: v })} min={0} />
+                  <Hint>Applied to nominal group counts.</Hint>
+                </div>
+              </>
+            )}
+            <div>
+              <label className="label">Solids content as supplied (%)</label>
+              <NumberField value={c.solidsContent} onCommit={(v) => set({ solidsContent: v })} min={0} />
+              <Hint>For dispersions/solutions sold as such. Purity refers to the non-volatile part.</Hint>
+            </div>
+            {c.solidsContent !== undefined && c.solidsContent < 100 && (
+              <div>
+                <label className="label">Volatile carrier</label>
+                <TextField value={c.carrierName} onCommit={(v) => set({ carrierName: v || undefined })} placeholder="e.g. water" />
+              </div>
+            )}
+            <div>
+              <label className="label">AHEW (g/eq N–H, as supplied)</label>
+              <NumberField value={c.ahew} onCommit={(v) => set({ ahew: v })} min={0} />
+              <Hint>Used where amine N–H reacts (epoxy–amine, aza-Michael).</Hint>
+            </div>
+            <div>
+              <label className="label">Latent catalyst releases</label>
+              <TextField value={c.latent?.releasedSpecies} onCommit={(v) => set({ latent: v ? { releasedSpecies: v, perMolecule: c.latent?.perMolecule ?? 1 } : undefined })} placeholder="e.g. TBD (base)" />
+            </div>
+            <div>
+              <label className="label">Released per molecule</label>
+              <NumberField value={c.latent?.perMolecule} onCommit={(v) => c.latent && set({ latent: { ...c.latent, perMolecule: v ?? 1 } })} />
+            </div>
+            <div className="flex items-end gap-3 pb-1 text-sm">
+              <label className="flex items-center gap-1">
+                <input type="checkbox" checked={c.volatile ?? c.category === 'solvent'} onChange={(e) => set({ volatile: e.target.checked })} /> Volatile
+              </label>
+              <label className="flex items-center gap-1">
+                <input type="checkbox" checked={!!c.vocExempt} onChange={(e) => set({ vocExempt: e.target.checked })} /> VOC-exempt
+              </label>
+            </div>
+            <div>
+              <label className="label">Cost per kg</label>
+              <NumberField value={c.costPerKg} onCommit={(v) => set({ costPerKg: v })} min={0} />
+            </div>
+            <div>
+              <label className="label">Supplier</label>
+              <TextField value={c.supplier} onCommit={(v) => set({ supplier: v || undefined })} />
+            </div>
+            <div>
+              <label className="label">Lot / batch</label>
+              <TextField value={c.lot} onCommit={(v) => set({ lot: v || undefined })} />
+            </div>
+            <div className="md:col-span-2">
+              <label className="label">Reference (CoA, datasheet, paper)</label>
+              <TextField value={c.reference} onCommit={(v) => set({ reference: v || undefined })} />
+            </div>
+            <div className="md:col-span-4">
+              <label className="label">Source of property values</label>
+              <TextField value={c.propertySource} onCommit={(v) => set({ propertySource: v || undefined })} />
+            </div>
+            <div className="md:col-span-4">
+              <label className="label">Notes</label>
+              <textarea className="field" rows={2} value={c.notes ?? ''} onChange={(e) => set({ notes: e.target.value || undefined })} />
+            </div>
+          </div>
+        )}
       </div>
-      <details className="mt-3">
-        <summary className="cursor-pointer text-sm font-semibold text-slate-700">More: latent catalyst, VOC, supplier, cost, sources</summary>
-        <div className="mt-2 grid gap-3 md:grid-cols-4">
-          <div>
-            <label className="label">Latent catalyst releases</label>
-            <TextField value={c.latent?.releasedSpecies} onCommit={(v) => set({ latent: v ? { releasedSpecies: v, perMolecule: c.latent?.perMolecule ?? 1 } : undefined })} placeholder="e.g. TBD (base)" />
-          </div>
-          <div>
-            <label className="label">Released per molecule</label>
-            <NumberField value={c.latent?.perMolecule} onCommit={(v) => c.latent && set({ latent: { ...c.latent, perMolecule: v ?? 1 } })} />
-          </div>
-          <div className="flex items-end gap-3 pb-1 text-sm">
-            <label className="flex items-center gap-1">
-              <input type="checkbox" checked={c.volatile ?? c.category === 'solvent'} onChange={(e) => set({ volatile: e.target.checked })} /> Volatile
-            </label>
-            <label className="flex items-center gap-1">
-              <input type="checkbox" checked={!!c.vocExempt} onChange={(e) => set({ vocExempt: e.target.checked })} /> VOC-exempt
-            </label>
-          </div>
-          <div>
-            <label className="label">Cost per kg</label>
-            <NumberField value={c.costPerKg} onCommit={(v) => set({ costPerKg: v })} min={0} />
-          </div>
-          <div>
-            <label className="label">Supplier</label>
-            <TextField value={c.supplier} onCommit={(v) => set({ supplier: v || undefined })} />
-          </div>
-          <div>
-            <label className="label">Lot / batch</label>
-            <TextField value={c.lot} onCommit={(v) => set({ lot: v || undefined })} />
-          </div>
-          <div className="md:col-span-2">
-            <label className="label">Reference (CoA, datasheet, paper)</label>
-            <TextField value={c.reference} onCommit={(v) => set({ reference: v || undefined })} />
-          </div>
-          <div className="md:col-span-4">
-            <label className="label">Source of property values</label>
-            <TextField value={c.propertySource} onCommit={(v) => set({ propertySource: v || undefined })} />
-          </div>
-          <div className="md:col-span-4">
-            <label className="label">Notes</label>
-            <textarea className="field" rows={2} value={c.notes ?? ''} onChange={(e) => set({ notes: e.target.value || undefined })} />
-          </div>
-        </div>
-      </details>
     </Modal>
   );
 }

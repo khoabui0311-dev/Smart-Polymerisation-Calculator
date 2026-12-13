@@ -6,7 +6,7 @@ import { emptyDatabase, migrate, validateDatabase, SCHEMA_VERSION } from '../../
 import { Hint, NumberField, PageHeader, TextField } from '../components/ui';
 
 export function SettingsPage() {
-  const { db, setSettings, setCustomGroups, replaceDatabase } = useStore();
+  const { db, setSettings, setCustomGroups, replaceDatabase, navigate } = useStore();
   const s = db.settings;
   const [msg, setMsg] = useState<string>();
   const [gName, setGName] = useState('');
@@ -34,11 +34,11 @@ export function SettingsPage() {
   const used = (id: string) => db.library.some((c) => c.groups.some((g) => g.group === id)) || db.formulations.some((f) => f.lines.some((l) => l.chemical.groups.some((g) => g.group === id)));
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-6">
-      <PageHeader title="Settings & backup" />
-      {msg && <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm">{msg}</div>}
+    <div className="mx-auto max-w-[900px] space-y-6 px-4 pb-20 pt-8 sm:px-8">
+      <PageHeader title="Settings" subtitle="Display, backup, custom functional groups and documentation." />
+      {msg && <div className="rounded-md bg-slate-50 px-3 py-2 text-sm">{msg}</div>}
 
-      <section className="card space-y-3 p-4">
+      <section className="space-y-3 border-b border-slate-200 pb-6">
         <h2 className="font-semibold">Display</h2>
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
@@ -53,7 +53,7 @@ export function SettingsPage() {
         <Hint>Calculations always use full double precision; these settings affect display and exports only.</Hint>
       </section>
 
-      <section className="card space-y-3 p-4">
+      <section className="space-y-3 border-b border-slate-200 pb-6">
         <h2 className="font-semibold">Backup & restore</h2>
         <p className="text-sm text-slate-600">
           Data are stored only in this browser (localStorage, schema v{SCHEMA_VERSION}). Clearing browser data deletes them. Last backup: {s.lastBackupAt ? new Date(s.lastBackupAt).toLocaleString() : 'never'}.
@@ -79,7 +79,7 @@ export function SettingsPage() {
         </div>
       </section>
 
-      <section className="card space-y-3 p-4">
+      <section className="space-y-3 border-b border-slate-200 pb-6">
         <h2 className="font-semibold">Custom functional groups</h2>
         <p className="text-sm text-slate-600">
           Define groups that are not built in, then use them in chemicals and in the generic A + B reaction. {BUILTIN_GROUPS.length} built-in groups are available.
@@ -145,6 +145,13 @@ export function SettingsPage() {
           }}
         >
           Reset local database
+        </button>
+      </section>
+      <section className="space-y-2">
+        <h2 className="font-semibold">Documentation</h2>
+        <p className="text-sm text-slate-600">Equations, assumptions, applicability limits and validation status of every reaction model and calculation.</p>
+        <button className="btn" onClick={() => navigate({ page: 'methods' })}>
+          Open scientific methods
         </button>
       </section>
     </div>

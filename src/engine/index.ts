@@ -18,7 +18,7 @@ import { analyzeReaction, formulationResults, groupLedger, type Ledger, type Rea
 export * from './types';
 export * from './units';
 export { solveFormulation, type Diagnostic, type SolveResult } from './solver';
-export { evaluateMasses, type Evaluation } from './evaluate';
+export { evaluateMasses, groupInventory, type Evaluation } from './evaluate';
 export { describeConstraint, selectorLabel } from './describe';
 export { REACTION_MODELS, getReactionModel, listReactionModels, isPredictive, type ReactionModel } from './reactions';
 export { BUILTIN_GROUPS, groupRegistry, groupSymbol, industrial } from './groups';

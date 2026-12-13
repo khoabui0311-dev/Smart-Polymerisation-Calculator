@@ -4,6 +4,7 @@ import { useStore } from '../store';
 import { calculate, uid, nowIso, type Formulation } from '../../engine';
 import { formulationFileSchema } from '../../storage/db';
 import { Empty, Modal, PageHeader } from '../components/ui';
+import { reactionLabel, statusWord } from './Home';
 
 export function SavedPage() {
   const { db, navigate, duplicate, deleteFormulation, addFormulations } = useStore();
@@ -19,7 +20,22 @@ export function SavedPage() {
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     [db.formulations, q],
   );
-  const statuses = useMemo(() => new Map(list.map((f) => [f.id, calculate(f).solve.status])), [list]);
+  const statuses = useMemo(() => new Map(list.map((f) => [f.id, statusWord(f)])), [list]);
+  // Group series members together under their series label; other formulations stand alone.
+  const groups = useMemo(() => {
+    const out: { label?: string; items: Formulation[] }[] = [];
+    const bySeries = new Map<string, Formulation[]>();
+    for (const f of list) {
+      if (f.seriesLabel) {
+        if (!bySeries.has(f.seriesLabel)) {
+          bySeries.set(f.seriesLabel, []);
+          out.push({ label: f.seriesLabel, items: bySeries.get(f.seriesLabel)! });
+        }
+        bySeries.get(f.seriesLabel)!.push(f);
+      } else out.push({ items: [f] });
+    }
+    return out;
+  }, [list]);
 
   const importFile = async (file: File) => {
     try {
@@ -37,10 +53,10 @@ export function SavedPage() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl p-6">
+    <div className="mx-auto max-w-[1180px] px-4 pb-20 pt-8 sm:px-8">
       <PageHeader
-        title="Saved formulations"
-        subtitle="All formulations are stored locally in this browser. Export a backup from Settings regularly."
+        title="Saved projects"
+        subtitle="Everything is saved automatically in this browser. Series are grouped together. Make a backup from Settings now and then."
         actions={
           <>
             <button className="btn" disabled={sel.length < 2} onClick={() => setCompare(true)}>
@@ -63,43 +79,52 @@ export function SavedPage() {
           </>
         }
       />
-      {msg && <div className="mb-3 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm">{msg}</div>}
+      {msg && <div className="mb-3 rounded-md bg-slate-50 px-3 py-2 text-sm">{msg}</div>}
       <input className="field mb-3 max-w-sm" placeholder="Search name, sample ID, series…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search formulations" />
       {list.length === 0 ? (
         <Empty>No formulations yet.</Empty>
       ) : (
-        <div className="card overflow-x-auto">
+        <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50">
+            <thead className="border-b border-slate-200">
               <tr>
                 <th className="th w-8"></th>
                 <th className="th">Name</th>
                 <th className="th">Sample ID</th>
                 <th className="th">Reaction</th>
-                <th className="th">Series</th>
                 <th className="th">Status</th>
-                <th className="th">Rev.</th>
+                <th className="th">Versions</th>
                 <th className="th">Lab records</th>
                 <th className="th">Updated</th>
                 <th className="th"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {list.map((f) => (
+              {groups.flatMap((g) => [
+                ...(g.label
+                  ? [
+                      <tr key={`s-${g.label}`}>
+                        <td></td>
+                        <td colSpan={8} className="pb-1 pt-4 text-xs font-semibold text-slate-500">
+                          Series: {g.label} · {g.items.length} formulations
+                        </td>
+                      </tr>,
+                    ]
+                  : []),
+                ...g.items.map((f) => (
                 <tr key={f.id} className="hover:bg-slate-50">
                   <td className="td">
                     <input type="checkbox" checked={sel.includes(f.id)} onChange={(e) => setSel(e.target.checked ? [...sel, f.id] : sel.filter((x) => x !== f.id))} aria-label={`Select ${f.name}`} />
                   </td>
                   <td className="td">
-                    <button className="font-medium text-teal-800 hover:underline" onClick={() => navigate({ page: 'workspace', id: f.id })}>
+                    <button className={`font-medium text-slate-900 hover:underline ${f.seriesLabel ? "pl-3" : ""}`} onClick={() => navigate({ page: 'workspace', id: f.id })}>
                       {f.name}
                     </button>
                   </td>
                   <td className="td">{f.sampleId ?? ''}</td>
-                  <td className="td text-xs">{f.reactions.map((r) => r.name).join(', ')}</td>
-                  <td className="td text-xs">{f.seriesLabel ?? ''}</td>
-                  <td className="td text-xs">{statuses.get(f.id)}</td>
-                  <td className="td">{f.revision}</td>
+                  <td className="td text-slate-600">{reactionLabel(f)}</td>
+                  <td className={`td ${statuses.get(f.id)?.cls}`}>{statuses.get(f.id)?.text}</td>
+                  <td className="td">{f.history.length}</td>
                   <td className="td">{f.actuals.length}</td>
                   <td className="td text-xs">{new Date(f.updatedAt).toLocaleString()}</td>
                   <td className="td whitespace-nowrap text-right">
@@ -118,7 +143,8 @@ export function SavedPage() {
                     </button>
                   </td>
                 </tr>
-              ))}
+                )),
+              ])}
             </tbody>
           </table>
         </div>

@@ -18,6 +18,10 @@ export interface Settings {
   massUnit: 'auto' | 'mg' | 'g' | 'kg';
   showAdvanced: boolean;
   lastBackupAt?: string;
+  /** Visible optional columns of the formulation table (column id → shown). */
+  columns?: Record<string, boolean>;
+  /** Library ids marked as favourites. */
+  favorites?: string[];
 }
 
 export interface Database {

@@ -54,12 +54,16 @@ function LinesMulti({ f, selected, exclude, onChange }: { f: Formulation; select
   );
 }
 
-export function LineSpecEditor({ f, lineId, onApply, onClose }: { f: Formulation; lineId: string; onApply: (c: Constraint | null) => void; onClose: () => void }) {
+export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f: Formulation; lineId: string; onApply: (c: Constraint | null) => void; onClose: () => void; initialKind?: SpecKind }) {
   const { db } = useStore();
   const det = useMemo(() => detectSpec(f, lineId), [f, lineId]);
-  const [kind, setKind] = useState<SpecKind>(det.kind === 'custom' ? 'free' : det.kind);
+  const [kind, setKind] = useState<SpecKind>(initialKind ?? (det.kind === 'custom' ? 'free' : det.kind));
   const [p, setP] = useState<SpecParams>({ unit: 'g', basis: 'total', a: 1, b: 1, side: 'A', reactionId: f.reactions[0]?.id, ...det.params });
   const [error, setError] = useState<string>();
+  const [showAll, setShowAll] = useState(false);
+  const hasReaction = f.reactions.some((r) => r.config.modelId !== 'none');
+  const relevant = (k: SpecKind) =>
+    k === 'free' || k === 'amount' || k === 'wt' || k === 'molratio' || k === 'molpct' || k === 'molrel' || ((k === 'eqpct' || k === 'loading') && hasReaction);
   const set = (x: Partial<SpecParams>) => setP((o) => ({ ...o, ...x }));
   const reg = groupRegistry(db.customGroups);
   const presentGroups = [...new Set(f.lines.flatMap((l) => l.chemical.groups.map((g) => g.group)))];
@@ -71,7 +75,7 @@ export function LineSpecEditor({ f, lineId, onApply, onClose }: { f: Formulation
   };
   return (
     <Modal
-      title={`Specify quantity of ${lname(f, lineId)}`}
+      title={`How is the amount of ${lname(f, lineId)} set?`}
       onClose={onClose}
       footer={
         <>
@@ -88,7 +92,7 @@ export function LineSpecEditor({ f, lineId, onApply, onClose }: { f: Formulation
         <div className="mb-2 rounded bg-amber-50 p-2 text-xs text-amber-800">Current: {describeConstraint(det.c, f)} (advanced constraint). Choosing an option below replaces it.</div>
       )}
       <div className="space-y-1">
-        {SPEC_OPTIONS.map((o) => (
+        {SPEC_OPTIONS.filter((o) => showAll || o.kind === kind || relevant(o.kind)).map((o) => (
           <label key={o.kind} className={`flex cursor-pointer gap-2 rounded px-2 py-1 ${kind === o.kind ? 'bg-teal-50' : 'hover:bg-slate-50'}`}>
             <input type="radio" name="spec" checked={kind === o.kind} onChange={() => (setKind(o.kind), setError(undefined))} className="mt-1" />
             <span>
@@ -97,9 +101,14 @@ export function LineSpecEditor({ f, lineId, onApply, onClose }: { f: Formulation
             </span>
           </label>
         ))}
+        {!showAll && (
+          <button className="btn-ghost ml-6 text-xs text-teal-800" onClick={() => setShowAll(true)}>
+            More options (phr, loading, volume %, concentration)…
+          </button>
+        )}
       </div>
       <div className="mt-3 rounded-md border border-slate-200 bg-slate-50 p-3">
-        {kind === 'free' && <p className="text-sm text-slate-600">No constraint on this component; it must be determined by the other constraints.</p>}
+        {kind === 'free' && <p className="text-sm text-slate-600">No target for this material: its amount follows from the other entries and targets.</p>}
         {kind === 'amount' && (
           <div className="flex gap-2">
             <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="Amount" />

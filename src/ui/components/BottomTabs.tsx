@@ -65,7 +65,7 @@ export function BottomTabs({
   );
 }
 
-function Details({ f, res }: { f: Formulation; res: CalculationResult }) {
+export function Details({ f, res }: { f: Formulation; res: CalculationResult }) {
   const ev = res.evaluation;
   const co = res.solve.coefficients;
   return (
@@ -150,7 +150,7 @@ function Details({ f, res }: { f: Formulation; res: CalculationResult }) {
   );
 }
 
-function LedgerTab({ res, reg }: { res: CalculationResult; reg: ReturnType<typeof groupRegistry> }) {
+export function LedgerTab({ res, reg }: { res: CalculationResult; reg: ReturnType<typeof groupRegistry> }) {
   const L = res.ledger;
   if (!L) return <Empty>Solve the formulation to see the functional-group ledger.</Empty>;
   return (
@@ -205,7 +205,7 @@ function LedgerTab({ res, reg }: { res: CalculationResult; reg: ReturnType<typeo
   );
 }
 
-function ModelTab({ res, f }: { res: CalculationResult; f: Formulation }) {
+export function ModelTab({ res, f }: { res: CalculationResult; f: Formulation }) {
   return (
     <div className="space-y-4 text-sm">
       {f.reactions.map((r) => {
@@ -239,7 +239,7 @@ function ModelTab({ res, f }: { res: CalculationResult; f: Formulation }) {
   );
 }
 
-function GelTab({ res }: { res: CalculationResult }) {
+export function GelTab({ res }: { res: CalculationResult }) {
   const curves = (res.reactions ?? []).filter((r) => r.gelCurve && r.gelCurve.some((p) => p.pc !== null));
   if (!curves.length) return <Empty>No Flory–Stockmayer gel curve for this formulation (requires a step-growth network with f &gt; 2 on at least one side).</Empty>;
   return (
@@ -273,7 +273,7 @@ function GelTab({ res }: { res: CalculationResult }) {
   );
 }
 
-function ActualTab({ f, res, set }: { f: Formulation; res: CalculationResult; set: (p: Partial<Formulation>) => void }) {
+export function ActualTab({ f, res, set }: { f: Formulation; res: CalculationResult; set: (p: Partial<Formulation>) => void }) {
   const [sel, setSel] = useState<string | undefined>(f.actuals[f.actuals.length - 1]?.id);
   const rec = f.actuals.find((a) => a.id === sel);
   const theo = res.solve.masses;
@@ -449,7 +449,7 @@ function ActualTab({ f, res, set }: { f: Formulation; res: CalculationResult; se
   );
 }
 
-function HistoryTab({ f, commit }: { f: Formulation; commit: (f: Formulation, note?: string) => void }) {
+export function HistoryTab({ f, commit }: { f: Formulation; commit: (f: Formulation, note?: string) => void }) {
   if (!f.history.length) return <Empty>No saved versions yet. Use “Save version” to snapshot the formulation (autosave keeps only the working copy).</Empty>;
   return (
     <table className="w-full text-sm">

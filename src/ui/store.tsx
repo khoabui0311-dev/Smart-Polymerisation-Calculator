@@ -14,7 +14,6 @@ export type Route =
   | { page: 'home' }
   | { page: 'workspace'; id: string }
   | { page: 'library' }
-  | { page: 'screening'; id?: string }
   | { page: 'saved' }
   | { page: 'methods' }
   | { page: 'settings' };
@@ -27,7 +26,8 @@ export function parseHash(hash: string): Route {
     case 'library':
       return { page: 'library' };
     case 'screening':
-      return { page: 'screening', id: p[1] ? decodeURIComponent(p[1]) : undefined };
+      // Screening now lives inside each formulation ("Create series"); keep old links working.
+      return p[1] ? { page: 'workspace', id: decodeURIComponent(p[1]) } : { page: 'saved' };
     case 'saved':
       return { page: 'saved' };
     case 'methods':
@@ -43,8 +43,6 @@ export function routeHash(r: Route): string {
   switch (r.page) {
     case 'workspace':
       return `#/workspace/${encodeURIComponent(r.id)}`;
-    case 'screening':
-      return r.id ? `#/screening/${encodeURIComponent(r.id)}` : '#/screening';
     default:
       return `#/${r.page}`;
   }

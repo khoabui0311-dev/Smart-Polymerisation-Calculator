@@ -1,7 +1,10 @@
 /**
- * End-to-end smoke test of the researcher workflow in a real browser (Playwright + Chromium).
+ * End-to-end walkthrough of the redesigned workflow in a real browser (Playwright + Chromium).
  * Usage: npm run build && npm run e2e   (serves dist/ with `vite preview`)
- * Screenshots are written to e2e/screenshots/.
+ * Screenshots are written to e2e/screenshots/ (laptop 1366×768, 1440×900 and desktop 1920×1080).
+ *
+ * Timings printed here are for an automated browser, not a human; they only show that the
+ * number of steps involved is small. They are not usability measurements.
  */
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -16,7 +19,8 @@ const APP_URL = `http://localhost:${PORT}/`;
 const SHOTS = new URL('./screenshots/', import.meta.url).pathname;
 mkdirSync(SHOTS, { recursive: true });
 
-const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'pipe' });
+// Run vite directly (not through npx) so that killing it really stops the server.
+const server = spawn(process.execPath, [new URL('../node_modules/vite/bin/vite.js', import.meta.url).pathname, 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'pipe' });
 await new Promise((resolve, reject) => {
   const t = setTimeout(() => reject(new Error('preview server did not start')), 20000);
   server.stdout.on('data', (d) => {
@@ -36,49 +40,195 @@ const step = async (name, fn) => {
 };
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+page.setDefaultTimeout(8000);
 page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
 page.on('dialog', (d) => d.accept());
 
-const status = () => page.getByRole('status').first().innerText();
-const sidebar = (name) => page.locator('nav').getByRole('button', { name, exact: false }).first().click();
+const nav = (name) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name }).click();
+const statusText = () => page.locator('[aria-live="polite"]').first().innerText();
+const cell = (id) => page.locator(`[data-cell="${id}"]`);
+const total = async () => (await cell('total:mass').inputValue()).trim();
+const typeCell = async (id, v) => {
+  await cell(id).click();
+  await page.keyboard.type(String(v));
+  await page.keyboard.press('Enter');
+};
+const addMaterial = async (q) => {
+  const add = page.getByRole('combobox', { name: 'Add material' });
+  await add.click();
+  await add.fill(q);
+  await page.getByRole('listbox').getByRole('option').first().waitFor();
+  await add.press('Enter');
+};
+const pasteInto = (selector, text) =>
+  page.evaluate(
+    ([sel, t]) => {
+      const el = document.querySelector(sel);
+      el.focus();
+      const dt = new DataTransfer();
+      dt.setData('text/plain', t);
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    },
+    [selector, text],
+  );
 
 try {
   await page.goto(APP_URL);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
 
-  await step('home renders', async () => {
-    await page.getByText('Start from an example').waitFor();
-    await page.screenshot({ path: SHOTS + '01-home.png' });
+  await step('home shows the two entry workflows and four navigation destinations', async () => {
+    await page.getByRole('button', { name: 'Start quick calculation' }).waitFor();
+    await page.getByText('Design formulation').waitFor();
+    assert.equal(await page.getByRole('navigation', { name: 'Main' }).getByRole('button').count(), 4);
   });
 
   const templates = ['Thiol–acrylate inverse design', 'Vinylogous urethane vitrimer', 'Epoxy–amine, off-stoichiometric', 'RAFT polymerization of MMA', 'Rubber compound (phr)', 'IPN: thiol–acrylate + VU networks'];
-  for (const [i, t] of templates.entries()) {
-    await step(`template "${t}" solves in the UI`, async () => {
-      await sidebar('Home');
-      await page.getByRole('button', { name: t }).click();
-      await page.getByRole('status').first().waitFor();
-      const s = await status();
-      assert.match(s, /Solved/, `template ${t}: ${s}`);
-      await page.screenshot({ path: SHOTS + `02-template-${i + 1}.png`, fullPage: true });
+  for (const t of templates) {
+    await step(`example "${t}" opens ready to weigh`, async () => {
+      await nav('Formulations');
+      await page.getByRole('button', { name: new RegExp(t.replace(/[()+]/g, '.')) }).first().click();
+      await page.getByText('Ready to weigh.').waitFor();
     });
   }
 
-  // Vitrimer template: check the bottom tabs all render
-  await step('bottom tabs render (details, ledger, models, gel chart, lab records, history)', async () => {
-    await sidebar('Home');
-    await page.getByRole('button', { name: 'Thiol–acrylate inverse design' }).click();
-    for (const tab of ['Functional groups', 'Models & assumptions', 'Gel-point chart', 'Lab records', 'History', 'Calculation details']) {
-      await page.getByRole('tab', { name: new RegExp(tab.replace(/[()]/g, '.')) }).click();
-    }
-    await page.getByRole('tab', { name: /Gel-point chart/ }).click();
-    await page.screenshot({ path: SHOTS + '03-gel-chart.png', fullPage: true });
+  await step('quick calculation: two components with masses, no reaction, no dialogs', async () => {
+    await nav('Formulations');
+    const t0 = Date.now();
+    await page.getByRole('button', { name: 'Start quick calculation' }).click();
+    await addMaterial('DGEBA');
+    await addMaterial('IPDA');
+    await typeCell('0:mass', 10);
+    await typeCell('1:mass', 2.3);
+    await page.getByText('Ready to weigh.').waitFor();
+    const ms = Date.now() - t0;
+    assert.equal(await total(), '12.3000');
+    assert.equal(await cell('0:wt').inputValue(), '81.30');
+    assert.equal(await cell('1:wt').inputValue(), '18.70');
+    console.log(`    (automated: ${ms} ms, 2 searches + 2 typed values, 0 dialogs)`);
+    await page.screenshot({ path: SHOTS + '01-quick-calculation.png', fullPage: true });
   });
 
-  await step('lab record: enter actual masses and see deviations', async () => {
-    await page.getByRole('tab', { name: /Lab records/ }).click();
+  await step('a reaction is only suggested, never chosen automatically', async () => {
+    await page.getByText('Reactive groups found').waitFor();
+    assert.equal(await page.getByLabel('Reaction').inputValue(), 'none');
+  });
+
+  await step('design formulation: name, reaction and batch size → add materials → ready', async () => {
+    await nav('Formulations');
+    await page.getByLabel('Formulation name').fill('E2E epoxy design');
+    await page.getByLabel('Reaction').selectOption('epoxy_amine');
+    await page.getByLabel('Batch size (g)').fill('10');
+    await page.getByLabel('Batch size (g)').press('Tab');
+    await page.getByRole('button', { name: 'Create' }).click();
+    await page.getByText('Add the materials of your formulation.').waitFor();
+    await addMaterial('DGEBA');
+    assert.match(await statusText(), /Add a material for the N–H : epoxide ratio/i);
+    await addMaterial('IPDA');
+    await page.getByText('Ready to weigh.').waitFor();
+    assert.equal(await total(), '10.0000');
+    await page.screenshot({ path: SHOTS + '02-design-formulation.png', fullPage: true });
+  });
+
+  await step('modify the functional-group ratio in place', async () => {
+    const ratio = page.getByLabel(/ratio$/).first();
+    await ratio.fill('0.9');
+    await ratio.press('Enter');
+    await page.getByText('0.9000').first().waitFor();
+    await page.getByText('Ready to weigh.').waitFor();
+  });
+
+  await step('change batch size by typing a new total (no recreation)', async () => {
+    await typeCell('total:mass', 20);
+    await page.getByText('Ready to weigh.').waitFor();
+    assert.equal(await total(), '20.0000');
+  });
+
+  await step('over-specification → friendly conflict message; undo restores', async () => {
+    await typeCell('0:mass', 5);
+    await page.getByText(/cannot (satisfy|all be true)/).first().waitFor();
+    await page.screenshot({ path: SHOTS + '03-conflict.png', fullPage: true });
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await page.getByText('Ready to weigh.').waitFor();
+    assert.equal(await total(), '20.0000');
+  });
+
+  await step('removing the ratio target → "one more quantity or target" with suggestions; Ctrl+Z restores', async () => {
+    await page.getByRole('button', { name: /^Remove .*ratio/ }).click({ force: true });
+    await page.getByText(/more quantity or target is needed/i).waitFor();
+    await page.screenshot({ path: SHOTS + '04-missing.png', fullPage: true });
+    await page.locator('body').click({ position: { x: 5, y: 300 } });
+    await page.keyboard.press('Control+z');
+    await page.getByText('Ready to weigh.').waitFor();
+  });
+
+  await step('lock a calculated amount → redundancy explained, not silently changed', async () => {
+    await page.getByRole('button', { name: /^Lock / }).first().click();
+    const s = await statusText();
+    assert.ok(/same thing|cannot|Ready/.test(s), s);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await page.getByText('Ready to weigh.').waitFor();
+  });
+
+  await step('add a material without leaving the workspace (library and new custom material)', async () => {
+    await addMaterial('DBU');
+    await page.getByText(/more quantity or target is needed/i).waitFor();
+    await typeCell('2:mass', 0.1);
+    await page.getByText('Ready to weigh.').waitFor();
+    const add = page.getByRole('combobox', { name: 'Add material' });
+    await add.click();
+    await add.fill('E2E custom additive');
+    await page.getByRole('listbox').getByRole('option', { name: /Create new material/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Save material' }).click();
+    await page.getByText('E2E custom additive').first().waitFor();
+    await page.getByText(/more quantity or target is needed/i).waitFor();
+    await typeCell('3:mass', 0.05);
+    await page.getByText('Ready to weigh.').waitFor();
+  });
+
+  await step('scientific analysis and calculation details expand on demand', async () => {
+    await page.getByRole('button', { name: /Scientific analysis/ }).click();
+    await page.getByText(/Gel conversion/).first().waitFor();
+    await page.getByRole('button', { name: /Calculation details/ }).click();
+    await page.getByRole('tab', { name: 'Equations & solver' }).click();
+    await page.getByText(/degrees of freedom left/).waitFor();
+    await page.screenshot({ path: SHOTS + '05-analysis.png', fullPage: true });
+  });
+
+  await step('paste rows from a spreadsheet into a new quick calculation', async () => {
+    await nav('Formulations');
+    await page.getByRole('button', { name: 'Start quick calculation' }).click();
+    await pasteInto('[aria-label="Add material"]', 'DGEBA\t10\tg\nIPDA\t2.3\tg\n');
+    await page.getByText('Ready to weigh.').waitFor();
+    assert.equal(await total(), '12.3000');
+  });
+
+  await step('series from the current formulation: vary ratio, compare, save', async () => {
+    await nav('Formulations');
+    await page.getByRole('button', { name: /Epoxy–amine, off-stoichiometric/ }).click();
+    await page.getByRole('button', { name: 'Create series' }).click();
+    await page.getByLabel('From').fill('0.8');
+    await page.getByLabel('To').fill('1.2');
+    await page.getByLabel('To').press('Tab');
+    await page.getByRole('button', { name: 'Generate series' }).click();
+    await page.getByRole('button', { name: /Save 5 formulations/ }).click();
+    await page.getByRole('button', { name: 'Saved', exact: true }).waitFor();
+    await page.screenshot({ path: SHOTS + '06-series.png' });
+    await page.keyboard.press('Escape');
+  });
+
+  await step('export the recipe without opening advanced settings (CSV and Excel downloads)', async () => {
+    for (const item of ['CSV table', 'Excel workbook']) {
+      await page.getByRole('button', { name: 'Export' }).click();
+      const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: item }).click()]);
+      assert.ok(dl.suggestedFilename().length > 0);
+    }
+  });
+
+  await step('lab record and saved version', async () => {
+    await page.getByRole('button', { name: /Lab records/ }).click();
     await page.getByRole('button', { name: 'New lab record' }).click();
     const inputs = page.getByLabel(/^Actual mass /);
     const n = await inputs.count();
@@ -88,89 +238,68 @@ try {
       await inputs.nth(k).press('Enter');
     }
     await page.getByText('Results recalculated from the actual amounts').waitFor();
-    await page.screenshot({ path: SHOTS + '04-lab-record.png', fullPage: true });
-  });
-
-  await step('save version creates history entry', async () => {
     await page.getByRole('button', { name: 'Save version' }).click();
     await page.getByPlaceholder(/increased crosslinker/).fill('e2e version');
     await page.getByRole('dialog').getByRole('button', { name: 'Save version' }).click();
-    await page.getByRole('tab', { name: /History \(1\)/ }).click();
+    await page.getByRole('button', { name: /Version history \(1\)/ }).click();
     await page.getByText('e2e version').waitFor();
   });
 
-  // Build a formulation from scratch: DGEBA + IPDA, 10 g, N–H:epoxide = 1
-  await step('new formulation from scratch: add components, batch and ratio → solved', async () => {
-    await page.getByRole('button', { name: 'New formulation' }).first().click();
-    await page.getByLabel('Reaction model').selectOption('epoxy_amine');
-    for (const q of ['DGEBA', 'IPDA']) {
-      await page.getByRole('button', { name: 'Add component' }).click();
-      await page.getByLabel('Search components').fill(q);
-      await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${q} —`) }).first().click();
-    }
-    assert.match(await status(), /More information needed/);
-    await page.getByRole('button', { name: '+ Batch size' }).click();
-    await page.getByLabel('Batch mass').fill('10');
-    await page.getByLabel('Batch mass').press('Enter');
-    await page.getByRole('button', { name: 'Add', exact: true }).click();
-    await page.getByRole('button', { name: '+ Group ratio' }).click();
-    await page.getByLabel('Equivalent ratio').fill('1');
-    await page.getByLabel('Equivalent ratio').press('Enter');
-    await page.getByRole('button', { name: 'Add', exact: true }).click();
-    assert.match(await status(), /Solved/);
-    const total = await page.locator('tfoot td.num').first().innerText();
-    assert.equal(total.trim(), '10.0000');
-    await page.screenshot({ path: SHOTS + '05-scratch-solved.png', fullPage: true });
-  });
-
-  await step('over-specification is reported as contradictory', async () => {
-    await page.getByRole('button', { name: 'calculated' }).first().click();
-    await page.getByLabel('Fixed amount (lock)').check();
-    await page.getByLabel('Amount', { exact: true }).fill('5');
-    await page.getByLabel('Amount', { exact: true }).press('Enter');
-    await page.getByRole('dialog').getByRole('button', { name: 'Apply' }).click();
-    assert.match(await status(), /Contradictory/);
-    await page.screenshot({ path: SHOTS + '06-contradictory.png', fullPage: true });
-  });
-
-  await step('removing the lock restores a solved formulation', async () => {
-    await page.getByRole('button', { name: /mass = 5\.0000 g/ }).first().click();
-    await page.getByLabel('Determined by other constraints').check();
-    await page.getByRole('dialog').getByRole('button', { name: 'Apply' }).click();
-    assert.match(await status(), /Solved/);
-  });
-
-  await step('screening series from the workspace: vary batch size, generate and save', async () => {
-    await page.getByRole('button', { name: 'Screening series' }).click();
-    await page.getByLabel('Variable constraint').selectOption({ index: 1 });
-    await page.getByLabel('Start').fill('5');
-    await page.getByLabel('Start').press('Tab');
-    await page.getByLabel('End').fill('15');
-    await page.getByLabel('End').press('Tab');
-    await page.getByRole('button', { name: 'Generate series' }).click();
-    await page.getByRole('button', { name: /Save 5 formulations/ }).click();
-    await page.screenshot({ path: SHOTS + '07-screening.png', fullPage: true });
-  });
-
-  await step('library, methods, settings pages render', async () => {
-    await sidebar('Chemical library');
+  await step('library: search, favourite, recently used, simplified new-material form, CSV export', async () => {
+    await nav('Chemical Library');
+    await page.getByLabel('Search library').fill('TREN');
+    await page.getByRole('button', { name: /^Add .*to favourites/ }).first().click();
+    await page.getByLabel('Search library').fill('');
+    await page.getByRole('tab', { name: /Favourites \(1\)/ }).click();
     await page.getByText('TREN').first().waitFor();
-    await page.screenshot({ path: SHOTS + '08-library.png' });
-    await sidebar('Scientific methods');
-    await page.getByText('Reaction model registry').waitFor();
-    await sidebar('Settings');
-    await page.getByText('Backup & restore').waitFor();
+    await page.getByRole('tab', { name: 'Recently used' }).click();
+    await page.getByText('DGEBA').first().waitFor();
+    await page.getByRole('tab', { name: /^All/ }).click();
+    await page.getByRole('button', { name: 'New material' }).click();
+    await page.getByRole('button', { name: /More properties/ }).waitFor();
+    assert.equal(await page.getByText('AHEW (g/eq').count(), 0, 'advanced fields hidden by default');
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Import / export' }).click();
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Export all as CSV/ }).click()]);
+    assert.equal(dl.suggestedFilename(), 'polylab-chemicals.csv');
   });
 
-  await step('data persist across reload', async () => {
-    await sidebar('Saved formulations');
+  await step('settings links to scientific methods; old screening links still resolve', async () => {
+    await nav('Settings');
+    await page.getByRole('button', { name: 'Open scientific methods' }).click();
+    await page.getByText('Reaction model registry').waitFor();
+    await page.goto(APP_URL + '#/screening');
+    await page.getByRole('heading', { name: 'Saved projects' }).waitFor();
+  });
+
+  await step('data persist across reload; series grouped in Saved Projects', async () => {
+    await nav('Saved Projects');
     const before = await page.locator('tbody tr').count();
     await page.reload();
-    await sidebar('Saved formulations');
+    await page.getByRole('heading', { name: 'Saved projects' }).waitFor();
     const after = await page.locator('tbody tr').count();
-    assert.ok(before >= 13, `expected ≥ 13 formulations, got ${before}`);
+    assert.ok(before >= 14, `expected ≥ 14 rows, got ${before}`);
     assert.equal(after, before);
-    await page.screenshot({ path: SHOTS + '09-saved.png' });
+    await page.getByText(/^Series: /).first().waitFor();
+  });
+
+  await step('screenshots at laptop and desktop resolutions, no horizontal overflow', async () => {
+    for (const [w, h] of [
+      [1366, 768],
+      [1440, 900],
+      [1920, 1080],
+    ]) {
+      await page.setViewportSize({ width: w, height: h });
+      await nav('Formulations');
+      await page.screenshot({ path: SHOTS + `res-${w}x${h}-home.png` });
+      await page.getByRole('button', { name: /Vinylogous urethane vitrimer/ }).click();
+      await page.getByText('Ready to weigh.').waitFor();
+      await page.screenshot({ path: SHOTS + `res-${w}x${h}-workspace.png` });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(overflow <= 0, `horizontal overflow ${overflow}px at ${w}×${h}`);
+      await nav('Chemical Library');
+      await page.screenshot({ path: SHOTS + `res-${w}x${h}-library.png` });
+    }
   });
 
   assert.deepEqual(errors, [], 'browser errors:\n' + errors.join('\n'));
@@ -184,4 +313,5 @@ try {
 } finally {
   await browser.close();
   server.kill();
+  setTimeout(() => process.exit(), 500).unref();
 }

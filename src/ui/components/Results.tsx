@@ -1,7 +1,7 @@
 import { AlertTriangle, CheckCircle2, Info, XCircle, HelpCircle } from 'lucide-react';
 import type { CalculationResult, ResultItem, ResultSection } from '../../engine';
 import { formatSig } from '../../engine';
-import { Collapsible, KindBadge } from './ui';
+import { KIND_HELP } from './ui';
 
 const STATUS: Record<string, { label: string; cls: string; icon: typeof CheckCircle2; help: string }> = {
   solved: { label: 'Solved', cls: 'border-emerald-300 bg-emerald-50 text-emerald-800', icon: CheckCircle2, help: 'All constraints are satisfied with non-negative amounts.' },
@@ -62,28 +62,38 @@ export function fmtItem(it: ResultItem, sig = 4): string {
   return `${formatSig(it.value, sig)}${u}`;
 }
 
+const KIND_MARK: Record<string, { text: string; cls: string } | undefined> = {
+  exact: undefined,
+  theoretical: { text: 'model', cls: 'text-indigo-600' },
+  empirical: { text: 'empirical', cls: 'text-amber-700' },
+  unknown: { text: 'needs experiment', cls: 'text-rose-700' },
+};
+
+/** Compact two-column list of results; the result category is a quiet marker, not a badge. */
 export function ResultList({ sections, sig = 4 }: { sections: ResultSection[]; sig?: number }) {
   return (
-    <>
+    <div className="grid gap-x-10 gap-y-5 lg:grid-cols-2">
       {sections.map((s) => (
-        <Collapsible key={s.title} title={s.title} defaultOpen={!s.title.startsWith('Theoretical limit') && !s.title.startsWith('Not predicted')}>
-          <dl className="space-y-1">
-            {s.items.map((it) => (
-              <div key={it.key} className="flex items-start justify-between gap-2 text-sm" title={[it.model, it.note].filter(Boolean).join(' — ')}>
-                <dt className="min-w-0 text-slate-600">
-                  <div className="flex flex-wrap items-center gap-1">
-                    <span>{it.label}</span>
-                    <KindBadge kind={it.kind} />
-                  </div>
-                  {(it.note || (it.kind === 'theoretical' && it.model)) && <div className="text-[11px] leading-tight text-slate-400">{[it.model, it.note].filter(Boolean).join(' · ')}</div>}
-                </dt>
-                <dd className={`num shrink-0 text-right font-medium ${it.text ? 'max-w-[55%] text-xs font-normal' : ''}`}>{fmtItem(it, sig)}</dd>
-              </div>
-            ))}
+        <section key={s.title}>
+          <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{s.title}</h4>
+          <dl>
+            {s.items.map((it) => {
+              const mark = KIND_MARK[it.kind];
+              return (
+                <div key={it.key} className="flex items-baseline justify-between gap-3 border-b border-slate-100 py-1 text-sm" title={[KIND_HELP[it.kind], it.model, it.note].filter(Boolean).join(' — ')}>
+                  <dt className="min-w-0 text-slate-600">
+                    {it.label}
+                    {mark && <span className={`ml-1.5 text-[11px] ${mark.cls}`}>{mark.text}</span>}
+                    {it.note && <div className="text-xs leading-tight text-slate-400">{it.note}</div>}
+                  </dt>
+                  <dd className={`num shrink-0 text-right font-medium text-slate-900 ${it.text ? 'max-w-[55%] text-xs font-normal text-slate-700' : ''}`}>{fmtItem(it, sig)}</dd>
+                </div>
+              );
+            })}
           </dl>
-        </Collapsible>
+        </section>
       ))}
-    </>
+    </div>
   );
 }
 

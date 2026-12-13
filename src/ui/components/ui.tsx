@@ -56,7 +56,10 @@ export function NumberField({
       className={`${className} num ${invalid ? 'border-red-500 bg-red-50' : ''}`}
       value={text}
       placeholder={placeholder ?? 'unknown'}
-      onFocus={() => (focused.current = true)}
+      onFocus={(e) => {
+        focused.current = true;
+        e.target.select();
+      }}
       onChange={(e) => setText(e.target.value)}
       onBlur={() => {
         focused.current = false;
@@ -76,12 +79,13 @@ export function NumberField({
   );
 }
 
-export function TextField({ value, onCommit, placeholder, className = 'field', ariaLabel }: { value: string | undefined; onCommit: (v: string) => void; placeholder?: string; className?: string; ariaLabel?: string }) {
+export function TextField({ value, onCommit, placeholder, className = 'field', ariaLabel, autoFocus }: { value: string | undefined; onCommit: (v: string) => void; placeholder?: string; className?: string; ariaLabel?: string; autoFocus?: boolean }) {
   const [text, setText] = useState(value ?? '');
   useEffect(() => setText(value ?? ''), [value]);
   return (
     <input
       aria-label={ariaLabel}
+      autoFocus={autoFocus}
       className={className}
       value={text}
       placeholder={placeholder}
@@ -174,5 +178,63 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
+  );
+}
+
+/** Button that toggles a small floating panel; closes on outside click or Escape. */
+export function Popover({
+  button,
+  children,
+  align = 'left',
+  className = 'btn-ghost',
+  label,
+  panelClass = 'w-64',
+}: {
+  button: ReactNode;
+  children: ReactNode | ((close: () => void) => ReactNode);
+  align?: 'left' | 'right';
+  className?: string;
+  label?: string;
+  panelClass?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', down);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('mousedown', down);
+      document.removeEventListener('keydown', key);
+    };
+  }, [open]);
+  const close = () => setOpen(false);
+  return (
+    <div className="relative inline-block" ref={ref}>
+      <button type="button" className={className} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label}>
+        {button}
+      </button>
+      {open && (
+        <div role="menu" className={`absolute z-40 mt-1 rounded-lg border border-slate-200 bg-white p-1 shadow-lg ${align === 'right' ? 'right-0' : 'left-0'} ${panelClass}`}>
+          {typeof children === 'function' ? children(close) : children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function MenuItem({ children, onClick, danger, disabled }: { children: ReactNode; onClick: () => void; danger?: boolean; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={disabled}
+      className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm disabled:opacity-40 ${danger ? 'text-red-700 hover:bg-red-50' : 'text-slate-700 hover:bg-slate-100'}`}
+      onClick={onClick}
+    >
+      {children}
+    </button>
   );
 }

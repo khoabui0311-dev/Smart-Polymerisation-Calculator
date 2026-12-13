@@ -4,17 +4,17 @@ import { C, toBase, fromBase, dimensionOf } from '../engine';
 export type SpecKind = 'free' | 'amount' | 'wt' | 'phr' | 'molratio' | 'molpct' | 'molrel' | 'eqpct' | 'loading' | 'volpct' | 'conc' | 'custom';
 
 export const SPEC_OPTIONS: { kind: SpecKind; label: string; help: string }[] = [
-  { kind: 'free', label: 'Determined by other constraints', help: 'The solver calculates this amount.' },
-  { kind: 'amount', label: 'Fixed amount (lock)', help: 'Mass, volume, moles or equivalents of this component.' },
-  { kind: 'wt', label: 'Weight % of a basis', help: 'If the component belongs to the basis it is "of" (included), otherwise "relative to" (excluded).' },
-  { kind: 'phr', label: 'phr (parts per hundred resin/rubber)', help: 'g per 100 g of the resin/rubber basis (Settings of the formulation define which components).' },
-  { kind: 'molratio', label: 'Molar ratio to another component', help: 'n(this) : n(other) = a : b, e.g. dithiol : trithiol = 6 : 1.' },
-  { kind: 'molpct', label: 'mol % within selected components (substitution)', help: 'e.g. 80 mol% of the diacrylates is PEGDA.' },
-  { kind: 'molrel', label: 'mol % relative to other component(s)', help: 'e.g. catalyst 5 mol% relative to the diamine.' },
-  { kind: 'eqpct', label: 'Equivalent % of a reacting population', help: 'Share of the reactive sites of one side contributed by this component.' },
-  { kind: 'loading', label: 'Loading per functional group (mol %)', help: 'mol of this component per 100 mol of groups: a reaction side or any functional group (e.g. ester groups).' },
-  { kind: 'volpct', label: 'Volume % of total', help: 'Requires densities; assumes additive volumes.' },
-  { kind: 'conc', label: 'Concentration in total volume (mol/L)', help: 'e.g. [M]₀ = 2 mol/L. Requires densities; additive volumes.' },
+  { kind: 'free', label: 'Calculated', help: 'The amount follows from the other entries and targets.' },
+  { kind: 'amount', label: 'Fixed amount', help: 'A mass, volume, amount of substance or equivalents you choose.' },
+  { kind: 'wt', label: 'Weight %', help: 'Percentage of a stated basis (total, reactive components, dry solids…).' },
+  { kind: 'phr', label: 'phr', help: 'Parts per hundred parts of resin or rubber.' },
+  { kind: 'molratio', label: 'Molar ratio to another material', help: 'e.g. dithiol : trithiol = 6 : 1.' },
+  { kind: 'molpct', label: 'Mole % within a group of materials (substitution)', help: 'e.g. 20 mol% of the diacrylates is BDDA.' },
+  { kind: 'molrel', label: 'Mole % relative to other materials', help: 'e.g. 5 mol% relative to the diamine.' },
+  { kind: 'eqpct', label: 'Share of reactive equivalents', help: 'e.g. TREN supplies 30 % of all NH₂ groups.' },
+  { kind: 'loading', label: 'Catalyst / initiator loading per functional group', help: 'mol per 100 mol of a functional group, e.g. 1 mol% DBU per SH.' },
+  { kind: 'volpct', label: 'Volume % of total', help: 'Needs densities; assumes additive volumes.' },
+  { kind: 'conc', label: 'Concentration (mol/L)', help: 'Needs densities; assumes additive volumes.' },
 ];
 
 export interface SpecParams {
