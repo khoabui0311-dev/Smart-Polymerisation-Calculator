@@ -79,7 +79,7 @@ export function ResultList({ sections, sig = 4 }: { sections: ResultSection[]; s
       </p>
       {sections.map((s) => (
         <section key={s.title}>
-          <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{s.title}</h4>
+          <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{s.title}</h3>
           <dl>
             {s.items.map((it) => {
               const mark = KIND_MARK[it.kind];

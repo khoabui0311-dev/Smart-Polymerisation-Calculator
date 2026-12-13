@@ -267,14 +267,17 @@ export function Popover({
   // The panel is positioned against the window (fixed), so scrolling tables and cards never clip it;
   // it opens upwards when there is not enough room below, and closes when the page scrolls.
   const panel = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left?: number; right?: number } | null>(null);
+  const [pos, setPos] = useState<{ top: number; left?: number; right?: number; maxHeight: number } | null>(null);
   useLayoutEffect(() => {
     if (!open || !btn.current) return setPos(null);
     const r = btn.current.getBoundingClientRect();
     const h = panel.current?.offsetHeight ?? 0;
     const below = window.innerHeight - r.bottom - 8;
-    const top = h > below && r.top - 8 > below ? Math.max(8, r.top - 4 - h) : r.bottom + 4;
-    setPos(align === 'right' ? { top, right: Math.max(8, window.innerWidth - r.right) } : { top, left: Math.max(8, Math.min(r.left, window.innerWidth - (panel.current?.offsetWidth ?? 0) - 8)) });
+    const up = h > below && r.top - 8 > below;
+    const top = up ? Math.max(8, r.top - 4 - h) : r.bottom + 4;
+    // never taller than the space on the chosen side: the panel scrolls inside instead
+    const maxHeight = Math.max(120, up ? r.top - 12 : below - 4);
+    setPos(align === 'right' ? { top, maxHeight, right: Math.max(8, window.innerWidth - r.right) } : { top, maxHeight, left: Math.max(8, Math.min(r.left, window.innerWidth - (panel.current?.offsetWidth ?? 0) - 8)) });
   }, [open, align]);
   useEffect(() => {
     if (!open) return;
@@ -299,7 +302,7 @@ export function Popover({
           ref={panel}
           role={panelRole}
           aria-label={label}
-          style={pos ? { position: 'fixed', top: pos.top, left: pos.left, right: pos.right } : { position: 'fixed', visibility: 'hidden', top: 0, left: 0 }}
+          style={pos ? { position: 'fixed', top: pos.top, left: pos.left, right: pos.right, maxHeight: pos.maxHeight } : { position: 'fixed', visibility: 'hidden', top: 0, left: 0 }}
           className={`z-50 max-h-[80vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg ${panelClass}`}
         >
           {typeof children === 'function' ? children(close) : children}

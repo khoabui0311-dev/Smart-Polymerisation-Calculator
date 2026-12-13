@@ -161,7 +161,7 @@ export function ComparePage({ ids }: { ids: string[] }) {
         <div role="radiogroup" aria-label="Amounts as" className="flex flex-wrap items-center gap-1">
           <span className="mr-1 text-slate-600">Amounts as</span>
           {(Object.keys(BASIS_LABEL) as Basis[]).map((b) => (
-            <button key={b} role="radio" aria-checked={basis === b} className="chip" aria-pressed={basis === b} onClick={() => setBasis(b)}>
+            <button key={b} role="radio" aria-checked={basis === b} className="chip" onClick={() => setBasis(b)}>
               {BASIS_LABEL[b]}
             </button>
           ))}

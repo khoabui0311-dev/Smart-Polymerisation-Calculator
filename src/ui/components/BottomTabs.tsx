@@ -71,7 +71,7 @@ export function Details({ f, res }: { f: Formulation; res: CalculationResult }) 
   return (
     <div className="space-y-4 text-sm">
       <div>
-        <h4 className="mb-1 font-semibold">Constraints (equations solved)</h4>
+        <h3 className="mb-1 font-semibold">Constraints (equations solved)</h3>
         {f.constraints.length === 0 ? (
           <p className="text-slate-500">No constraints.</p>
         ) : (
@@ -87,7 +87,7 @@ export function Details({ f, res }: { f: Formulation; res: CalculationResult }) 
         </p>
       </div>
       <div className="relative overflow-x-auto">
-        <h4 className="mb-1 font-semibold">Per-component properties used</h4>
+        <h3 className="mb-1 font-semibold">Per-component properties used</h3>
         <table className="w-full text-xs">
           <thead className="bg-slate-50">
             <tr>
@@ -131,7 +131,7 @@ export function Details({ f, res }: { f: Formulation; res: CalculationResult }) 
       </div>
       {ev && (
         <div>
-          <h4 className="mb-1 font-semibold">Mass balance (g)</h4>
+          <h3 className="mb-1 font-semibold">Mass balance (g)</h3>
           <div className="grid grid-cols-2 gap-x-6 gap-y-0.5 sm:grid-cols-3">
             {(Object.keys(BASIS_LABEL_UI) as Basis[]).map((b) => (
               <div key={b} className="flex justify-between border-b border-dotted border-slate-200">
@@ -181,7 +181,7 @@ export function LedgerTab({ res, reg }: { res: CalculationResult; reg: ReturnTyp
       </table>
       {L.byproducts.length > 0 && (
         <div>
-          <h4 className="font-semibold">Byproducts</h4>
+          <h3 className="font-semibold">Byproducts</h3>
           <ul className="list-disc pl-5 text-xs">
             {L.byproducts.map((b, i) => (
               <li key={i}>
@@ -217,9 +217,9 @@ export function ModelTab({ res, f }: { res: CalculationResult; f: Formulation })
         if (!m) return null;
         return (
           <div key={r.id}>
-            <h4 className="font-semibold">
+            <h3 className="font-semibold">
               {r.name}: {m.name} <span className="ml-1 rounded bg-slate-100 px-1.5 text-xs font-normal">{m.status}</span>
-            </h4>
+            </h3>
             <p className="text-slate-600">{m.description}</p>
             <div className="mt-1 grid gap-3 md:grid-cols-3">
               <div>
@@ -252,9 +252,9 @@ export function GelTab({ res }: { res: CalculationResult }) {
         const cur = res.evaluation?.reactions[r.reactionId];
         return (
           <div key={r.reactionId}>
-            <h4 className="mb-1 text-sm font-semibold">
+            <h3 className="mb-1 text-sm font-semibold">
               {r.name}: critical conversion of the limiting groups vs. eq ratio {r.model.ratioName}
-            </h4>
+            </h3>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={r.gelCurve!.map((p) => ({ ratio: p.ratio, pc: p.pc }))} margin={{ top: 8, right: 16, bottom: 20, left: 0 }}>
@@ -438,7 +438,7 @@ export function ActualTab({ f, res, set, recId, embedded }: { f: Formulation; re
             </div>
           ) : evalActual?.an ? (
             <div>
-              <h4 className="mb-1 font-semibold">Results recalculated from the actual amounts</h4>
+              <h3 className="mb-1 font-semibold">Results recalculated from the actual amounts</h3>
               <div className="mb-2 grid gap-1 text-xs sm:grid-cols-2">
                 {basisF.reactions.map((r) => {
                   const a = evalActual.an.evaluation.reactions[r.id];

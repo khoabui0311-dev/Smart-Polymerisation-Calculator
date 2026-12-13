@@ -277,7 +277,7 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
       )}
       {!final && review && (
         <div className="panel space-y-3 p-4" role="group" aria-label="Review deviations before finalizing">
-          <div className="section-title">Review before finalizing</div>
+          <h2 className="section-title">Review before finalizing</h2>
           <ul className="space-y-1 text-sm">
             {sum.outOfTolerance.map((i) => {
               const d = am!.deviations[i];

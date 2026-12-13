@@ -559,7 +559,8 @@ function SubsystemBar({ f, res, value, onChange, onAdd }: { f: Formulation; res:
   const stages = new Set(f.reactions.map((r) => r.stage ?? 1));
   return (
     <div className="mb-1 space-y-1.5" data-subsystems>
-      <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Show subsystem">
+      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="contents" role="tablist" aria-label="Show subsystem">
         <button role="tab" aria-selected={value === 'all'} className="chip" onClick={() => onChange('all')}>
           All materials
         </button>
@@ -568,6 +569,7 @@ function SubsystemBar({ f, res, value, onChange, onAdd }: { f: Formulation; res:
             {r.name}
           </button>
         ))}
+      </div>
         <button className="btn-ghost text-xs text-slate-500" onClick={onAdd} title="Add an independently formulated network or a sequential cure stage">
           <Plus size={13} /> Add network or stage
         </button>
@@ -780,7 +782,7 @@ const TONE: Record<string, { cls: string; icon: typeof Info }> = {
 function StatusBox({ status, onAction }: { status: FriendlyStatus; onAction: (a: StatusAction) => void }) {
   const t = TONE[status.tone];
   return (
-    <div className="mt-1 space-y-1.5" aria-live="polite">
+    <div className="mt-1 space-y-1.5" aria-live="polite" data-testid="calc-status-box">
       <div role="status" data-testid="calc-status" className={`flex gap-2.5 rounded-md ${status.tone === 'ok' ? 'px-0 py-0.5' : 'px-3 py-2'} ${t.cls}`}>
         <t.icon size={18} className="mt-0.5 shrink-0" />
         <div className="min-w-0 text-sm">
@@ -1078,7 +1080,7 @@ function Traceability({ f, res }: { f: Formulation; res: CalculationResult }) {
       {tab === 'eq' && (
         <div className="space-y-4 text-sm">
           <div>
-            <h4 className="mb-1 font-semibold">Equations solved (one per entry or target)</h4>
+            <h3 className="mb-1 font-semibold">Equations solved (one per entry or target)</h3>
             <ol className="list-decimal space-y-0.5 pl-5 text-slate-700">
               {f.constraints.map((c) => (
                 <li key={c.id}>{describeConstraint(c, f)}</li>
@@ -1089,7 +1091,7 @@ function Traceability({ f, res }: { f: Formulation; res: CalculationResult }) {
             </p>
           </div>
           <div>
-            <h4 className="mb-1 font-semibold">Solver messages</h4>
+            <h3 className="mb-1 font-semibold">Solver messages</h3>
             {res.diagnostics.length === 0 ? (
               <p className="text-slate-500">None.</p>
             ) : (

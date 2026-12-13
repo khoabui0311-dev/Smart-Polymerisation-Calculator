@@ -73,7 +73,7 @@ function SavedSeries({ f }: { f: Formulation }) {
   if (!groups.length) return null;
   return (
     <section className="space-y-3" aria-label="Saved series">
-      <h3 className="section-title">Saved series</h3>
+      <h2 className="section-title">Saved series</h2>
       {groups.map(([sid, xs]) => (
         <div key={sid} className="rounded-md border border-slate-200" data-saved-series={sid}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm">
@@ -189,7 +189,7 @@ export function SeriesView({ f }: { f: Formulation }) {
   return (
     <div className="space-y-6 pt-3">
       <SavedSeries f={f} />
-      <h3 className="section-title">New one-factor series</h3>
+      <h2 className="section-title">New one-factor series</h2>
       {candidates.length === 0 ? (
         <p className="text-sm text-slate-600">A series varies one of your entries or targets. Add a batch size, an amount or a ratio first.</p>
       ) : (
