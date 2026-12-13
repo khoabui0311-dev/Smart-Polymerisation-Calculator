@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+html, body, #root { height: 100%; }
+body { @apply bg-slate-50 text-slate-800 antialiased; }
+.num { font-variant-numeric: tabular-nums; }
+input[type=number]::-webkit-inner-spin-button { opacity: 0.4; }
+:focus-visible { outline: 2px solid var(--color-teal-600); outline-offset: 1px; }
+
+.field { @apply w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm shadow-sm focus:border-teal-600 focus:outline-none; }
+.field-sm { @apply rounded border border-slate-300 bg-white px-1.5 py-0.5 text-sm focus:border-teal-600 focus:outline-none; }
+.label { @apply mb-0.5 block text-xs font-medium text-slate-600; }
+.btn { @apply inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-50; }
+.btn-primary { @apply inline-flex items-center gap-1.5 rounded-md bg-teal-700 px-3 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 disabled:opacity-50; }
+.btn-ghost { @apply inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-sm text-slate-600 hover:bg-slate-200/70; }
+.btn-danger { @apply inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-2.5 py-1 text-sm font-medium text-red-700 hover:bg-red-50; }
+.card { @apply rounded-lg border border-slate-200 bg-white shadow-sm; }
+.th { @apply px-2 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500; }
+.td { @apply px-2 py-1 align-middle; }
+
+@media print {
+  .no-print { display: none !important; }
+}

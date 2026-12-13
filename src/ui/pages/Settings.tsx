@@ -1,0 +1,152 @@
+import { useRef, useState } from 'react';
+import { Download, Upload, Plus, Trash2, AlertTriangle } from 'lucide-react';
+import { useStore, download } from '../store';
+import { BUILTIN_GROUPS, nowIso } from '../../engine';
+import { emptyDatabase, migrate, validateDatabase, SCHEMA_VERSION } from '../../storage/db';
+import { Hint, NumberField, PageHeader, TextField } from '../components/ui';
+
+export function SettingsPage() {
+  const { db, setSettings, setCustomGroups, replaceDatabase } = useStore();
+  const s = db.settings;
+  const [msg, setMsg] = useState<string>();
+  const [gName, setGName] = useState('');
+  const [gSym, setGSym] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const backup = () => {
+    const t = nowIso();
+    download(`polylab-backup-${t.slice(0, 10)}.json`, JSON.stringify({ ...db, savedAt: t }, null, 2), 'application/json');
+    setSettings({ lastBackupAt: t });
+  };
+  const restore = async (file: File) => {
+    try {
+      const data = JSON.parse(await file.text());
+      const v = validateDatabase(data);
+      if (!v.ok) throw new Error(v.error);
+      if (!confirm(`Replace the current database (${db.formulations.length} formulations, ${db.library.length} chemicals) with the backup (${v.db.formulations.length} formulations, ${v.db.library.length} chemicals)?`)) return;
+      replaceDatabase(migrate(v.db));
+      setMsg('Backup restored.');
+    } catch (e) {
+      setMsg(`Restore failed — nothing was changed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const used = (id: string) => db.library.some((c) => c.groups.some((g) => g.group === id)) || db.formulations.some((f) => f.lines.some((l) => l.chemical.groups.some((g) => g.group === id)));
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6 p-6">
+      <PageHeader title="Settings & backup" />
+      {msg && <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm">{msg}</div>}
+
+      <section className="card space-y-3 p-4">
+        <h2 className="font-semibold">Display</h2>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <label className="label">Mass decimals (g)</label>
+            <NumberField value={s.massDecimals} onCommit={(v) => setSettings({ massDecimals: Math.max(0, Math.min(8, Math.round(v ?? 4))) })} />
+          </div>
+          <div>
+            <label className="label">Significant figures (results)</label>
+            <NumberField value={s.sigFigs} onCommit={(v) => setSettings({ sigFigs: Math.max(2, Math.min(10, Math.round(v ?? 4))) })} />
+          </div>
+        </div>
+        <Hint>Calculations always use full double precision; these settings affect display and exports only.</Hint>
+      </section>
+
+      <section className="card space-y-3 p-4">
+        <h2 className="font-semibold">Backup & restore</h2>
+        <p className="text-sm text-slate-600">
+          Data are stored only in this browser (localStorage, schema v{SCHEMA_VERSION}). Clearing browser data deletes them. Last backup: {s.lastBackupAt ? new Date(s.lastBackupAt).toLocaleString() : 'never'}.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn-primary" onClick={backup}>
+            <Download size={15} /> Export full backup (JSON)
+          </button>
+          <button className="btn" onClick={() => fileRef.current?.click()}>
+            <Upload size={15} /> Restore from backup…
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) restore(f);
+              e.target.value = '';
+            }}
+          />
+        </div>
+      </section>
+
+      <section className="card space-y-3 p-4">
+        <h2 className="font-semibold">Custom functional groups</h2>
+        <p className="text-sm text-slate-600">
+          Define groups that are not built in, then use them in chemicals and in the generic A + B reaction. {BUILTIN_GROUPS.length} built-in groups are available.
+        </p>
+        <table className="w-full text-sm">
+          <tbody className="divide-y divide-slate-100">
+            {db.customGroups.map((g) => (
+              <tr key={g.id}>
+                <td className="td">
+                  <TextField value={g.name} onCommit={(v) => setCustomGroups(db.customGroups.map((x) => (x.id === g.id ? { ...x, name: v || x.name } : x)))} />
+                </td>
+                <td className="td w-28">
+                  <TextField value={g.symbol} onCommit={(v) => setCustomGroups(db.customGroups.map((x) => (x.id === g.id ? { ...x, symbol: v || x.symbol } : x)))} />
+                </td>
+                <td className="td text-xs text-slate-500">{g.id}</td>
+                <td className="td text-right">
+                  <button
+                    className="btn-ghost text-red-600"
+                    disabled={used(g.id)}
+                    title={used(g.id) ? 'In use by a chemical or formulation' : 'Delete'}
+                    onClick={() => setCustomGroups(db.customGroups.filter((x) => x.id !== g.id))}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="flex gap-2">
+          <input className="field" placeholder="Group name (e.g. Cyclic carbonate, 6-ring)" value={gName} onChange={(e) => setGName(e.target.value)} />
+          <input className="field w-32" placeholder="Symbol" value={gSym} onChange={(e) => setGSym(e.target.value)} />
+          <button
+            className="btn"
+            disabled={!gName.trim()}
+            onClick={() => {
+              const slug = gName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+              let id = `custom_${slug || 'group'}`;
+              let k = 2;
+              while (db.customGroups.some((x) => x.id === id) || BUILTIN_GROUPS.some((x) => x.id === id)) id = `custom_${slug}_${k++}`;
+              setCustomGroups([...db.customGroups, { id, name: gName.trim(), symbol: gSym.trim() || gName.trim().slice(0, 6) }]);
+              setGName('');
+              setGSym('');
+            }}
+          >
+            <Plus size={15} /> Add
+          </button>
+        </div>
+      </section>
+
+      <section className="card space-y-3 border-red-200 p-4">
+        <h2 className="flex items-center gap-2 font-semibold text-red-800">
+          <AlertTriangle size={16} /> Reset
+        </h2>
+        <p className="text-sm text-slate-600">Deletes all formulations, custom chemicals and groups in this browser and restores the built-in library. Export a backup first.</p>
+        <button
+          className="btn-danger"
+          onClick={() => {
+            if (confirm('Delete ALL local data? This cannot be undone.') && confirm('Really delete everything?')) {
+              replaceDatabase(emptyDatabase());
+              setMsg('Database reset.');
+            }
+          }}
+        >
+          Reset local database
+        </button>
+      </section>
+    </div>
+  );
+}

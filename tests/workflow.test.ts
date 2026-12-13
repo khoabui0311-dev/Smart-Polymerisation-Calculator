@@ -180,3 +180,14 @@ describe('Built-in library integrity', () => {
     }
   });
 });
+
+import { TEMPLATES } from '../src/engine/templates';
+describe('Templates', () => {
+  it.each(TEMPLATES.map((t) => [t.id, t] as const))('%s solves', (_id, t) => {
+    const f = t.build(builtinLibrary());
+    const r = calculate(f);
+    expect(r.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    expect(r.solve.status).toBe('solved');
+    expect(r.evaluation!.massBalance.ok).toBe(true);
+  });
+});
