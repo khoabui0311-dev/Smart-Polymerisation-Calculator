@@ -10,9 +10,9 @@ reported as passing that was not run.
 | Check | Command | Result |
 | --- | --- | --- |
 | TypeScript strict type check | `npx tsc --noEmit -p .` | pass, 0 errors |
-| Unit / reference-case tests | `npx vitest run` | **65 passed / 65** (3 files) |
+| Unit / reference-case tests | `npx vitest run` | **77 passed / 77** (4 files; 65 engine/workflow + 12 UX-layer tests) |
 | Production build | `npm run build` (`tsc --noEmit && vite build`) | pass (bundle ≈ 1.0 MB, 306 kB gzip; Vite warns about chunk size > 500 kB) |
-| Browser end-to-end workflow | `npm run e2e` (Playwright + Chromium against `vite preview`) | **16 / 16 steps passed, 0 browser console/page errors** |
+| Browser end-to-end workflow | `npm run e2e` (Playwright + Chromium against `vite preview`) | **25 / 25 steps passed, 0 browser console/page errors** (v1.1 walkthrough) |
 | Mutation check | temporarily set primary-amine sites in epoxy–amine to 1 | 2 tests failed (Cases 3 and A) as expected; file restored, suite green |
 
 Tolerances: relative 1e-9 unless stated (helper `close(a, b, tol)` in `tests/helpers.ts`).
@@ -121,15 +121,26 @@ affine G only with density and temperature. **17 / 17 pass.**
 
 ## 4. End-to-end browser workflow (`e2e/workflow.e2e.mjs`)
 
-Run against the production build in headless Chromium (1600 × 1000):
+Run against the production build in headless Chromium (1440 × 900, then 1366 × 768, 1440 × 900, 1920 × 1080):
 
-1. home renders; 2–7. each of the 6 templates opens and shows **Solved**; 8. all bottom tabs render
-(calculation details, functional groups, models, gel chart, lab records, history); 9. a lab record with actual
-masses shows deviations and recalculated results; 10. "Save version" creates a history entry; 11. a formulation
-built from scratch (DGEBA + IPDA, 10 g, N–H : epoxide = 1) solves to a total of 10.0000 g; 12. adding a 5 g lock
-reports **Contradictory**; 13. removing it restores **Solved**; 14. a 5-member screening series (batch 5 → 15 g)
-is generated and saved; 15. library, methods and settings pages render; 16. data persist across reload.
-Zero console or page errors.
+1. home shows Quick calculation / Design formulation and four navigation items; 2–7. each of the 6 examples
+opens **Ready to weigh**; 8. quick calculation DGEBA 10 g + IPDA 2.3 g (no reaction) → total 12.3000 g,
+81.30 / 18.70 wt %; 9. a reaction is only suggested; 10. design formulation (epoxy–amine, 10 g): with DGEBA
+only the status asks for the missing N–H material, with IPDA → ready, total 10.0000 g; 11. ratio edited in
+place to 0.9; 12. total typed as 20 g; 13. typing 5 g for DGEBA → "cannot satisfy the target N–H : Epoxide
+ratio", undo restores 20.0000 g; 14. removing the ratio target → "One more quantity or target is needed",
+Ctrl+Z restores; 15. locking a calculated amount; 16. adding DBU and a new custom material from the table;
+17. scientific analysis and equations/DOF render; 18. pasted rows "DGEBA⇥10⇥g / IPDA⇥2.3⇥g" → 12.3000 g;
+19. series of 5 ratios (0.8–1.2) generated and saved from the workspace; 20. CSV and Excel downloads from the
+header; 21. lab record + saved version; 22. library search, favourite, recently used, essentials-only new
+material form, CSV export; 23. Settings → scientific methods, `#/screening` redirect; 24. persistence across
+reload, series grouped; 25. screenshots at three resolutions with no horizontal overflow. Zero console or page
+errors.
+
+Defects found by the walkthrough and fixed: clicking a cell and typing appended instead of replacing; Enter on
+the total row did not confirm; merely visiting a cell during a conflict turned the calculated value into an
+entry; hover-only buttons were unreachable by keyboard/assistive technology; a ratio target with one side
+missing produced a generic error.
 
 ## 5. Not validated / out of scope in v1.0
 

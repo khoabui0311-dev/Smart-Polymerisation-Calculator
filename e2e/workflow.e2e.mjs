@@ -209,9 +209,9 @@ try {
     await nav('Formulations');
     await page.getByRole('button', { name: /Epoxy–amine, off-stoichiometric/ }).click();
     await page.getByRole('button', { name: 'Create series' }).click();
-    await page.getByLabel('From').fill('0.8');
-    await page.getByLabel('To').fill('1.2');
-    await page.getByLabel('To').press('Tab');
+    await page.getByRole('dialog').getByLabel('From', { exact: true }).fill('0.8');
+    await page.getByRole('dialog').getByLabel('To', { exact: true }).fill('1.2');
+    await page.getByRole('dialog').getByLabel('To', { exact: true }).press('Tab');
     await page.getByRole('button', { name: 'Generate series' }).click();
     await page.getByRole('button', { name: /Save 5 formulations/ }).click();
     await page.getByRole('button', { name: 'Saved', exact: true }).waitFor();
@@ -222,7 +222,7 @@ try {
   await step('export the recipe without opening advanced settings (CSV and Excel downloads)', async () => {
     for (const item of ['CSV table', 'Excel workbook']) {
       await page.getByRole('button', { name: 'Export' }).click();
-      const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: item }).click()]);
+      const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: item }).click()]);
       assert.ok(dl.suggestedFilename().length > 0);
     }
   });
@@ -260,7 +260,7 @@ try {
     assert.equal(await page.getByText('AHEW (g/eq').count(), 0, 'advanced fields hidden by default');
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
     await page.getByRole('button', { name: 'Import / export' }).click();
-    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Export all as CSV/ }).click()]);
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: /Export all as CSV/ }).click()]);
     assert.equal(dl.suggestedFilename(), 'polylab-chemicals.csv');
   });
 

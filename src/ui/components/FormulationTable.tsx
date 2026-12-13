@@ -291,7 +291,7 @@ export function FormulationTable({
     if (current && current > 0 && hasValue) {
       const k = grams / current;
       apply({ ...f, constraints: f.constraints.map((c) => (c.type === 'value' ? { ...c, value: c.value * k } : c)) });
-      onNotice(`Batch scaled ×${formatSig(k, 4)}: every entered amount was multiplied by the same factor, so all ratios and percentages are unchanged.`);
+      onNotice(`Batch scaled ×${String(+k.toPrecision(4))}: every entered amount was multiplied by the same factor, so all ratios and percentages are unchanged.`);
       return;
     }
     apply({ ...f, constraints: [...f.constraints, C.batch('total', grams, massUnit)] });

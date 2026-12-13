@@ -15,7 +15,15 @@ chosen reaction model.
 
 > PolyLab AI is independent of VitriFit / KPA and does not read or modify those projects.
 
-## Features (v1.0)
+## How it works (v1.1)
+
+Open **Formulations** and choose *Quick calculation* (type materials and the amounts you know — mass
+fractions, moles and totals update as you type) or *Design formulation* (name, reaction, batch size — then add
+materials and targets such as "NH₂ : AcAc ratio 1.05" or "TREN 30 % of NH₂ equivalents"). The materials table
+works like a spreadsheet: type in cells, move with Enter/arrows, paste rows from Excel, lock values, undo.
+Scientific analysis and full calculation details are one click away. See [UX_DESIGN.md](UX_DESIGN.md).
+
+## Features
 
 | Module | What it does |
 | --- | --- |
@@ -23,7 +31,7 @@ chosen reaction model.
 | Constraint solver | Linear algebra over the dispensed masses. Mass, volume, moles, equivalents, active mass, solids and retained dry mass on explicit bases (total, reactive, dry solids, resin/rubber, solvent, retained). Detects underdetermined, redundant, contradictory and physically impossible specifications and names the constraints involved. |
 | Reaction engine | 31 reaction models (epoxy–amine/anhydride/acid/thiol/phenol/hydroxyl, thiol–Michael/ene/yne/isocyanate, aza-Michael, PU/PUrea, polyester/polyamide with byproducts, vinylogous urethane, imine, NIPU, hydrosilylation, silanol condensation, cyclotrimerization, radical, RAFT/ATRP/NMP/ROP/ROMP, custom A–B). Reaction-dependent functionality (TREN = 6 N–H for epoxy, 3 NH₂ for VU). Multiple reaction subsystems (IPN, dual cure, stages). |
 | Network predictions | Carothers, molecule counting, Flory–Stockmayer gel point with f_n/f_w distinction, Macosko–Miller pre/post-gel (Mw, sol fraction, elastically active strands, cycle rank, Mc), optional ideal rubber elasticity, Mayo–Lewis + Skeist drift, living Mn. Gel point ≠ vitrification ≠ full cure is stated everywhere. |
-| Screening | One-factor series (range or list) with comparison table, chart and CSV/XLSX export; series saved as linked formulations. |
+| Series | Created from the open formulation ("Create series"): one-factor series (range or list) with comparison table, chart and CSV/XLSX export; series saved as linked formulations. |
 | Lab records | Actual weighed masses/volumes/stock concentrations kept separately from the theoretical recipe; deviations and actual stoichiometry recalculated. |
 | Versioning | Autosave, explicit version snapshots with notes, restore, duplicate; formulations keep property snapshots so they stay reproducible after library edits. |
 | Export | Excel (.xlsx), CSV, JSON (reproducible record), printable lab recipe (with actual vs target). |

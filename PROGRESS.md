@@ -1,6 +1,6 @@
 # Progress
 
-## Current state (2026-12-13) — v1.0.0
+## Current state (2026-12-13) — v1.1.0 (UX redesign)
 
 All milestones 0–6 of the mission are implemented on branch `claude/great-gauss-s1vxxe`. The application is a
 local-first React/TypeScript single-page app with a pure TypeScript calculation engine.
@@ -10,12 +10,14 @@ local-first React/TypeScript single-page app with a pure TypeScript calculation 
 | Check | Result |
 | --- | --- |
 | `npx tsc --noEmit -p .` | pass |
-| `npx vitest run` | 65 / 65 tests pass |
+| `npx vitest run` | 77 / 77 tests pass |
 | `npm run build` | pass (chunk-size warning only) |
-| `npm run e2e` (Chromium, production build) | 16 / 16 steps pass, 0 browser errors |
-| Manual visual review of e2e screenshots | layout issues found and fixed (amount columns clipped at 1600 px; chart legend overlap) |
+| `npm run e2e` (Chromium, production build) | 25 / 25 steps pass, 0 browser errors |
+| Visual review of screenshots (1366×768, 1440×900, 1920×1080) | no horizontal overflow; issues found and fixed are listed in VALIDATION_REPORT §4 |
 
-Details: [VALIDATION_REPORT.md](VALIDATION_REPORT.md).
+Details: [VALIDATION_REPORT.md](VALIDATION_REPORT.md). UX audit, information architecture and interaction
+rules of the v1.1 redesign: [UX_DESIGN.md](UX_DESIGN.md). Not done: tests with real users, screen-reader audit,
+browsers other than Chromium.
 
 ## Milestone 0 — repository audit (findings)
 

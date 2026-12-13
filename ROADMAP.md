@@ -10,14 +10,21 @@
 - Inverse formulation design workflow, screening series, lab records, versions, exports.
 - Reference-case test suite and browser end-to-end test.
 
-## v1.1 — validation depth and usability
+## v1.1 — UX redesign (done)
+
+- Four-destination navigation; Quick calculation and Design formulation entry workflows.
+- Vertical workspace with spreadsheet table (cell entry, keyboard, paste, lock, undo/redo), readable targets,
+  plain-language status, progressive disclosure of analysis and traceability.
+- Series created from the formulation; library favourites, recently used, CSV import/export.
+- Paste a formulation table from Excel/CSV into the workspace (component matching against the library).
+
+## v1.2 — validation depth and usability
 
 - Family-specific reference cases for every *implemented* step-growth model → *validated*.
-- Paste a formulation table from Excel/CSV into the workspace (component matching against the library).
-- Accessibility pass (label association, focus order, keyboard-only use of the table and dialogs).
+- Usability sessions with bench scientists (the v1.1 targets were checked only by an automated walkthrough).
+- Full accessibility pass (screen reader, focus order in dialogs) and cross-browser testing.
 - Code splitting (charts and exports loaded on demand).
 - Side-by-side comparison of a formulation with a saved version (diff view).
-- Library import/export as CSV.
 
 ## v1.2 — physics models (each with its own validity statement and tests)
 
