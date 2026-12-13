@@ -1,6 +1,26 @@
 # Progress
 
-## Current state (2026-12-13) — 1.2.0-rc.1 (release candidate)
+## Current state (2026-12-13) — 1.2.0-rc.2 (release candidate 2: polish, UX, bug hunting)
+
+rc.2 fixes one P0 (a fixed catalyst was rescaled when the batch size was typed) and the P1 defects found in a
+product audit and ten scripted walkthroughs (header-row paste shift, stale value in a focused cell, silent target
+replacement, silent ratio reinterpretation on a mechanism change, unpreviewed conflicting pastes, unconfirmed
+edit lost on close). Added: weighing mode, rectangular selection, projects and grouping, a comparison that
+shows differences, backup reminder, storage warning, undoable restore/reset, saved-state indicator; corrected
+gel-point wording. Findings: [UX_DESIGN.md §9](UX_DESIGN.md). Checks: [VALIDATION_REPORT.md](VALIDATION_REPORT.md)
+§1, §5, §6, §6b.
+
+| Check (rc.2) | Result |
+| --- | --- |
+| `npx tsc --noEmit -p .` | pass |
+| `npx vitest run` | 158 / 158 tests pass (9 files) |
+| `npm run build` | pass |
+| `npm run e2e` | 29 / 29 steps, 0 errors, 0 axe violations in 9 views |
+| `npm run e2e:walkthroughs` | 10 / 10 scenarios, 0 errors, 0 axe violations in 4 new views |
+| Desktop e2e (Linux build, Xvfb) | 10 / 10 steps at 1366×768 and 1920×1080, 100 / 125 / 150 % |
+| Windows CI | see VALIDATION_REPORT §6 |
+
+## Previous state — 1.2.0-rc.1 (release candidate)
 
 Branch `claude/great-gauss-s1vxxe`. Local-first React/TypeScript application with a pure TypeScript calculation
 engine, delivered as a browser build and a Windows desktop app (Electron). Earlier stages: v1.0.0 (engine and

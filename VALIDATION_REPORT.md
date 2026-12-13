@@ -1,4 +1,4 @@
-# Validation Report — PolyLab AI 1.2.0-rc.1 (release candidate)
+# Validation Report — PolyLab AI 1.2.0-rc.2 (release candidate 2)
 
 Date of the recorded run: 2026-12-13. Branch `claude/great-gauss-s1vxxe`.
 
@@ -10,11 +10,13 @@ reported as passing that was not run.
 | Check | Command | Result |
 | --- | --- | --- |
 | TypeScript strict type check | `npx tsc --noEmit -p .` | pass, 0 errors |
-| Unit, reference-case and round-trip tests | `npx vitest run` | **134 passed / 134** (7 files, see table below) |
+| Unit, reference-case and round-trip tests | `npx vitest run` | **158 passed / 158** (9 files, see table below) |
 | Production browser build | `npm run build` | pass (bundle ≈ 1.0 MB, ≈ 310 kB gzip; Vite chunk-size warning only) |
 | Browser end-to-end workflow | `npm run e2e` (Playwright + Chromium, production build) | **29 / 29 steps, 0 console/page errors** |
+| Browser walkthroughs of ten practical scenarios (rc.2) | `npm run e2e:walkthroughs` (1366 × 768) | **10 / 10 scenarios, 0 errors**, axe-core 0 violations in 4 new views (paste preview, weighing, compare, settings) — see §6b |
 | Accessibility audit | axe-core 4 inside `npm run e2e` (WCAG 2 A/AA rules) | **0 violations in 9 views** (home, workspace with analysis and details open, series dialog, replace-material dialog, library, new-material dialog, saved projects, settings, scientific methods) |
-| Desktop package (Linux, same Electron code) | `npm run desktop:dir` then `xvfb-run -a npm run e2e:desktop` | **8 / 8 steps, 0 renderer errors** |
+| Desktop package (Linux, same Electron code) | `npm run desktop:dir` then `xvfb-run -a -s "-screen 0 WxHx24" npm run e2e:desktop` with `POLYLAB_SCALE` | **10 / 10 steps, 0 renderer errors** at 1366×768 (100 %, 125 %) and 1920×1080 (100 %, 150 %) |
+| Data kept by the desktop app between runs (real data folder) | `e2e/desktop-data.e2e.mjs seed` then `check` (Linux build) | pass |
 | Windows portable .exe, cross-built on Linux | `electron-builder --win portable --x64` | built (110 MB); PE inspection: x64 GUI executable (no console window), 7 icon sizes, version 1.2.0-rc.1 embedded. **Not executed** (no Windows here; Wine aborts in this container) |
 | Windows installer + portable on a real Windows runner | GitHub Actions `windows-build.yml` (windows-latest) | see §6 |
 | Mutation check (v1.0) | primary-amine sites in epoxy–amine set to 1 | 2 tests failed as expected; restored |
@@ -28,6 +30,8 @@ reported as passing that was not run.
 | `io-roundtrip.test.ts` | 23 | import/export, backup, persistence, migration, §3d |
 | `workflow.test.ts` | 18 | series, actual records, versions, templates |
 | `ux.test.ts` | 17 | friendly messages, paste parsing, block paste |
+| `rc2-interactions.test.ts` | 15 | batch change with fixed amounts (proportional / fixed / refused / batch target / units / unsolved), paste planning incl. dependent columns, decimal commas, header rows |
+| `rc2-data-safety.test.ts` | 9 | backup reminder rules, undo copy for restore/reset, corrupt undo copy, storage full keeps old data |
 
 Tolerances: relative 1e-9 unless stated (helper `close(a, b, tol)` in `tests/helpers.ts`).
 
@@ -224,10 +228,14 @@ workspace; dialogs did not trap or restore focus; menus had no arrow-key navigat
 ## 5. Desktop application (`e2e/desktop.e2e.mjs`)
 
 Run against the packaged Linux build (`release/linux-unpacked/polylab-ai`, Electron 45, same `electron/main.cjs`
-and same `dist/` as Windows) under Xvfb: window title "PolyLab AI 1.2.0-rc.1"; page served from `app://polylab`
+and same `dist/` as Windows) under Xvfb: window title "PolyLab AI <version>"; page served from `app://polylab`
 with no Node.js access; a fetch to the internet is refused; an example opens and calculates; data persist after
 quitting and relaunching; Settings → backup writes a JSON file containing the formulation; reset, then restore
-from that file brings it back; screenshot. **8 / 8 pass.**
+from that file brings it back; *Undo restore/reset* puts the pre-restore data back (rc.2); the window fits the
+screen work area, the workspace has no horizontal overflow and a dialog opens inside the window (rc.2);
+screenshot. **10 / 10 pass** for rc.2 at 1366 × 768 and 1920 × 1080, each at 100 % and with
+`--force-device-scale-factor` 1.25 / 1.5 (window 1092 × 615 and 1280 × 720 CSS px, i.e. what a 125 % / 150 %
+Windows display gives). Scaling was emulated with Chromium's switch on Linux, not with Windows display settings.
 
 Defect found and fixed: the offline request filter also blocked the app's own files (blank window).
 
@@ -249,11 +257,51 @@ Defect found and fixed: the offline request filter also blocked the app's own fi
 SmartScreen behaviour (the executables are not code-signed, so Windows shows "Windows protected your PC" →
 *More info* → *Run anyway*), high-DPI scaling, printing to a real printer.
 
+## 6b. rc.2 product audit and walkthroughs
+
+Method: scripted interaction with the production build in Chromium at 1366 × 768, screenshots reviewed by
+the developer from a polymer chemist's perspective, followed by fixes and regression tests. The full list of
+findings (P0 / P1 / P2) with before/after is in [UX_DESIGN.md §9](UX_DESIGN.md); screenshots are in
+`docs/screenshots/rc2/`.
+
+**Break-the-app checks run** (all as browser scripts against the production build; pass = no wrong number,
+no stale value shown as valid, no silent change of an entered value):
+
+| Attempt | Result before | After |
+| --- | --- | --- |
+| Locked catalyst + new total (epoxy–amine, DBU 0.1225 g, total → 25 g) | **P0**: DBU became 0.2475 g | DBU 0.1225 g, total 25.0000 g (browser) and unit tests |
+| Change ratio target / MW / functionality / purity | correct recalculation | unchanged |
+| Replace a monomer (row menu) | amount/target kept | unchanged |
+| Change reaction mechanism with a ratio target | **P1**: ratio silently reinterpreted | notice or removal, Ctrl+Z restores |
+| Over-specification (type a mass on a ratio-determined row) | masses "—"; **P1**: focused cell kept the old number | focused cell refreshed |
+| Remove a referenced material; undo / redo | correct | unchanged |
+| Multi-row / multi-column paste into cells | **P1**: applied without preview; header row shifted values | preview; header rows recognised |
+| Decimal commas, mg / kg units, 1 µg and 1 t batches | correct (exponent notation for extremes) | unchanged |
+| Missing properties (volume without density) | read-only "—", never guessed | unchanged |
+| Reload with an edit not confirmed by Enter | **P1**: edit lost | kept |
+| Quick calculation → choose a reaction | correct | unchanged |
+| Backup → reset → undo → restore → reload | restore not undoable | undo restore/reset; data identical after reload |
+
+**Walkthroughs** (`e2e/walkthroughs.e2e.mjs`, 10 / 10 pass): 1 VU vitrimer with an added catalyst fixed while
+the batch changes (TBD stays 0.0500 g, total 10.0000 g); 2 epoxy–amine dependent-column paste preview, Cancel
+leaves values unchanged; 3 thiol–acrylate inverse design ×2 batch and Ctrl+Z; 4 IPN with two reaction systems;
+5 polymer-solution dilution (PEGDA-700 2 g fixed, total 10 → 40 g gives THF 38.0000 g; total 1 g refused);
+6 rubber phr compound ×3.33 keeps filler fraction; 7 screening series of the N–H : epoxide ratio saved and grouped;
+8 lab weighing with deviations, completion and actual ratio; 9 duplicate, modify, compare (differences
+highlighted, mmol); 10 backup, reset, undo, restore and restart.
+Problems found by the walkthroughs and fixed: header-row paste shift (P1), Sample ID label wrapping (P2), an
+unlabelled table header on the weighing page (axe, minor), weak highlight of the selected comparison basis (P2).
+
+**These are automated scripts, not human usability studies.** They show that each workflow can be completed
+and gives the expected numbers; they do not measure how easy, fast or understandable the workflows are for
+people.
+
 ## 7. Not validated / out of scope
 
 - Family-specific reference cases are still missing for epoxy–acid/phenol/hydroxyl/thiol, thiol–isocyanate,
   aza-Michael, isocyanate–amine, imine, cyclotrimerization and NMP (status *implemented*: they share the
   validated engine).
-- No comparison against experimental gel points (cyclization, unequal reactivity).
+- No comparison against experimental gel points. Measured gel points can deviate from the ideal
+  Flory–Stockmayer values in either direction (cyclization, unequal reactivity, selectivity, phase separation).
 - Only Chromium (browser) and Electron/Chromium (desktop) were run; Firefox and Safari were not tested.
 - No screen-reader session with a real user; no usability test with lab users.
