@@ -18,7 +18,8 @@ gel-point wording. Findings: [UX_DESIGN.md §9](UX_DESIGN.md). Checks: [VALIDATI
 | `npm run e2e` | 29 / 29 steps, 0 errors, 0 axe violations in 9 views |
 | `npm run e2e:walkthroughs` | 10 / 10 scenarios, 0 errors, 0 axe violations in 4 new views |
 | Desktop e2e (Linux build, Xvfb) | 10 / 10 steps at 1366×768 and 1920×1080, 100 / 125 / 150 % |
-| Windows CI | see VALIDATION_REPORT §6 |
+| Desktop data seed/check (Linux build, real data folder) | pass |
+| Windows CI run 49162111225 (commit 28b2381) | success: 158 tests; packaged app 10 / 10 at 100 / 125 / 150 %; rc.1 → rc.2 upgrade keeps data; uninstall keeps data; reinstall; portable starts |
 
 ## Previous state — 1.2.0-rc.1 (release candidate)
 

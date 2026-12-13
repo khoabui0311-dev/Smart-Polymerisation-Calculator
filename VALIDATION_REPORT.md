@@ -241,6 +241,27 @@ Defect found and fixed: the offline request filter also blocked the app's own fi
 
 ## 6. Windows
 
+**rc.2 — run 49162111225 on commit `28b2381` (windows-latest), conclusion: success.** Steps actually executed
+on Windows:
+- type check and **158 / 158** tests; installer and portable `.exe` built;
+- packaged `PolyLab AI.exe`: desktop e2e **10 / 10** at 100 %, 125 % and 150 % scaling (runner screen
+  1024 × 768, so the window is maximised at 1024 × 720, 820 × 576 and 683 × 480 CSS px). The 150 % run first
+  failed with a 43 px sideways overflow, which led to the P2 fix in UX_DESIGN §9 (#16);
+- **upgrade**: `PolyLab-AI-Setup-1.2.0-rc.1.exe` (from run 49156735913) installed silently → rc.1 started and a
+  formulation "Upgrade persistence marker" created in `C:\Users\runneradmin\AppData\Roaming\PolyLab AI` →
+  `PolyLab-AI-Setup-1.2.0-rc.2.exe` installed silently over it → rc.2 started, found the formulation and
+  calculated it; desktop e2e 10 / 10 against the installed exe;
+- **uninstall** (silent): program removed, data folder kept; **reinstall**: formulation still there;
+- **portable** `PolyLab-AI-1.2.0-rc.2-portable.exe`: started, window "PolyLab AI 1.2.0-rc.2" appeared, data
+  folder used; then stopped.
+- SHA-256: setup `57db445ce78d3661c44c3b70dc214d672141a10b3032907d80c6696bb0de634a`, portable
+  `6065eaa5c8694b47e701f5d82be5495efca8196322ff224ebabcb859f0996bf5`.
+
+Installs were silent (`/S`); the installer's wizard screens and shortcuts were not looked at. Scaling on the
+runner was emulated with `--force-device-scale-factor`, not with Windows display settings.
+
+### rc.1 (for reference)
+
 - Cross-built on Linux: portable `.exe` (inspected, not run). The NSIS installer could not be finished on
   Linux because Wine aborts in this container.
 - `.github/workflows/windows-build.yml` builds the installer and the portable `.exe` on `windows-latest`,
