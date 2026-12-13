@@ -18,15 +18,23 @@
 - Series created from the formulation; library favourites, recently used, CSV import/export.
 - Paste a formulation table from Excel/CSV into the workspace (component matching against the library).
 
-## v1.2 — validation depth and usability
+## 1.2.0-rc.1 — release candidate (done)
 
-- Family-specific reference cases for every *implemented* step-growth model → *validated*.
-- Usability sessions with bench scientists (the v1.1 targets were checked only by an automated walkthrough).
-- Full accessibility pass (screen reader, focus order in dialogs) and cross-browser testing.
-- Code splitting (charts and exports loaded on demand).
-- Side-by-side comparison of a formulation with a saved version (diff view).
+- Reference cases for nine reaction families (→ *validated*) and twelve practical lab workflows.
+- Block paste / row copy, replace material, keyboard-operable dialogs, axe-core audit (0 violations).
+- Import/export, backup, persistence and migration round-trip tests.
+- Windows desktop app (Electron installer + portable exe) with a Windows CI build.
 
-## v1.2 — physics models (each with its own validity statement and tests)
+## 1.2.0 final — after the release candidate
+
+- Run the release candidate on lab Windows PCs; fix what users report (see KNOWN_LIMITATIONS).
+- Code signing for the Windows executables (removes the SmartScreen warning), if a certificate is available.
+- Reference cases for the remaining *implemented* families (epoxy–acid/phenol/hydroxyl/thiol, thiol–isocyanate,
+  aza-Michael, isocyanate–amine, imine, cyclotrimerization, NMP).
+- Usability sessions with bench scientists; screen-reader session; Firefox/Safari testing.
+- Code splitting (charts and exports loaded on demand); diff view against a saved version.
+
+## 1.3 — physics models (each with its own validity statement and tests)
 
 - Tg mixing rules: Fox, Gordon–Taylor; DiBenedetto Tg(conversion) with user parameters.
 - Flory–Huggins mixing and Flory–Rehner swelling → M_c from equilibrium swelling (user χ).
@@ -37,7 +45,6 @@
 
 - Kinetic models (nth-order/autocatalytic cure, Kamal–Sourour) fitted to user DSC data.
 - Cyclization corrections to the gel point (rate-theory / Monte Carlo).
-- Optional desktop packaging (installable PWA).
 
 ## Out of scope (by decision)
 
