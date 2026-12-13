@@ -8,7 +8,7 @@ on:
   push:
     tags: ['v*']
     branches: ['claude/**']
-    paths: ['electron/**', 'build/**', 'package.json', 'package-lock.json', 'src/**', '.github/workflows/windows-build.yml']
+    paths: ['electron/**', 'e2e/**', 'build/**', 'package.json', 'package-lock.json', 'src/**', '.github/workflows/windows-build.yml']
 
 permissions:
   contents: read
