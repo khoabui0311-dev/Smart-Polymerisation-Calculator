@@ -1,7 +1,7 @@
 {
   "name": "polylab-ai",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0-rc.1",
   "description": "PolyLab AI — Polymer Formulation & Reaction Design Studio",
   "type": "module",
   "scripts": {
@@ -11,15 +11,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "e2e": "node e2e/workflow.e2e.mjs"
-  },
-  "dependencies": {
-    "fflate": "^0.8.4",
-    "lucide-react": "^1.91.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "recharts": "^3.11.3",
-    "zod": "^4.6.7"
+    "e2e": "node e2e/workflow.e2e.mjs",
+    "desktop": "npm run build && electron .",
+    "desktop:win": "npm run build && electron-builder --win nsis portable --x64 --publish never",
+    "desktop:dir": "npm run build && electron-builder --dir --publish never",
+    "e2e:desktop": "node e2e/desktop.e2e.mjs"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -28,9 +24,74 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.7.0",
     "axe-core": "^4.14.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "fflate": "^0.8.4",
+    "lucide-react": "^1.91.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "recharts": "^3.11.3",
     "tailwindcss": "^4.3.5",
     "typescript": "5.8",
     "vite": "^6.4.6",
-    "vitest": "^3.2.7"
+    "vitest": "^3.2.7",
+    "zod": "^4.6.7"
+  },
+  "main": "electron/main.cjs",
+  "author": "PolyLab AI",
+  "homepage": "https://github.com/khoabui0311-dev/Smart-Polymerisation-Calculator",
+  "build": {
+    "appId": "org.polylab.desktop",
+    "productName": "PolyLab AI",
+    "copyright": "PolyLab AI",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "build/icon.png",
+      "build/icon.ico",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "PolyLab AI",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "PolyLab-AI-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "PolyLab-AI-${version}-portable.${ext}"
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "icon": "build/icon.png",
+      "category": "Science"
+    }
   }
 }

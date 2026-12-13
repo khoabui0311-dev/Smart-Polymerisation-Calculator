@@ -1,0 +1,61 @@
+# Builds the Windows desktop app (installer + portable .exe) on a GitHub-hosted Windows runner,
+# runs the tests and the desktop smoke test against the packaged app, and uploads the files.
+# Run it from the Actions tab ("Run workflow") or by pushing a tag such as v1.2.0-rc.1.
+name: Windows desktop build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+    branches: ['claude/**']
+    paths: ['electron/**', 'build/**', 'package.json', 'package-lock.json', 'src/**', '.github/workflows/windows-build.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Type check and tests
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build installer and portable exe
+        run: npm run desktop:win
+
+      - name: Desktop smoke test (launches release/win-unpacked/PolyLab AI.exe)
+        run: |
+          npm i --no-save playwright@1
+          npm run e2e:desktop
+
+      - name: Checksums
+        shell: pwsh
+        run: Get-ChildItem release/*.exe | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name } | Tee-Object release/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PolyLab-AI-windows
+          path: |
+            release/*.exe
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-smoke-screenshot
+          path: e2e/screenshots/desktop-window.png
+          if-no-files-found: ignore

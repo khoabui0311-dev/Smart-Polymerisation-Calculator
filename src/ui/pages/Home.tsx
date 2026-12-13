@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { WHERE } from '../platform';
 import { ArrowRight, Calculator, Target } from 'lucide-react';
 import { useStore } from '../store';
 import { TEMPLATES } from '../../engine/templates';
@@ -99,7 +100,7 @@ export function HomePage() {
             )}
           </div>
           {recent.length === 0 ? (
-            <p className="py-6 text-sm text-slate-500">Nothing yet. Your formulations are saved automatically in this browser.</p>
+            <p className="py-6 text-sm text-slate-500">Nothing yet. Your formulations are saved automatically {WHERE}.</p>
           ) : (
             <table className="w-full text-sm">
               <tbody>

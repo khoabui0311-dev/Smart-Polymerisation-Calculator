@@ -1,0 +1,132 @@
+/**
+ * Desktop (Electron) smoke test: launches the packaged app the way a user would and checks the
+ * desktop-specific behaviour. The browser e2e (workflow.e2e.mjs) covers the interface itself.
+ *
+ * Usage: npm run desktop:dir && npm run e2e:desktop
+ * (on Linux without a display: xvfb-run -a npm run e2e:desktop)
+ * Optional: POLYLAB_APP=<path to executable> to test another package (e.g. the Windows .exe).
+ */
+import { createRequire } from 'node:module';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+
+const { _electron: electron } = await import('playwright').catch(() => createRequire(import.meta.url)('playwright'));
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const root = new URL('../', import.meta.url).pathname;
+const candidates = [
+  process.env.POLYLAB_APP,
+  join(root, 'release/linux-unpacked/polylab-ai'),
+  join(root, 'release/win-unpacked/PolyLab AI.exe'),
+  join(root, 'release/mac/PolyLab AI.app/Contents/MacOS/PolyLab AI'),
+].filter(Boolean);
+const exe = candidates.find((p) => existsSync(p));
+assert.ok(exe, 'packaged app not found — run `npm run desktop:dir` first');
+
+const userData = mkdtempSync(join(tmpdir(), 'polylab-desktop-'));
+const saveDir = mkdtempSync(join(tmpdir(), 'polylab-save-'));
+const env = { ...process.env, POLYLAB_TEST_USER_DATA: userData, POLYLAB_TEST_SAVE_DIR: saveDir };
+const args = process.platform === 'linux' ? ['--no-sandbox'] : [];
+const steps = [];
+const errors = [];
+const step = async (name, fn) => {
+  await fn();
+  steps.push(name);
+  console.log(`  ✓ ${name}`);
+};
+
+const launch = async () => {
+  const app = await electron.launch({ executablePath: exe, args, env });
+  const win = await app.firstWindow();
+  win.setDefaultTimeout(10000);
+  win.on('pageerror', (e) => errors.push(e.message));
+  win.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  win.on('dialog', (d) => d.accept());
+  await win.getByRole('navigation', { name: 'Main' }).waitFor();
+  return { app, win };
+};
+
+let app;
+try {
+  console.log(`Desktop e2e: ${exe}`);
+  let win;
+  ({ app, win } = await launch());
+
+  await step('starts without a terminal or server, shows product name and version', async () => {
+    const title = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle());
+    assert.equal(title, `PolyLab AI ${pkg.version}`);
+    assert.equal(await app.evaluate(({ app }) => app.getVersion()), pkg.version);
+    assert.ok(win.url().startsWith('app://polylab/'), win.url());
+    await win.getByText('your data stay on this computer').waitFor();
+  });
+
+  await step('page has no Node.js access (context isolation, sandbox)', async () => {
+    assert.equal(await win.evaluate(() => typeof window.require + typeof window.process), 'undefinedundefined');
+  });
+
+  await step('offline: requests to the internet are refused', async () => {
+    const r = await win.evaluate(() => fetch('https://example.com/').then(() => 'reached', () => 'blocked'));
+    assert.equal(r, 'blocked');
+    await win.waitForTimeout(200);
+    // The refused request logs one expected console error; it is not an app error.
+    for (let i = errors.length - 1; i >= 0; i--) if (/ERR_BLOCKED_BY_CLIENT/.test(errors[i])) errors.splice(i, 1);
+  });
+
+  await step('open an example and calculate', async () => {
+    await win.getByRole('button', { name: /Vinylogous urethane vitrimer/ }).click();
+    await win.getByText('Ready to weigh.').waitFor();
+    await win.getByLabel('Formulation name').fill('Desktop persistence check');
+    await win.getByLabel('Formulation name').press('Enter');
+    await win.waitForTimeout(400);
+  });
+
+  await step('data persist after closing and reopening the app', async () => {
+    await app.close();
+    ({ app, win } = await launch());
+    await win.getByText('Desktop persistence check').first().waitFor();
+  });
+
+  let backupFile;
+  await step('backup: export writes a JSON file through the save mechanism', async () => {
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click();
+    await win.getByText(/PolyLab AI .* desktop app/).waitFor();
+    await win.getByRole('button', { name: /Export full backup/ }).click();
+    for (let i = 0; i < 50 && !readdirSync(saveDir).some((f) => f.endsWith('.json')); i++) await win.waitForTimeout(100);
+    const name = readdirSync(saveDir).find((f) => f.startsWith('polylab-backup-') && f.endsWith('.json'));
+    assert.ok(name, 'backup file not written');
+    backupFile = join(saveDir, name);
+    const data = JSON.parse(readFileSync(backupFile, 'utf8'));
+    assert.equal(data.app, 'PolyLab AI');
+    assert.ok(data.formulations.some((f) => f.name === 'Desktop persistence check'));
+  });
+
+  await step('restore: reset the database, then restore the backup file', async () => {
+    await win.getByRole('button', { name: 'Reset local database' }).click();
+    await win.getByText('Database reset.').waitFor();
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Saved Projects' }).click();
+    assert.equal(await win.getByText('Desktop persistence check').count(), 0);
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click();
+    await win.locator('input[type="file"][accept*="json"]').setInputFiles(backupFile);
+    await win.getByText('Backup restored.').waitFor();
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Saved Projects' }).click();
+    await win.getByText('Desktop persistence check').first().waitFor();
+  });
+
+  await step('screenshot of the desktop window', async () => {
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Formulations' }).click();
+    await win.screenshot({ path: join(root, 'e2e/screenshots/desktop-window.png') });
+  });
+
+  assert.deepEqual(errors, [], 'renderer errors:\n' + errors.join('\n'));
+  console.log(`\nDesktop e2e passed: ${steps.length} steps, 0 renderer errors.`);
+} catch (e) {
+  console.error('\nDesktop e2e FAILED after steps:', steps.join(' | '));
+  console.error(e);
+  if (errors.length) console.error('Renderer errors:\n' + errors.join('\n'));
+  process.exitCode = 1;
+} finally {
+  await app?.close().catch(() => {});
+  rmSync(userData, { recursive: true, force: true });
+  rmSync(saveDir, { recursive: true, force: true });
+}

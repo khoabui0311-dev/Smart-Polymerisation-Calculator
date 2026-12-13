@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { WHERE } from './platform';
 import type { Chemical, CustomGroupDef, Formulation } from '../engine/types';
 import {
   duplicateFormulation,
@@ -100,7 +101,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     if (!kv) return;
     const r = saveDatabase(kv, db);
-    setSaveError(r.ok ? undefined : `Could not save to browser storage: ${r.error}. Export a backup now (Settings → Backup).`);
+    setSaveError(r.ok ? undefined : `Could not save ${WHERE}: ${r.error}. Export a backup now (Settings → Backup).`);
   }, [db]);
 
   const navigate = useCallback((r: Route) => {

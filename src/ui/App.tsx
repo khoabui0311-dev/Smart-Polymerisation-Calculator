@@ -1,4 +1,5 @@
 import { FlaskConical, AlertTriangle, X } from 'lucide-react';
+import { WHERE } from './platform';
 import { useStore, type Route } from './store';
 import { HomePage } from './pages/Home';
 import { LibraryPage } from './pages/Library';
@@ -35,7 +36,7 @@ export function App() {
               </button>
             ))}
           </nav>
-          <span className="ml-auto hidden text-xs text-slate-500 lg:inline">Local-first · your data stays in this browser</span>
+          <span className="ml-auto hidden text-xs text-slate-500 lg:inline">Local-first · your data stay {WHERE}</span>
         </div>
       </header>
       <main className="min-w-0" id="main">

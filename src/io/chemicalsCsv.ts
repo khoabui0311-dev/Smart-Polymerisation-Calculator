@@ -1,8 +1,11 @@
 import type { Chemical, ChemicalCategory, GroupEntry } from '../engine/types';
 import { uid, nowIso } from '../engine';
 
-/** Columns of the chemical-library CSV (export and import). Groups: "id:count;id:count". */
-export const CHEM_CSV_COLUMNS = ['name', 'abbreviation', 'cas', 'category', 'formula', 'mw', 'mn', 'density', 'purity', 'solidsContent', 'groups', 'supplier', 'lot', 'propertySource'] as const;
+/**
+ * Columns of the chemical-library CSV (export and import). Groups: "id:count;id:count", with an
+ * optional measured equivalent weight as "id:count@EW" (g/mol of group, e.g. "epoxide:2@187").
+ */
+export const CHEM_CSV_COLUMNS = ['name', 'abbreviation', 'cas', 'category', 'formula', 'mw', 'mn', 'density', 'purity', 'solidsContent', 'groups', 'supplier', 'lot', 'propertySource', 'ahew'] as const;
 
 const CATS: ChemicalCategory[] = ['monomer', 'crosslinker', 'chain_extender', 'oligomer', 'polymer', 'catalyst', 'initiator', 'photoinitiator', 'raft_agent', 'atrp_initiator', 'ligand', 'solvent', 'filler', 'additive', 'other'];
 
@@ -56,10 +59,11 @@ export function chemicalsToRows(list: Chemical[]): (string | number)[][] {
       c.density ?? '',
       c.purity ?? '',
       c.solidsContent ?? '',
-      c.groups.map((g) => `${g.group}:${g.count ?? ''}`).join(';'),
+      c.groups.map((g) => `${g.group}:${g.count ?? ''}${g.ew !== undefined ? `@${g.ew}` : ''}`).join(';'),
       c.supplier ?? '',
       c.lot ?? '',
       c.propertySource ?? '',
+      c.ahew ?? '',
     ]),
   ];
 }
@@ -103,14 +107,23 @@ export function chemicalsFromRows(rows: string[][], knownGroups: Set<string>): C
     }
     const groups: GroupEntry[] = [];
     for (const part of (str(r, 'groups') ?? '').split(/[;|]/)) {
-      const [id, cnt] = part.split(':').map((x) => x.trim());
+      const [id, rest = ''] = part.split(':').map((x) => x.trim());
+      const [cnt, ewRaw] = rest.split('@').map((x) => x.trim());
       if (!id) continue;
       if (!knownGroups.has(id)) {
         out.skipped.push(`${name}: unknown functional group “${id}” ignored.`);
         continue;
       }
       const v = cnt ? Number(cnt) : undefined;
-      groups.push({ group: id, count: v !== undefined && Number.isFinite(v) && v > 0 ? v : undefined, countKind: 'nominal' });
+      const count = v !== undefined && Number.isFinite(v) && v > 0 ? v : undefined;
+      const ew = ewRaw ? Number(ewRaw.replace(',', '.')) : undefined;
+      groups.push({
+        group: id,
+        count,
+        // A non-integer count can only be a measured average.
+        countKind: count !== undefined && !Number.isInteger(count) ? 'measured' : 'nominal',
+        ...(ew !== undefined && Number.isFinite(ew) && ew > 0 ? { ew } : {}),
+      });
     }
     const catRaw = (str(r, 'category') ?? 'other').toLowerCase().replace(/[\s/-]+/g, '_');
     const category = (CATS as string[]).includes(catRaw) ? (catRaw as ChemicalCategory) : 'other';
@@ -133,6 +146,7 @@ export function chemicalsFromRows(rows: string[][], knownGroups: Set<string>): C
       groups,
       supplier: str(r, 'supplier'),
       lot: str(r, 'lot'),
+      ahew: num(r, 'ahew'),
       propertySource: str(r, 'propertySource') ?? 'Imported from CSV',
       createdAt: t,
       updatedAt: t,

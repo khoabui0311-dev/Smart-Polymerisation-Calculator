@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { WHERE, IS_DESKTOP, APP_VERSION } from '../platform';
 import { Download, Upload, Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { useStore, download } from '../store';
 import { BUILTIN_GROUPS, nowIso } from '../../engine';
@@ -56,7 +57,7 @@ export function SettingsPage() {
       <section className="space-y-3 border-b border-slate-200 pb-6">
         <h2 className="font-semibold">Backup & restore</h2>
         <p className="text-sm text-slate-600">
-          Data are stored only in this browser (localStorage, schema v{SCHEMA_VERSION}). Clearing browser data deletes them. Last backup: {s.lastBackupAt ? new Date(s.lastBackupAt).toLocaleString() : 'never'}.
+          Data are stored only {WHERE} (local storage, schema v{SCHEMA_VERSION}). {IS_DESKTOP ? 'Uninstalling keeps them; deleting the data folder (File → Open data folder) removes them.' : 'Clearing browser data deletes them.'} Last backup: {s.lastBackupAt ? new Date(s.lastBackupAt).toLocaleString() : 'never'}.
         </p>
         <div className="flex flex-wrap gap-2">
           <button className="btn-primary" onClick={backup}>
@@ -134,7 +135,7 @@ export function SettingsPage() {
         <h2 className="flex items-center gap-2 font-semibold text-red-800">
           <AlertTriangle size={16} /> Reset
         </h2>
-        <p className="text-sm text-slate-600">Deletes all formulations, custom chemicals and groups in this browser and restores the built-in library. Export a backup first.</p>
+        <p className="text-sm text-slate-600">Deletes all formulations, custom chemicals and groups {WHERE} and restores the built-in library. Export a backup first.</p>
         <button
           className="btn-danger"
           onClick={() => {
@@ -153,6 +154,12 @@ export function SettingsPage() {
         <button className="btn" onClick={() => navigate({ page: 'methods' })}>
           Open scientific methods
         </button>
+      </section>
+      <section className="space-y-1 text-sm text-slate-600">
+        <h2 className="font-semibold text-slate-900">About</h2>
+        <p>
+          PolyLab AI {APP_VERSION} · {IS_DESKTOP ? 'desktop app' : 'browser version'} · works offline · no account, no cloud, no API key.
+        </p>
       </section>
     </div>
   );

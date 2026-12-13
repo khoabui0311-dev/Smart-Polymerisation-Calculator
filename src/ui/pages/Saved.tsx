@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { WHERE } from '../platform';
 import { Copy, Trash2, Upload, FolderOpen, GitCompare } from 'lucide-react';
 import { useStore } from '../store';
 import { calculate, uid, nowIso, type Formulation } from '../../engine';
@@ -56,7 +57,7 @@ export function SavedPage() {
     <div className="mx-auto max-w-[1180px] px-4 pb-20 pt-8 sm:px-8">
       <PageHeader
         title="Saved projects"
-        subtitle="Everything is saved automatically in this browser. Series are grouped together. Make a backup from Settings now and then."
+        subtitle={`Everything is saved automatically ${WHERE}. Series are grouped together. Make a backup from Settings now and then.`}
         actions={
           <>
             <button className="btn" disabled={sel.length < 2} onClick={() => setCompare(true)}>
