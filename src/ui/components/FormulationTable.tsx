@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Lock, LockOpen, MoreHorizontal, Columns3, ClipboardCopy, Plus, ArrowUp, ArrowDown, Trash2, Settings2, Target, Check, Star, Replace } from 'lucide-react';
 import type { Chemical, Constraint, Formulation, Role } from '../../engine/types';
 import { C, formatSig, fromBase, groupRegistry, newLine, toBase, type CalculationResult } from '../../engine';
@@ -9,6 +9,7 @@ import { lineTargetText, type FriendlyStatus } from '../friendly';
 import { linesFromRows, parsePastedRows, planBlockPaste } from '../paste';
 import { catLabel, groupSummary } from '../pages/Library';
 import { MenuItem, Modal, Popover } from './ui';
+import { rescaleNotice, rescaleToTotal } from '../rescale';
 
 export const ROLES: Role[] = ['reactive', 'control_agent', 'catalyst', 'initiator', 'polymer', 'filler', 'additive', 'solvent'];
 
@@ -104,6 +105,16 @@ function GridCell({
     if (editing && inputEl.current && document.activeElement === inputEl.current) inputEl.current.select();
   }, [editing]);
   const rawText = raw === undefined || !Number.isFinite(raw) ? '' : String(+raw.toPrecision(10));
+  // The value under the cursor must never be stale: if the calculation changes (or becomes
+  // invalid) while the cell is focused and nothing has been typed, show the new value.
+  useEffect(() => {
+    if (editing && text === startText.current && rawText !== startText.current) {
+      startText.current = rawText;
+      setText(rawText);
+      requestAnimationFrame(() => document.activeElement === inputEl.current && inputEl.current?.select());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawText]);
   const commit = () => {
     setEditing(false);
     if (skip.current) {
@@ -256,8 +267,10 @@ export function FormulationTable({
       // clearing a cell removes the entry only if it is the entry of that column
       return enteredColumn(base, lineId) === col ? { ...base, constraints: rest } : base;
     }
-    void own;
-    return { ...base, constraints: [...rest, constraintFor(col, lineId, v, massUnit)] };
+    const next = constraintFor(col, lineId, v, massUnit);
+    // an amount typed over the same kind of entry keeps its "fixed" state
+    if (own?.type === 'value' && own.fixed && next.type === 'value' && enteredColumn(base, lineId) === col) next.fixed = true;
+    return { ...base, constraints: [...rest, next] };
   };
 
   const focusCell = (r: number, col: string) => {
@@ -325,7 +338,11 @@ export function FormulationTable({
     const old = f.lines.find((x) => x.id === lineId)!;
     const fresh = newLine(chem, old.role);
     apply({ ...f, lines: f.lines.map((x) => (x.id === lineId ? { ...x, chemical: fresh.chemical, libraryId: fresh.libraryId, stock: fresh.stock ?? x.stock } : x)) });
-    onNotice(`${old.chemical.abbreviation || old.chemical.name} replaced by ${chem.abbreviation || chem.name}. Its amount or target was kept.`);
+    const twice = f.lines.some((x) => x.id !== lineId && x.libraryId && x.libraryId === chem.id);
+    onNotice(
+      `${old.chemical.abbreviation || old.chemical.name} replaced by ${chem.abbreviation || chem.name}. Its amount or target was kept.` +
+        (twice ? ` ${chem.abbreviation || chem.name} is now listed twice — check that this is intended.` : ''),
+    );
     setReplacing(null);
   };
 
@@ -358,17 +375,10 @@ export function FormulationTable({
   const editTotal = (v: number | undefined) => {
     if (v === undefined) return;
     const grams = toBase(v, massUnit);
-    const batch = f.constraints.find((c) => !c.ownerLineId && c.type === 'value' && c.target.type === 'basis' && c.target.basis === 'total' && c.quantity === 'mass');
-    if (batch) return apply({ ...f, constraints: f.constraints.map((c) => (c.id === batch.id ? { ...c, value: grams, displayUnit: massUnit } : c)) });
-    const current = res.solve.status === 'solved' ? ev?.totals.total : undefined;
-    const hasValue = f.constraints.some((c) => c.type === 'value');
-    if (current && current > 0 && hasValue) {
-      const k = grams / current;
-      apply({ ...f, constraints: f.constraints.map((c) => (c.type === 'value' ? { ...c, value: c.value * k } : c)) });
-      onNotice(`Batch scaled ×${String(+k.toPrecision(4))}: every entered amount was multiplied by the same factor, so all ratios and percentages are unchanged.`);
-      return;
-    }
-    apply({ ...f, constraints: [...f.constraints, C.batch('total', grams, massUnit)] });
+    const r = rescaleToTotal(f, grams, massUnit);
+    if (!r.ok) return onNotice(r.reason);
+    apply(r.f);
+    onNotice(rescaleNotice(r, `${v} ${massUnit}`));
   };
 
   const copyTable = async () => {
@@ -473,7 +483,11 @@ export function FormulationTable({
                   readOnly={extra.readOnly}
                   title={extra.title ?? (ent === col ? 'Entered by you — clear the cell to let it be calculated' : tgt && !ent ? `Set by target: ${tgt.text}` : 'Type a value to enter it')}
                   placeholder={col === 'mass' && missing ? 'enter' : undefined}
-                  onCommit={(v) => apply(setOwn(l.id, col, v))}
+                  onCommit={(v) => {
+                    const replaced = v !== undefined && tgt && !ent ? tgt.text : undefined;
+                    apply(setOwn(l.id, col, v));
+                    if (replaced) onNotice(`${l.chemical.abbreviation || l.chemical.name}: the target “${replaced}” was replaced by the amount you typed. Ctrl+Z restores the target.`);
+                  }}
                   onNav={(d) => focusCell(d === 'down' ? i + 1 : i - 1, col)}
                   onPasteColumn={(text) => pasteBlock(i, col, text)}
                   onMoveRow={(d) => moveRow(i, d, col)}
@@ -543,17 +557,27 @@ export function FormulationTable({
                   <td className="border-b border-slate-100 px-1 py-0.5">
                     <div className="flex items-center">
                       {cell('mass', massVal !== undefined ? massVal.toFixed(massDec) : missing ? '' : '—', massVal)}
-                      {ent ? (
-                        <button className="ml-0.5 text-sky-600 hover:text-sky-800" title="Unlock: remove your entry and let the amount be calculated" aria-label={`Unlock ${l.chemical.name}`} onClick={() => apply({ ...f, constraints: f.constraints.filter((c) => c.ownerLineId !== l.id) })}>
-                          <Lock size={13} />
+                      {own?.type === 'value' && ent ? (
+                        <button
+                          className={`ml-0.5 ${own.fixed ? 'text-sky-700 hover:text-sky-900' : 'text-slate-500 opacity-0 hover:text-sky-700 focus:opacity-100 group-hover:opacity-100'}`}
+                          title={own.fixed ? 'Fixed: kept exactly when the batch size changes. Click to let it scale with the batch.' : 'Entered amount: scales with the batch size. Click to keep it fixed.'}
+                          aria-label={`${own.fixed ? 'Unfix' : 'Fix'} ${l.chemical.name}`}
+                          aria-pressed={!!own.fixed}
+                          onClick={() => apply({ ...f, constraints: f.constraints.map((c) => (c.id === own.id ? { ...c, fixed: !own.fixed || undefined } : c)) })}
+                        >
+                          {own.fixed ? <Lock size={13} /> : <LockOpen size={13} />}
                         </button>
                       ) : (
                         <button
                           className="ml-0.5 text-slate-500 opacity-0 hover:text-sky-700 focus:opacity-100 group-hover:opacity-100 disabled:!opacity-0"
-                          title="Lock this amount at its current value"
-                          aria-label={`Lock ${l.chemical.name}`}
+                          title="Fix this amount at its current value (kept when the batch size changes)"
+                          aria-label={`Fix ${l.chemical.name}`}
                           disabled={!masses || res.solve.status !== 'solved'}
-                          onClick={() => masses && apply({ ...f, constraints: [...f.constraints.filter((c) => c.ownerLineId !== l.id), C.fixedMass(l.id, masses[i], massUnit)] })}
+                          onClick={() => {
+                            if (!masses) return;
+                            apply({ ...f, constraints: [...f.constraints.filter((c) => c.ownerLineId !== l.id), { ...C.fixedMass(l.id, masses[i], massUnit), fixed: true }] });
+                            if (tgt) onNotice(`${l.chemical.abbreviation || l.chemical.name} fixed at ${fromBase(masses[i], massUnit).toFixed(massDec)} ${massUnit}; it replaces the target “${tgt.text}”. Ctrl+Z restores the target.`);
+                          }}
                         >
                           <LockOpen size={13} />
                         </button>
@@ -624,7 +648,10 @@ export function FormulationTable({
                 <AddMaterial
                   inputRef={addRef}
                   exclude={f.lines.map((l) => l.libraryId).filter(Boolean) as string[]}
-                  onPick={(chem) => apply({ ...f, lines: [...f.lines, newLine(chem)] })}
+                  onPick={(chem) => {
+                    apply({ ...f, lines: [...f.lines, newLine(chem)] });
+                    if (f.lines.some((x) => x.libraryId && x.libraryId === chem.id)) onNotice(`${chem.abbreviation || chem.name} is now listed twice. That is allowed (e.g. two additions), but check it is intended.`);
+                  }}
                   onCreate={onCreateMaterial}
                   onPasteRows={addRows}
                 />
@@ -685,7 +712,10 @@ export function FormulationTable({
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-3 w-3 rounded-sm bg-red-100 ring-1 ring-red-200" /> conflict
         </span>
-        <span className="ml-auto hidden md:inline">Enter/↑↓ move · Shift+↑↓ select rows, Ctrl+C copy · Alt+↑↓ reorder · paste cells from Excel · Ctrl+Z undo</span>
+        <span className="flex items-center gap-1">
+          <Lock size={12} className="text-sky-700" /> fixed when the batch size changes
+        </span>
+        <span className="ml-auto hidden md:inline">Enter/↑↓ move · Shift+click or Shift+↑↓ select, Ctrl+C copy · paste from Excel · Alt+↑↓ reorder · Ctrl+Z undo</span>
       </div>
     </div>
   );

@@ -108,7 +108,7 @@ function Workspace({ f }: { f: Formulation }) {
 
   useEffect(() => {
     if (!notice) return;
-    const t = setTimeout(() => setNotice(undefined), 6000);
+    const t = setTimeout(() => setNotice(undefined), notice && notice.length > 120 ? 12000 : 6000);
     return () => clearTimeout(t);
   }, [notice]);
 
@@ -273,7 +273,7 @@ function Workspace({ f }: { f: Formulation }) {
       {/* Reaction + targets: label column on the left, document-style properties */}
       <div className="mt-6">
         <PropRow label="Reaction" hint="Choose the chemistry to get equivalents, ratios and network predictions. Leave as a physical mixture for dilutions and blends.">
-          <ReactionControls f={f} apply={apply} />
+          <ReactionControls f={f} apply={apply} onNotice={setNotice} />
         </PropRow>
         <PropRow label="Targets" hint="What the formulation must satisfy. Amounts you do not fix yourself are calculated.">
           <TargetsSection
@@ -467,7 +467,23 @@ function Section({ id, title, subtitle, open, toggle, children }: { id: string; 
 
 // ------------------------------------------------------------------------------------------
 
-function ReactionControls({ f, apply }: { f: Formulation; apply: (f: Formulation) => void }) {
+function ReactionControls({ f, apply, onNotice }: { f: Formulation; apply: (f: Formulation) => void; onNotice: (s: string) => void }) {
+  /** Changing the chemistry must not silently reinterpret a functional-group ratio target. */
+  const changeModel = (r: ReactionSystem, modelId: string) => {
+    const before = getReactionModel(r.config);
+    const after = getReactionModel({ ...r.config, modelId });
+    const sideRefs = f.constraints.filter((c) => c.type === 'ratio' && JSON.stringify([c.num, c.den]).includes(`"reactionId":"${r.id}"`));
+    const g: Formulation = { ...f, reactions: f.reactions.map((x) => (x.id === r.id ? { ...x, config: { ...x.config, modelId }, conversion: undefined } : x)) };
+    if (!sideRefs.length) return apply(g);
+    const name = (m: typeof before) => m.ratioName ?? `${m.sideB?.label ?? 'B'} : ${m.sideA?.label ?? 'A'}`;
+    if (!after.sideA || !after.sideB) {
+      apply({ ...g, constraints: g.constraints.filter((c) => !sideRefs.includes(c)) });
+      onNotice(`${after.name} has no functional-group ratio, so the target “${name(before)} = ${sideRefs.map((c) => c.value).join(', ')}” was removed. Ctrl+Z restores it.`);
+      return;
+    }
+    apply(g);
+    onNotice(`Check the ratio target: “${sideRefs.map((c) => c.value).join(', ')}” was ${name(before)} and now means ${name(after)}. Ctrl+Z restores the previous reaction.`);
+  };
   const setR = (id: string, p: Partial<ReactionSystem>) => apply({ ...f, reactions: f.reactions.map((r) => (r.id === id ? { ...r, ...p } : r)) });
   const families = [...new Set(REACTION_MODELS.filter((m) => m.id !== 'none').map((m) => m.family))];
   const suggestions = f.reactions.every((r) => r.config.modelId === 'none') ? suggestReactions(f) : [];
@@ -491,7 +507,7 @@ function ReactionControls({ f, apply }: { f: Formulation; apply: (f: Formulation
               className="field w-auto min-w-[18rem] max-w-full"
               value={r.config.modelId}
               aria-label={multi ? `Reaction ${idx + 1}` : 'Reaction'}
-              onChange={(e) => setR(r.id, { config: { ...r.config, modelId: e.target.value }, conversion: undefined })}
+              onChange={(e) => changeModel(r, e.target.value)}
             >
               <option value="none">No reaction — physical mixture / dilution</option>
               {families.map((fam) => (

@@ -22,6 +22,12 @@ export interface Settings {
   columns?: Record<string, boolean>;
   /** Library ids marked as favourites. */
   favorites?: string[];
+  /** Backup reminder dismissed until this time (ISO). */
+  backupReminderSnoozedUntil?: string;
+  /** Weighing mode: tolerance for "on target" (% of the target amount). */
+  weighTolerancePct?: number;
+  /** Saved Projects: how the list is grouped. */
+  savedGroupBy?: 'project' | 'reaction' | 'series' | 'none';
 }
 
 export interface Database {

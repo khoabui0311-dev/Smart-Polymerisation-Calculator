@@ -183,6 +183,11 @@ export interface ValueConstraint {
   /** Line this constraint is attached to in the UI (if any). */
   ownerLineId?: string;
   label?: string;
+  /**
+   * Kept fixed when the batch size is changed (the user locked it). Ignored by the solver; it only
+   * decides which entered amounts a batch-size change may rescale.
+   */
+  fixed?: boolean;
 }
 
 /**
@@ -292,6 +297,8 @@ export interface Formulation {
   id: string;
   name: string;
   sampleId?: string;
+  /** Free-text project name used to group formulations (e.g. "VU vitrimers 2026"). */
+  project?: string;
   description?: string;
   reactions: ReactionSystem[];
   lines: FormulationLine[];
