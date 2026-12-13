@@ -10,11 +10,12 @@ import { createRequire } from 'node:module';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
 const { _electron: electron } = await import('playwright').catch(() => createRequire(import.meta.url)('playwright'));
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-const root = new URL('../', import.meta.url).pathname;
+const root = fileURLToPath(new URL('../', import.meta.url));
 const candidates = [
   process.env.POLYLAB_APP,
   join(root, 'release/linux-unpacked/polylab-ai'),
