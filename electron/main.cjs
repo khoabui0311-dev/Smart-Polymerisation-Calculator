@@ -124,6 +124,12 @@ app.on('second-instance', () => {
 
 app.whenReady().then(() => {
   // Offline by design: refuse any request that is not the app's own files.
+  // No spell-check: it would download dictionaries from the internet (the app is offline by design).
+  try {
+    session.defaultSession.setSpellCheckerEnabled(false);
+  } catch {
+    /* ignore */
+  }
   session.defaultSession.webRequest.onBeforeRequest((details, cb) => {
     const ok =
       /^(app|blob|data|devtools|chrome-extension):/.test(details.url) ||

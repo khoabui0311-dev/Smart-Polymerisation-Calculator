@@ -1,0 +1,47 @@
+/**
+ * Data preservation across install / upgrade / uninstall of the desktop app.
+ * Uses the app's REAL data folder (%APPDATA%\PolyLab AI on Windows) — run it on a CI runner or a test
+ * machine, not on a computer with data you care about.
+ *
+ *   POLYLAB_APP=<exe> node e2e/desktop-data.e2e.mjs seed    → creates a formulation named MARKER
+ *   POLYLAB_APP=<exe> node e2e/desktop-data.e2e.mjs check   → asserts that MARKER is still there
+ *
+ * The seed step only uses controls that exist since 1.2.0-rc.1, so it can seed with an older version
+ * and check with the new one (an upgrade test).
+ */
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+
+const { _electron: electron } = await import('playwright').catch(() => createRequire(import.meta.url)('playwright'));
+const mode = process.argv[2];
+const exe = process.env.POLYLAB_APP;
+assert.ok(exe, 'set POLYLAB_APP to the installed executable');
+assert.ok(mode === 'seed' || mode === 'check', 'usage: desktop-data.e2e.mjs seed|check');
+const MARKER = 'Upgrade persistence marker';
+
+const app = await electron.launch({ executablePath: exe, args: process.platform === 'linux' ? ['--no-sandbox'] : [] });
+try {
+  const win = await app.firstWindow();
+  win.setDefaultTimeout(15000);
+  win.on('dialog', (d) => d.accept());
+  await win.getByRole('navigation', { name: 'Main' }).waitFor();
+  const version = await app.evaluate(({ app }) => app.getVersion());
+  const userData = await app.evaluate(({ app }) => app.getPath('userData'));
+  console.log(`${mode}: PolyLab AI ${version}, data folder ${userData}`);
+  if (mode === 'seed') {
+    await win.getByRole('button', { name: /Vinylogous urethane vitrimer/ }).click();
+    await win.getByText('Ready to weigh.').waitFor();
+    await win.getByLabel('Formulation name').fill(MARKER);
+    await win.getByLabel('Formulation name').press('Enter');
+    await win.waitForTimeout(800);
+    console.log(`seeded “${MARKER}”`);
+  } else {
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Saved Projects' }).click();
+    await win.getByText(MARKER).first().waitFor();
+    await win.getByText(MARKER).first().click();
+    await win.getByText('Ready to weigh.').waitFor();
+    console.log(`found “${MARKER}” and it still calculates`);
+  }
+} finally {
+  await app.close().catch(() => {});
+}

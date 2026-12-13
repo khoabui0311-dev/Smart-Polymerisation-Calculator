@@ -1,5 +1,7 @@
 # Builds the Windows desktop app (installer + portable .exe) on a GitHub-hosted Windows runner,
-# runs the tests and the desktop smoke test against the packaged app, and uploads the files.
+# runs the tests and the desktop smoke test against the packaged app (also at 125 % and 150 % scaling),
+# then installs the previous release candidate, adds data, upgrades to this build with the new installer,
+# checks the data, uninstalls (data must stay), reinstalls, and starts the portable exe. Uploads the files.
 # Run it from the Actions tab ("Run workflow") or by pushing a tag such as v1.2.0-rc.1.
 name: Windows desktop build
 
@@ -12,11 +14,12 @@ on:
 
 permissions:
   contents: read
+  actions: read # to download the previous release candidate's installer for the upgrade test
 
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -41,6 +44,72 @@ jobs:
           npm i --no-save playwright@1
           npm run e2e:desktop
 
+      - name: Desktop smoke test at 125 % and 150 % display scaling
+        shell: pwsh
+        run: |
+          $env:POLYLAB_SCALE = '1.25'; npm run e2e:desktop; if ($LASTEXITCODE) { exit 1 }
+          $env:POLYLAB_SCALE = '1.5'; npm run e2e:desktop; if ($LASTEXITCODE) { exit 1 }
+
+      - name: Get the previous release candidate's installer (1.2.0-rc.1) for the upgrade test
+        id: prev
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 49156735913 --repo ${{ github.repository }} -n PolyLab-AI-windows -D prev
+          $f = Get-ChildItem prev/PolyLab-AI-Setup-*.exe | Select-Object -First 1
+          if (-not $f) { throw 'previous installer not found' }
+          "installer=$($f.FullName)" >> $env:GITHUB_OUTPUT
+
+      - name: Install, upgrade, uninstall, reinstall — data must be kept
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $new = (Get-ChildItem release/PolyLab-AI-Setup-*.exe | Select-Object -First 1).FullName
+          $old = '${{ steps.prev.outputs.installer }}'
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\PolyLab AI'
+          $exe = Join-Path $dir 'PolyLab AI.exe'
+          $data = Join-Path $env:APPDATA 'PolyLab AI'
+          function Install($installer) {
+            Start-Process -Wait -FilePath $installer -ArgumentList '/S'
+            for ($i = 0; $i -lt 60 -and -not (Test-Path $exe); $i++) { Start-Sleep 1 }
+            if (-not (Test-Path $exe)) { throw "not installed: $exe" }
+            Write-Host "installed $((Get-Item $exe).VersionInfo.ProductVersion) from $(Split-Path $installer -Leaf)"
+          }
+          if ($old) { Write-Host '== Upgrade test from 1.2.0-rc.1'; Install $old } else { Write-Host '== Previous installer unavailable: install this build twice instead (re-install, not a version upgrade)'; Install $new }
+          $env:POLYLAB_APP = $exe
+          node e2e/desktop-data.e2e.mjs seed; if ($LASTEXITCODE) { exit 1 }
+          Install $new
+          node e2e/desktop-data.e2e.mjs check; if ($LASTEXITCODE) { exit 1 }
+          npm run e2e:desktop; if ($LASTEXITCODE) { exit 1 }
+          Write-Host '== Uninstall'
+          Start-Process -Wait -FilePath (Join-Path $dir 'Uninstall PolyLab AI.exe') -ArgumentList '/S'
+          for ($i = 0; $i -lt 60 -and (Test-Path $exe); $i++) { Start-Sleep 1 }
+          if (Test-Path $exe) { throw 'uninstall did not remove the program' }
+          if (-not (Test-Path (Join-Path $data 'Local Storage'))) { throw "data folder removed by uninstall: $data" }
+          Write-Host "program removed; data folder kept: $data"
+          Write-Host '== Reinstall after uninstall'
+          Install $new
+          node e2e/desktop-data.e2e.mjs check; if ($LASTEXITCODE) { exit 1 }
+
+      - name: Portable exe starts, shows its window and uses the same data folder
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $portable = (Get-ChildItem release/PolyLab-AI-*-portable.exe | Select-Object -First 1).FullName
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $p = Start-Process -FilePath $portable -PassThru
+          $win = $null
+          for ($i = 0; $i -lt 90 -and -not $win; $i++) {
+            Start-Sleep 1
+            $win = Get-Process | Where-Object { $_.MainWindowTitle -like "PolyLab AI $version*" } | Select-Object -First 1
+          }
+          if (-not $win) { Get-Process | Where-Object { $_.Name -like 'PolyLab*' } | Format-Table Name, Id, MainWindowTitle; throw 'portable app window not found' }
+          Write-Host "portable running: $($win.Name) pid $($win.Id), window '$($win.MainWindowTitle)'"
+          Get-Process | Where-Object { $_.Name -like 'PolyLab*' } | Stop-Process -Force
+          if (-not (Test-Path (Join-Path $env:APPDATA 'PolyLab AI\Local Storage'))) { throw 'portable app did not use the data folder' }
+
       - name: Checksums
         shell: pwsh
         run: Get-ChildItem release/*.exe | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name } | Tee-Object release/SHA256SUMS.txt
@@ -57,5 +126,5 @@ jobs:
         if: always()
         with:
           name: desktop-smoke-screenshot
-          path: e2e/screenshots/desktop-window.png
+          path: e2e/screenshots/desktop-window*.png
           if-no-files-found: ignore

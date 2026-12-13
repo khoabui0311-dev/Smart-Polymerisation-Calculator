@@ -28,7 +28,9 @@ assert.ok(exe, 'packaged app not found — run `npm run desktop:dir` first');
 const userData = mkdtempSync(join(tmpdir(), 'polylab-desktop-'));
 const saveDir = mkdtempSync(join(tmpdir(), 'polylab-save-'));
 const env = { ...process.env, POLYLAB_TEST_USER_DATA: userData, POLYLAB_TEST_SAVE_DIR: saveDir };
-const args = process.platform === 'linux' ? ['--no-sandbox'] : [];
+// POLYLAB_SCALE=1.25 / 1.5 emulates Windows display scaling (125 % / 150 %).
+const scale = process.env.POLYLAB_SCALE;
+const args = [...(process.platform === 'linux' ? ['--no-sandbox'] : []), ...(scale ? [`--force-device-scale-factor=${scale}`] : [])];
 const steps = [];
 const errors = [];
 const step = async (name, fn) => {
@@ -61,8 +63,8 @@ try {
     // The app name decides the data folder (%APPDATA%\PolyLab AI on Windows).
     assert.equal(await app.evaluate(({ app }) => app.getName()), 'PolyLab AI');
     assert.ok(win.url().startsWith('app://polylab/'), win.url());
-    // Present in the header (hidden on narrow windows by the responsive layout, so check attachment).
-    await win.getByText('your data stay on this computer').waitFor({ state: 'attached' });
+    // The header shows where data are saved.
+    await win.getByTestId('save-state').getByText('Saved on this computer').waitFor({ state: 'attached' });
   });
 
   await step('page has no Node.js access (context isolation, sandbox)', async () => {
@@ -117,9 +119,37 @@ try {
     await win.getByText('Desktop persistence check').first().waitFor();
   });
 
+  await step('undo restore/reset brings back the data from before the restore', async () => {
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click();
+    await win.getByRole('button', { name: /Undo restore\/reset/ }).click();
+    await win.getByText('Previous data put back.').waitFor();
+  });
+
+  await step(`window fits the screen and the workspace has no horizontal overflow${scale ? ` at ${scale}× scaling` : ''}`, async () => {
+    const fit = await app.evaluate(({ BrowserWindow, screen }) => {
+      const w = BrowserWindow.getAllWindows()[0];
+      const b = w.getBounds();
+      const a = screen.getDisplayMatching(b).workArea;
+      return { b, a, scale: screen.getDisplayMatching(b).scaleFactor, max: w.isMaximized() };
+    });
+    console.log(`    window ${fit.b.width}×${fit.b.height} in work area ${fit.a.width}×${fit.a.height}, scale ${fit.scale}${fit.max ? ', maximised' : ''}`);
+    assert.ok(fit.b.width <= fit.a.width + 16 && fit.b.height <= fit.a.height + 16, JSON.stringify(fit));
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Formulations' }).click();
+    await win.getByRole('button', { name: /Epoxy–amine, off/ }).click();
+    await win.getByText('Ready to weigh.').waitFor();
+    const overflow = await win.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 0, `horizontal overflow ${overflow}px`);
+    // Dialogs open inside the window.
+    await win.getByRole('button', { name: 'Create series' }).click();
+    const box = await win.getByRole('dialog').boundingBox();
+    const vp = await win.evaluate(() => ({ w: innerWidth, h: innerHeight }));
+    assert.ok(box && box.x >= 0 && box.x + box.width <= vp.w, `dialog outside the window: ${JSON.stringify(box)} in ${JSON.stringify(vp)}`);
+    await win.keyboard.press('Escape');
+  });
+
   await step('screenshot of the desktop window', async () => {
     await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Formulations' }).click();
-    await win.screenshot({ path: join(root, 'e2e/screenshots/desktop-window.png') });
+    await win.screenshot({ path: join(root, `e2e/screenshots/desktop-window${scale ? `-scale${scale}` : ''}.png`) });
   });
 
   assert.deepEqual(errors, [], 'renderer errors:\n' + errors.join('\n'));
