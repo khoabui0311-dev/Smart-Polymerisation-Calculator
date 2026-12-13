@@ -119,9 +119,18 @@ export function planBlockPaste(
   startCol: string,
   editCols: string[],
   prefer?: string,
-): { entries: BlockEntry[]; ignored: number; invalid: number; materialRows: boolean; dependentRows: number; columns: string[]; rows: number } {
+): { entries: BlockEntry[]; ignored: number; invalid: number; materialRows: boolean; dependentRows: number; columns: string[]; rows: number; header: boolean } {
   const rows = text.replace(/\r/g, '').replace(/\n+$/, '').split('\n').map((r) => r.split('\t'));
-  const out = { entries: [] as BlockEntry[], ignored: 0, invalid: 0, materialRows: false, dependentRows: 0, columns: [] as string[], rows: rows.length };
+  // A header row (only text, followed by rows with numbers) is not data: drop it so that values land on the
+  // rows they were pasted next to, and use its column names when every one of them is recognised.
+  let headerCols: (string | undefined)[] | undefined;
+  const isText = (c: string) => c.trim() !== '' && Number.isNaN(num(c.trim()));
+  if (rows.length > 1 && rows[0].some((c) => c.trim()) && rows[0].every((c) => !c.trim() || isText(c)) && rows.slice(1).some((r) => r.some((c) => c.trim() && !isText(c)))) {
+    const head = rows.shift()!;
+    const mapped = head.map((h) => headerColumn(h));
+    if (mapped.every((m, j) => (m ? editCols.includes(m) : !head[j].trim()))) headerCols = mapped;
+  }
+  const out = { entries: [] as BlockEntry[], ignored: 0, invalid: 0, materialRows: false, dependentRows: 0, columns: [] as string[], rows: rows.length, header: rows.length < text.replace(/\n+$/, '').split('\n').length };
   const firstCells = rows.map((r) => r[0]?.trim() ?? '').filter(Boolean);
   if (firstCells.length && firstCells.filter((c) => Number.isNaN(num(c))).length > firstCells.length / 2) {
     out.materialRows = true;
@@ -132,7 +141,7 @@ export function planBlockPaste(
   rows.forEach((cells, k) => {
     const found: { col: string; v: number }[] = [];
     cells.forEach((raw, j) => {
-      const col = editCols[c0 + j];
+      const col = headerCols ? headerCols[j] : editCols[c0 + j];
       const t = raw.trim();
       if (!col) {
         if (t) out.ignored++;
@@ -158,4 +167,15 @@ export function planBlockPaste(
   });
   out.columns = editCols.filter((c) => cols.has(c));
   return out;
+}
+
+/** Column named by a pasted header cell ("Mass (g)", "wt%", "mmol", "Volume / mL"), if recognised. */
+export function headerColumn(h: string): string | undefined {
+  const t = h.trim().toLowerCase();
+  if (!t) return undefined;
+  if (/wt|%|percent|fraction/.test(t)) return 'wt';
+  if (/mmol|\bmol\b|moles?/.test(t)) return 'mmol';
+  if (/vol|\bml\b|\bl\b|µl|ul/.test(t)) return 'volume';
+  if (/mass|weight|amount|\bg\b|\bmg\b|\bkg\b|grams?/.test(t)) return 'mass';
+  return undefined;
 }

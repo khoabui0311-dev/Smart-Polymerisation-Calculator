@@ -122,3 +122,33 @@ describe('Block paste of several columns (dependent quantities are not independe
     expect(p.entries[0]).toEqual({ row: 0, col: 'wt', value: 10 });
   });
 });
+
+describe('planBlockPaste: header rows', () => {
+  const cols = ['mass', 'wt', 'mmol'];
+  it('a header row does not take the first material row', () => {
+    const p = planBlockPaste('Mass\twt%\n12\t70\n3\t25\n', 'mass', cols, 'mass');
+    expect(p.header).toBe(true);
+    expect(p.entries.map((e) => [e.row, e.col, e.value])).toEqual([
+      [0, 'mass', 12],
+      [1, 'mass', 3],
+    ]);
+    expect(p.invalid).toBe(0);
+  });
+  it('recognised header names choose the columns, whatever cell the paste starts in', () => {
+    const p = planBlockPaste('mmol\n5\n2,5\n', 'mass', cols);
+    expect(p.entries.map((e) => [e.row, e.col, e.value])).toEqual([
+      [0, 'mmol', 5],
+      [1, 'mmol', 2.5],
+    ]);
+  });
+  it('unrecognised header text is dropped, values stay positional', () => {
+    const p = planBlockPaste('Sample A\n1\n2\n', 'wt', cols);
+    expect(p.entries.map((e) => [e.row, e.col])).toEqual([
+      [0, 'wt'],
+      [1, 'wt'],
+    ]);
+  });
+  it('a lone text row is not mistaken for a header', () => {
+    expect(planBlockPaste('abc', 'mass', cols).header).toBe(false);
+  });
+});

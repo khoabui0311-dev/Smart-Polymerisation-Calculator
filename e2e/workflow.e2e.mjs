@@ -176,8 +176,8 @@ try {
     await page.getByText('Ready to weigh.').waitFor();
   });
 
-  await step('lock a calculated amount → redundancy explained, not silently changed', async () => {
-    await page.getByRole('button', { name: /^Lock / }).first().click();
+  await step('fix a calculated amount → redundancy explained, not silently changed', async () => {
+    await page.getByRole('button', { name: /^Fix / }).first().click();
     const s = await statusText();
     assert.ok(/same thing|cannot|Ready/.test(s), s);
     await page.getByRole('button', { name: 'Undo' }).click();
@@ -292,10 +292,13 @@ try {
     const after = await page.locator('tbody tr').count();
     assert.ok(before >= 14, `expected ≥ 14 rows, got ${before}`);
     assert.equal(after, before);
+    // Grouped by project by default; series grouping is one choice away and is remembered.
+    await page.getByText(/^Project: /).first().waitFor();
+    await page.getByLabel('Group by').selectOption('series');
     await page.getByText(/^Series: /).first().waitFor();
   });
 
-  await step('spreadsheet: paste a column of amounts, select rows with Shift+↓ and copy them', async () => {
+  await step('spreadsheet: paste a column of amounts, select cells (Shift+↓) or rows (row numbers) and copy them', async () => {
     await nav('Formulations');
     await page.getByRole('button', { name: 'Start quick calculation' }).click();
     await pasteInto('[aria-label="Add material"]', 'DGEBA\t1\tg\nIPDA\t1\tg\nDBU\t1\tg\n');
@@ -303,17 +306,23 @@ try {
     // Paste three cells from Excel into the mass column starting at row 1.
     await pasteInto('[data-cell="0:mass"]', '10\n2.5\n0.1\n');
     await page.waitForFunction(() => document.querySelector('[data-cell="total:mass"]')?.value.trim() === '12.6000');
-    // Select rows 1–2 and copy them as tab-separated text.
+    const copy = () =>
+      page.evaluate(() => {
+        const dt = new DataTransfer();
+        document.activeElement.dispatchEvent(new ClipboardEvent('copy', { clipboardData: dt, bubbles: true, cancelable: true }));
+        return dt.getData('text/plain');
+      });
+    // Shift+↓ from a cell selects a block of cells (like Excel); Ctrl+C copies just those values.
     await cell('0:mass').click();
     await page.keyboard.press('Shift+ArrowDown');
+    assert.equal(await page.locator('[data-cell][aria-selected="true"]').count(), 2);
+    assert.deepEqual((await copy()).trim().split('\n'), ['10.0000', '2.5000']);
+    // Clicking row numbers (Shift+click for a range) selects whole rows; Ctrl+C copies material and amounts.
+    await page.locator('tbody tr').nth(0).locator('td').first().click();
+    await page.locator('tbody tr').nth(1).locator('td').first().click({ modifiers: ['Shift'] });
     assert.equal(await page.locator('tr[aria-selected="true"]').count(), 2);
-    const copied = await page.evaluate(() => {
-      const dt = new DataTransfer();
-      document.activeElement.dispatchEvent(new ClipboardEvent('copy', { clipboardData: dt, bubbles: true, cancelable: true }));
-      return dt.getData('text/plain');
-    });
-    const rows = copied.trim().split('\n');
-    assert.equal(rows.length, 2, copied);
+    const rows = (await copy()).trim().split('\n');
+    assert.equal(rows.length, 2, rows.join('|'));
     assert.match(rows[0], /^DGEBA\t/);
     assert.match(rows[1], /^IPDA\t/);
   });

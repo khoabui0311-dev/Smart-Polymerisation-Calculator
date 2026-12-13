@@ -16,6 +16,7 @@
     "desktop": "npm run build && electron .",
     "desktop:win": "npm run build && electron-builder --win nsis portable --x64 --publish never",
     "desktop:dir": "npm run build && electron-builder --dir --publish never",
+    "e2e:walkthroughs": "node e2e/walkthroughs.e2e.mjs",
     "e2e:desktop": "node e2e/desktop.e2e.mjs"
   },
   "devDependencies": {

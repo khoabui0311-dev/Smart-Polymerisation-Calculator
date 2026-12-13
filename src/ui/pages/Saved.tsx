@@ -110,7 +110,7 @@ export function SavedPage() {
             <thead className="border-b border-slate-200">
               <tr>
                 <th className="th w-8"><span className="sr-only">Select</span></th>
-                <th className="th">Name</th>
+                <th className="th min-w-[16rem]">Name</th>
                 <th className="th">Sample ID</th>
                 {groupBy !== 'project' && <th className="th">Project</th>}
                 {groupBy !== 'reaction' && <th className="th">Reaction</th>}
@@ -259,7 +259,7 @@ function CompareModal({ ids, onClose }: { ids: string[]; onClose: () => void }) 
               ['mmol', 'mmol'],
             ] as const
           ).map(([b, t]) => (
-            <button key={b} role="radio" aria-checked={basis === b} className={`btn !py-1 ${basis === b ? '!border-teal-600 !bg-teal-50 text-teal-800' : ''}`} onClick={() => setBasis(b)}>
+            <button key={b} role="radio" aria-checked={basis === b} className={`${basis === b ? 'btn-primary' : 'btn'} !py-1`} onClick={() => setBasis(b)}>
               {t}
             </button>
           ))}

@@ -42,7 +42,7 @@ export function App() {
               </button>
             ))}
           </nav>
-          <span className="ml-auto whitespace-nowrap text-xs" role="status" aria-live="polite" title={`Data are stored only ${WHERE}; nothing is sent anywhere.`}>
+          <span className="ml-auto whitespace-nowrap text-xs" data-testid="save-state" title={`Data are stored only ${WHERE}; nothing is sent anywhere.`}>
             {saveError ? (
               <span className="font-medium text-red-700">Not saved</span>
             ) : savedAt ? (

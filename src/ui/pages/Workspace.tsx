@@ -214,24 +214,24 @@ function Workspace({ f }: { f: Formulation }) {
         <div className="min-w-0 flex-1">
           <h1 className="sr-only">{f.name}</h1>
           <TitleInput value={f.name} onCommit={(v) => apply({ ...f, name: v || 'Untitled formulation' })} />
-          <div className="mt-0.5 flex items-center gap-2 text-sm text-slate-500">
-            <label htmlFor="sample-id">Sample ID</label>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500">
+            <label htmlFor="sample-id" className="shrink-0 whitespace-nowrap">Sample ID</label>
             <input
               id="sample-id"
-              className="w-40 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 hover:border-slate-200 focus:border-teal-600 focus:bg-white focus:outline-none"
+              className="w-36 min-w-0 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 hover:border-slate-200 focus:border-teal-600 focus:bg-white focus:outline-none"
               defaultValue={f.sampleId ?? ''}
               placeholder="—"
               key={f.sampleId}
               onBlur={(e) => e.target.value !== (f.sampleId ?? '') && apply({ ...f, sampleId: e.target.value || undefined })}
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
             />
-            <label htmlFor="project" className="ml-3">
+            <label htmlFor="project" className="ml-3 shrink-0 whitespace-nowrap">
               Project
             </label>
             <input
               id="project"
               list="project-names"
-              className="w-48 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 hover:border-slate-200 focus:border-teal-600 focus:bg-white focus:outline-none"
+              className="w-44 min-w-0 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 hover:border-slate-200 focus:border-teal-600 focus:bg-white focus:outline-none"
               defaultValue={f.project ?? ''}
               placeholder="—"
               key={`p-${f.project}`}
