@@ -237,7 +237,13 @@ Defect found and fixed: the offline request filter also blocked the app's own fi
   Linux because Wine aborts in this container.
 - `.github/workflows/windows-build.yml` builds the installer and the portable `.exe` on `windows-latest`,
   runs type check + unit tests, launches the packaged `PolyLab AI.exe` with the desktop e2e (same 8 steps) and
-  uploads the `.exe` files with SHA-256 checksums. Result of the run for this release candidate: WINDOWS_CI_RESULT
+  uploads the `.exe` files with SHA-256 checksums. Result of the run for this release candidate: **passed** — run 49156735913 on commit `2220e53` (windows-latest): type check and 134 / 134 tests pass on
+  Windows; `PolyLab-AI-Setup-1.2.0-rc.1.exe` and `PolyLab-AI-1.2.0-rc.1-portable.exe` built; the packaged
+  `PolyLab AI.exe` passed all 8 desktop e2e steps (launch, title/version, no Node.js, offline, persistence across
+  restarts, backup → reset → restore). SHA-256: setup `fa36b323…121c8`, portable `7c8d863c…a28d37`
+  (full values in the artifact's `SHA256SUMS.txt`). Earlier runs failed on two test-script defects, fixed:
+  `URL.pathname` gives `/D:/…` on Windows; a header text hidden on the runner's 1024 × 768 screen (the window
+  now also fits small screens).
 
 **Not verified by a person on Windows:** installer wizard screens, Start-menu/desktop shortcuts, uninstall,
 SmartScreen behaviour (the executables are not code-signed, so Windows shows "Windows protected your PC" →

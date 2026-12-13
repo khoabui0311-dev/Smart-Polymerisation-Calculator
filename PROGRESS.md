@@ -16,7 +16,7 @@ first UI), v1.1.0 (UX redesign, see [UX_DESIGN.md](UX_DESIGN.md)).
 | `npm run e2e` (Chromium, production build) | 29 / 29 steps, 0 browser errors, 0 axe-core violations in 9 views |
 | Desktop e2e on the packaged Linux build (Xvfb) | 8 / 8 steps |
 | Windows portable `.exe` cross-built on Linux | built and inspected (x64 GUI, icon, version); not run |
-| Windows CI (`windows-build.yml`, windows-latest) | see VALIDATION_REPORT §6 |
+| Windows CI (`windows-build.yml`, windows-latest, commit 2220e53) | pass: 134 tests, installer + portable built, 8 / 8 desktop e2e steps on the packaged `.exe` |
 | Visual review of screenshots (1366×768, 1440×900, 1920×1080, desktop window) | no overflow; one noisy warning found and removed |
 
 Details: [VALIDATION_REPORT.md](VALIDATION_REPORT.md). Limitations and unverified items:

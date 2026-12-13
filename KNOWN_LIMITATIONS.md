@@ -2,8 +2,10 @@
 
 ## Not verified in this release candidate
 
-- **Windows execution was verified only by the automated Windows CI run** (`windows-build.yml`: build, unit
-  tests, launching the packaged `.exe` with the desktop smoke test). No person has used it on Windows yet:
+- **Windows execution was verified only by the automated Windows CI run** (`windows-build.yml` on
+  windows-latest: build, unit tests, launching the packaged `.exe` with the 8-step desktop smoke test — all pass).
+  The installer and the portable `.exe` were built there but not themselves run (the smoke test runs the unpacked
+  app that both contain). No person has used it on Windows yet:
   installer screens, shortcuts, uninstall, SmartScreen prompt, high-DPI displays and printing to a physical
   printer are unverified.
 - The executables are **not code-signed**; Windows SmartScreen warns on first start.
