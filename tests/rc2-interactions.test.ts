@@ -88,3 +88,37 @@ describe('Changing the batch size (P0: fixed amounts must never be rescaled)', (
     expect(r.ok && r.mode).toBe('new-batch');
   });
 });
+
+import { planBlockPaste } from '../src/ui/paste';
+describe('Block paste of several columns (dependent quantities are not independent constraints)', () => {
+  const cols = ['mass', 'wt', 'mmol'];
+  it('mass and wt% on the same row are reported as dependent; one value per material is used', () => {
+    const p = planBlockPaste('2\t60\n0.8\t30\n', 'mass', cols);
+    expect(p.dependentRows).toBe(2);
+    expect(p.columns).toEqual(['mass', 'wt']);
+    expect(p.entries).toEqual([
+      { row: 0, col: 'mass', value: 2 },
+      { row: 1, col: 'mass', value: 0.8 },
+    ]);
+  });
+  it('the user can choose the column to use instead', () => {
+    const p = planBlockPaste('2\t60\n0.8\t30\n', 'mass', cols, 'wt');
+    expect(p.entries.map((e) => [e.col, e.value])).toEqual([
+      ['wt', 60],
+      ['wt', 30],
+    ]);
+  });
+  it('a row with a value in only one column is not dependent; decimal commas are read', () => {
+    const p = planBlockPaste('1,5\t\n\t40\n', 'mass', cols);
+    expect(p.dependentRows).toBe(0);
+    expect(p.entries).toEqual([
+      { row: 0, col: 'mass', value: 1.5 },
+      { row: 1, col: 'wt', value: 40 },
+    ]);
+  });
+  it('pasting starting in the wt% column maps the first pasted column to wt%', () => {
+    const p = planBlockPaste('10\t0.5\n', 'wt', cols);
+    expect(p.columns).toEqual(['wt', 'mmol']);
+    expect(p.entries[0]).toEqual({ row: 0, col: 'wt', value: 10 });
+  });
+});

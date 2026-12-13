@@ -108,22 +108,29 @@ export interface BlockEntry {
 /**
  * Plan the paste of a rectangular block of cells (rows × tab-separated columns) into the
  * materials table, starting at column `startCol` of `editCols` (the visible editable columns,
- * left to right). Each material has exactly one entered amount, so per row only the first
- * non-empty number is used; further numbers in that row are counted as ignored. A block whose
- * first column is text (material names) is reported as `materialRows` so the caller can add
- * materials instead.
+ * left to right). Each material has exactly one entered amount: mass, wt %, mmol and volume of
+ * one material are mathematically dependent, so when a row carries numbers in several columns
+ * only one is used — the `prefer` column if that row has a value there, otherwise the first —
+ * and the row is reported in `dependentRows` so the caller can ask the user. A block whose first
+ * column is text (material names) is reported as `materialRows` so the caller can add materials.
  */
-export function planBlockPaste(text: string, startCol: string, editCols: string[]): { entries: BlockEntry[]; ignored: number; invalid: number; materialRows: boolean } {
+export function planBlockPaste(
+  text: string,
+  startCol: string,
+  editCols: string[],
+  prefer?: string,
+): { entries: BlockEntry[]; ignored: number; invalid: number; materialRows: boolean; dependentRows: number; columns: string[]; rows: number } {
   const rows = text.replace(/\r/g, '').replace(/\n+$/, '').split('\n').map((r) => r.split('\t'));
-  const out = { entries: [] as BlockEntry[], ignored: 0, invalid: 0, materialRows: false };
+  const out = { entries: [] as BlockEntry[], ignored: 0, invalid: 0, materialRows: false, dependentRows: 0, columns: [] as string[], rows: rows.length };
   const firstCells = rows.map((r) => r[0]?.trim() ?? '').filter(Boolean);
   if (firstCells.length && firstCells.filter((c) => Number.isNaN(num(c))).length > firstCells.length / 2) {
     out.materialRows = true;
     return out;
   }
   const c0 = Math.max(0, editCols.indexOf(startCol));
+  const cols = new Set<string>();
   rows.forEach((cells, k) => {
-    let used = false;
+    const found: { col: string; v: number }[] = [];
     cells.forEach((raw, j) => {
       const col = editCols[c0 + j];
       const t = raw.trim();
@@ -140,13 +147,15 @@ export function planBlockPaste(text: string, startCol: string, editCols: string[
         out.invalid++;
         return;
       }
-      if (used) {
-        out.ignored++;
-        return;
-      }
-      used = true;
-      out.entries.push({ row: k, col, value: v });
+      found.push({ col, v });
+      cols.add(col);
     });
+    if (!found.length) return;
+    if (found.length > 1) out.dependentRows++;
+    const use = found.find((x) => x.col === prefer) ?? found[0];
+    out.ignored += found.length - 1;
+    out.entries.push({ row: k, col: use.col, value: use.v });
   });
+  out.columns = editCols.filter((c) => cols.has(c));
   return out;
 }

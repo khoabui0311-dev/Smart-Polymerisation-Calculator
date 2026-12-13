@@ -1,11 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Lock, LockOpen, MoreHorizontal, Columns3, ClipboardCopy, Plus, ArrowUp, ArrowDown, Trash2, Settings2, Target, Check, Star, Replace } from 'lucide-react';
 import type { Chemical, Constraint, Formulation, Role } from '../../engine/types';
-import { C, formatSig, fromBase, groupRegistry, newLine, toBase, type CalculationResult } from '../../engine';
+import { C, calculate, formatSig, fromBase, groupRegistry, newLine, toBase, type CalculationResult } from '../../engine';
 import { roleLabel } from '../../io/export';
 import { useStore } from '../store';
 import { detectSpec } from '../specs';
-import { lineTargetText, type FriendlyStatus } from '../friendly';
+import { friendlyStatus, lineTargetText, type FriendlyStatus } from '../friendly';
 import { linesFromRows, parsePastedRows, planBlockPaste } from '../paste';
 import { catLabel, groupSummary } from '../pages/Library';
 import { MenuItem, Modal, Popover } from './ui';
@@ -74,6 +74,8 @@ function GridCell({
   onExtend,
   onFocusCell,
   onCopyRange,
+  onShiftClick,
+  selected,
   readOnly,
   placeholder,
 }: {
@@ -90,6 +92,8 @@ function GridCell({
   onExtend?: (dir: -1 | 1) => void;
   onFocusCell?: () => void;
   onCopyRange?: () => string | undefined;
+  onShiftClick?: () => void;
+  selected?: boolean;
   readOnly?: boolean;
   placeholder?: string;
 }) {
@@ -143,7 +147,14 @@ function GridCell({
       inputMode="decimal"
       readOnly={readOnly}
       placeholder={placeholder}
-      className={`num h-8 w-full min-w-[5.5rem] rounded-md border border-transparent bg-transparent px-2 text-right text-[13.5px] outline-none placeholder:text-amber-600/70 hover:border-slate-300 focus:border-teal-600 focus:bg-white focus:ring-2 focus:ring-teal-600/20 ${STATE_CLASS[state]} ${readOnly ? 'cursor-default hover:border-transparent' : ''} ${bad ? '!border-red-500 !bg-red-50' : ''}`}
+      className={`num h-8 w-full min-w-[5.5rem] rounded-md border border-transparent bg-transparent px-2 text-right text-[13.5px] outline-none placeholder:text-amber-600/70 hover:border-slate-300 focus:border-teal-600 focus:bg-white focus:ring-2 focus:ring-teal-600/20 ${STATE_CLASS[state]} ${readOnly ? 'cursor-default hover:border-transparent' : ''} ${selected ? '!bg-teal-100/70' : ''} ${bad ? '!border-red-500 !bg-red-50' : ''}`}
+      aria-selected={selected || undefined}
+      onMouseDown={(e) => {
+        if (e.shiftKey && onShiftClick) {
+          e.preventDefault();
+          onShiftClick();
+        }
+      }}
       value={editing ? text : display}
       onFocus={(e) => {
         if (readOnly) return;
@@ -309,28 +320,53 @@ export function FormulationTable({
         (r.created.length ? ` Not found in the library, created with unknown properties: ${r.created.map((c) => c.name).join(', ')}.` : ''),
     );
   };
-  const pasteBlock = (r0: number, col: EditCol, text: string) => {
-    const plan = planBlockPaste(text, col, editCols);
-    if (plan.materialRows) return addRows(text);
+  const COL_UNIT: Record<EditCol, string> = { mass: massUnit, wt: 'wt%', mmol: 'mmol', volume: 'mL' };
+  const COL_NAME: Record<EditCol, string> = { mass: 'Mass', wt: 'wt%', mmol: 'mmol', volume: 'Volume' };
+  /** Build the formulation a block paste would produce, and describe what it changes. */
+  const buildPaste = (r0: number, col: EditCol, text: string, prefer?: EditCol) => {
+    const plan = planBlockPaste(text, col, editCols, prefer);
     let g = f;
     let n = 0;
     let beyond = 0;
+    const changes: { name: string; before: string; after: string; risky: boolean }[] = [];
     for (const e of plan.entries) {
       const l = f.lines[r0 + e.row];
       if (!l) {
         beyond++;
         continue;
       }
+      const i = r0 + e.row;
+      const ent = entered[i];
+      const tgt = targets[i];
+      const before = ent ? `entered ${COL_NAME[ent]}` : tgt ? `target: ${tgt.text}` : 'calculated';
+      const after = e.value === undefined ? 'calculated (cleared)' : `${String(e.value)} ${COL_UNIT[e.col as EditCol]}`;
+      changes.push({ name: l.chemical.abbreviation || l.chemical.name, before, after, risky: !!(tgt && !ent) || (!!ent && ent !== e.col) });
       g = setOwn(l.id, e.col as EditCol, e.value, g);
       n++;
     }
-    apply(g);
+    return { g, plan, n, beyond, changes };
+  };
+  const [pastePreview, setPastePreview] = useState<{ r0: number; col: EditCol; text: string; prefer?: EditCol } | null>(null);
+  const applyPaste = (r0: number, col: EditCol, text: string, prefer?: EditCol) => {
+    const { g, plan, n, beyond } = buildPaste(r0, col, text, prefer);
+    apply(g); // one step: a single Ctrl+Z undoes the whole paste
     const notes = [
-      plan.ignored ? `${plan.ignored} extra value${plan.ignored === 1 ? '' : 's'} ignored — each material has one entered amount; the other columns are calculated` : '',
+      plan.ignored ? `${plan.ignored} dependent value${plan.ignored === 1 ? '' : 's'} not used (one amount per material)` : '',
       plan.invalid ? `${plan.invalid} non-numeric or negative cell${plan.invalid === 1 ? '' : 's'} skipped` : '',
       beyond ? `${beyond} row${beyond === 1 ? '' : 's'} below the last material skipped` : '',
     ].filter(Boolean);
-    onNotice(`Pasted ${n} value${n === 1 ? '' : 's'}.${notes.length ? ' ' + notes.join('; ') + '.' : ''}`);
+    onNotice(`Pasted ${n} value${n === 1 ? '' : 's'}${notes.length ? ' — ' + notes.join('; ') : ''}. Ctrl+Z undoes the whole paste.`);
+  };
+  const pasteBlock = (r0: number, col: EditCol, text: string) => {
+    const plan = planBlockPaste(text, col, editCols);
+    if (plan.materialRows) return addRows(text);
+    const { g, changes } = buildPaste(r0, col, text);
+    const wasSolved = res.solve.status === 'solved';
+    const willSolve = calculate(g).solve.status === 'solved';
+    // Ask first when values depend on each other, when targets would be replaced, or when the
+    // paste would turn a ready formulation into one that cannot be calculated.
+    if (plan.dependentRows || changes.some((c) => c.risky) || (wasSolved && !willSolve)) return setPastePreview({ r0, col, text });
+    applyPaste(r0, col, text);
   };
 
   const [replacing, setReplacing] = useState<string | null>(null);
@@ -346,15 +382,33 @@ export function FormulationTable({
     setReplacing(null);
   };
 
-  // Row range selection (Shift+↑/↓ or Shift+click on the row number) for copying several rows.
-  const [sel, setSel] = useState<{ a: number; b: number } | null>(null);
+  // Selection for copying: whole rows (Shift+click on the row number) or a rectangle of cells
+  // (Shift+click on a cell, or Shift+↑/↓ from the focused cell).
+  const [sel, setSel] = useState<{ a: number; b: number; ca?: EditCol; cb?: EditCol } | null>(null);
+  const anchor = useRef<{ row: number; col: EditCol } | null>(null);
   const extending = useRef(false);
-  const inSel = (i: number) => !!sel && i >= Math.min(sel.a, sel.b) && i <= Math.max(sel.a, sel.b);
-  const extend = (i: number, d: -1 | 1, col: string) => {
+  const rowLo = sel ? Math.min(sel.a, sel.b) : -1;
+  const rowHi = sel ? Math.max(sel.a, sel.b) : -1;
+  const selCols = (): EditCol[] => {
+    if (!sel?.ca || !sel.cb) return [];
+    const i0 = editCols.indexOf(sel.ca);
+    const i1 = editCols.indexOf(sel.cb);
+    return editCols.slice(Math.min(i0, i1), Math.max(i0, i1) + 1);
+  };
+  const inSel = (i: number) => !!sel && !sel.ca && i >= rowLo && i <= rowHi;
+  const inSelCell = (i: number, col: EditCol) => !!sel?.ca && i >= rowLo && i <= rowHi && selCols().includes(col) && (sel.a !== sel.b || sel.ca !== sel.cb);
+  const extend = (i: number, d: -1 | 1, col: EditCol) => {
     const j = Math.min(Math.max(i + d, 0), f.lines.length - 1);
-    setSel((s) => ({ a: s ? s.a : i, b: j }));
+    const an = anchor.current ?? { row: i, col };
+    setSel({ a: an.row, b: j, ca: an.col, cb: col });
     extending.current = true;
     focusCell(j, col);
+  };
+  const shiftClick = (i: number, col: EditCol) => {
+    const an = anchor.current ?? { row: i, col };
+    setSel({ a: an.row, b: i, ca: an.col, cb: col });
+    extending.current = true;
+    focusCell(i, col);
   };
   const rowValues = (i: number) => {
     const a = ev?.lines[i];
@@ -362,13 +416,27 @@ export function FormulationTable({
     const meq = a ? Object.values(a.eq).reduce((s2, e) => s2 + (e.A ?? 0) + (e.B ?? 0) + (e.poly ?? 0) + (e.cta ?? 0), 0) * 1000 : undefined;
     return [l.chemical.abbreviation || l.chemical.name, masses ? fromBase(masses[i], massUnit).toFixed(massDec) : '', a ? a.wtPercentTotal.toFixed(3) : '', a?.moles !== undefined ? formatSig(a.moles * 1000, 6) : '', meq ? formatSig(meq, 6) : ''];
   };
+  const cellText = (i: number, col: EditCol): string => {
+    const a = ev?.lines[i];
+    if (col === 'mass') return masses ? fromBase(masses[i], massUnit).toFixed(massDec) : '';
+    if (col === 'wt') return a ? a.wtPercentTotal.toFixed(3) : '';
+    if (col === 'mmol') return a?.moles !== undefined ? formatSig(a.moles * 1000, 6) : '';
+    return a?.volume !== undefined ? formatSig(a.volume, 6) : '';
+  };
   const copyRange = (): string | undefined => {
-    if (!sel || sel.a === sel.b) return undefined;
-    const lo = Math.min(sel.a, sel.b);
-    const hi = Math.max(sel.a, sel.b);
+    if (!sel) return undefined;
+    if (sel.ca) {
+      const cols = selCols();
+      if (sel.a === sel.b && cols.length < 2) return undefined;
+      const rows = [];
+      for (let i = rowLo; i <= rowHi; i++) rows.push(cols.map((c) => cellText(i, c)).join('\t'));
+      onNotice(`Copied ${rowHi - rowLo + 1} × ${cols.length} cells (${cols.map((c) => COL_NAME[c]).join(', ')}).`);
+      return rows.join('\n');
+    }
+    if (sel.a === sel.b) return undefined;
     const rows = [];
-    for (let i = lo; i <= hi; i++) rows.push(rowValues(i).join('\t'));
-    onNotice(`Copied ${hi - lo + 1} rows (material, mass ${massUnit}, wt%, mmol, meq).`);
+    for (let i = rowLo; i <= rowHi; i++) rows.push(rowValues(i).join('\t'));
+    onNotice(`Copied ${rowHi - rowLo + 1} rows (material, mass ${massUnit}, wt%, mmol, meq).`);
     return rows.join('\n');
   };
 
@@ -489,14 +557,19 @@ export function FormulationTable({
                     if (replaced) onNotice(`${l.chemical.abbreviation || l.chemical.name}: the target “${replaced}” was replaced by the amount you typed. Ctrl+Z restores the target.`);
                   }}
                   onNav={(d) => focusCell(d === 'down' ? i + 1 : i - 1, col)}
-                  onPasteColumn={(text) => pasteBlock(i, col, text)}
+                  onPasteColumn={(text) => (inSelCell(i, col) ? pasteBlock(rowLo, selCols()[0], text) : pasteBlock(i, col, text))}
                   onMoveRow={(d) => moveRow(i, d, col)}
                   onExtend={(d) => extend(i, d, col)}
                   onFocusCell={() => {
-                    if (!extending.current) setSel(null);
+                    if (!extending.current) {
+                      setSel(null);
+                      anchor.current = { row: i, col };
+                    }
                     extending.current = false;
                   }}
                   onCopyRange={copyRange}
+                  onShiftClick={() => shiftClick(i, col)}
+                  selected={inSelCell(i, col)}
                 />
               );
               return (
@@ -693,6 +766,20 @@ export function FormulationTable({
           </tfoot>
         </table>
       </div>
+      {pastePreview && (
+        <PastePreview
+          info={buildPaste(pastePreview.r0, pastePreview.col, pastePreview.text, pastePreview.prefer)}
+          current={res.solve.status === 'solved'}
+          prefer={pastePreview.prefer}
+          colName={COL_NAME}
+          onPrefer={(c) => setPastePreview({ ...pastePreview, prefer: c })}
+          onCancel={() => setPastePreview(null)}
+          onApply={() => {
+            applyPaste(pastePreview.r0, pastePreview.col, pastePreview.text, pastePreview.prefer);
+            setPastePreview(null);
+          }}
+        />
+      )}
       {replacing && (
         <Modal title={`Replace ${f.lines.find((x) => x.id === replacing)?.chemical.name ?? ''}`} onClose={() => setReplacing(null)}>
           <p className="mb-3 text-sm text-slate-600">The row keeps its position, role and amount or target; only the material changes. Useful for substitutions (e.g. one diamine for another).</p>
@@ -875,5 +962,91 @@ function AddMaterial({
         </div>
       )}
     </div>
+  );
+}
+
+function PastePreview({
+  info,
+  prefer,
+  colName,
+  onPrefer,
+  onCancel,
+  onApply,
+}: {
+  info: { g: Formulation; plan: ReturnType<typeof planBlockPaste>; n: number; beyond: number; changes: { name: string; before: string; after: string; risky: boolean }[] };
+  current: boolean;
+  prefer?: EditCol;
+  colName: Record<EditCol, string>;
+  onPrefer: (c: EditCol) => void;
+  onCancel: () => void;
+  onApply: () => void;
+}) {
+  const after = useMemo(() => {
+    const r = calculate(info.g);
+    return friendlyStatus(info.g, r);
+  }, [info.g]);
+  const dep = info.plan.dependentRows > 0 && info.plan.columns.length > 1;
+  const chosen = (prefer ?? info.plan.columns[0]) as EditCol;
+  return (
+    <Modal title="Check the paste before applying it" onClose={onCancel} wide>
+      <div className="space-y-4 text-sm">
+        <p className="text-slate-600">
+          {info.plan.rows} row{info.plan.rows === 1 ? '' : 's'} × {Math.max(1, info.plan.columns.length)} column{info.plan.columns.length === 1 ? '' : 's'} ({info.plan.columns.map((c) => colName[c as EditCol]).join(', ')}). Nothing has been changed yet.
+        </p>
+        {dep && (
+          <fieldset className="rounded-md bg-amber-50 p-3 text-amber-900">
+            <legend className="sr-only">Column to use</legend>
+            <p className="mb-2">
+              {info.plan.columns.map((c) => colName[c as EditCol]).join(' and ')} describe the same amount of a material, so only one can be entered per material — the others follow from it. Use:
+            </p>
+            <div className="flex flex-wrap gap-4">
+              {info.plan.columns.map((c) => (
+                <label key={c} className="flex items-center gap-1.5">
+                  <input type="radio" name="paste-col" checked={chosen === c} onChange={() => onPrefer(c as EditCol)} /> {colName[c as EditCol]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        <table className="w-full text-left">
+          <thead className="text-xs text-slate-500">
+            <tr>
+              <th className="py-1 font-medium">Material</th>
+              <th className="py-1 font-medium">Now</th>
+              <th className="py-1 font-medium">After paste</th>
+            </tr>
+          </thead>
+          <tbody>
+            {info.changes.map((c, k) => (
+              <tr key={k} className="border-t border-slate-100">
+                <td className="py-1 font-medium">{c.name}</td>
+                <td className={`py-1 ${c.risky ? 'text-amber-800' : 'text-slate-600'}`}>{c.before}</td>
+                <td className="num py-1">{c.after}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {info.changes.some((c) => c.risky) && <p className="text-amber-800">Highlighted rows lose their current target or entry.</p>}
+        {(info.beyond > 0 || info.plan.invalid > 0) && (
+          <p className="text-slate-600">
+            {info.beyond > 0 && `${info.beyond} row${info.beyond === 1 ? '' : 's'} below the last material will be skipped. `}
+            {info.plan.invalid > 0 && `${info.plan.invalid} non-numeric or negative cell${info.plan.invalid === 1 ? '' : 's'} will be skipped.`}
+          </p>
+        )}
+        <div className={`rounded-md p-3 ${after.tone === 'ok' ? 'bg-emerald-50 text-emerald-900' : after.tone === 'error' ? 'bg-red-50 text-red-900' : 'bg-amber-50 text-amber-900'}`}>
+          <span className="font-medium">Result after the paste: </span>
+          {after.title}
+          {after.tone === 'error' && ' You can still apply it and then remove a target, or cancel.'}
+        </div>
+        <div className="flex justify-end gap-2">
+          <button className="btn" onClick={onCancel}>
+            Cancel
+          </button>
+          <button className="btn-primary" onClick={onApply}>
+            Apply paste
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }
