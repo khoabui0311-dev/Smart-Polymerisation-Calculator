@@ -459,7 +459,7 @@ export function HistoryTab({ f, commit }: { f: Formulation; commit: (f: Formulat
           <th className="th">Saved</th>
           <th className="th">Note</th>
           <th className="th">Components</th>
-          <th className="th"></th>
+          <th className="th"><span className="sr-only">Actions</span></th>
         </tr>
       </thead>
       <tbody className="divide-y divide-slate-100">

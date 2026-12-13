@@ -35,7 +35,7 @@ export function App() {
               </button>
             ))}
           </nav>
-          <span className="ml-auto hidden text-xs text-slate-400 lg:inline">Local-first · your data stays in this browser</span>
+          <span className="ml-auto hidden text-xs text-slate-500 lg:inline">Local-first · your data stays in this browser</span>
         </div>
       </header>
       <main className="min-w-0" id="main">

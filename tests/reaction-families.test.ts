@@ -6,6 +6,7 @@
  */
 import { C, calculate, getReactionModel } from '../src/engine';
 import { add, chem, close, form } from './helpers';
+import { assumptions } from '../src/ui/friendly';
 
 type Secs = { items: { key: string; value?: number; text?: string }[] }[] | undefined;
 const item = (secs: Secs, key: string) => secs?.flatMap((s) => s.items).find((i) => i.key === key);
@@ -132,6 +133,10 @@ describe('Thiol–ene and thiol–yne', () => {
     f.constraints.push(C.batch('reactive', 10), C.stoich(f.reactions[0].id, 'B', 1));
     const r = calculate(f);
     expect(r.reactions![0].warnings.join(' ')).toMatch(/homopolymeri/i);
+    // The warning reaches the always-visible assumptions line, ahead of ordinary assumptions.
+    const a = assumptions(f, r);
+    expect(a[0].warn).toBe(true);
+    expect(a[0].text).toMatch(/homopolymeri/i);
   });
   it('thiol–yne: one alkyne consumes two thiols; 1,7-octadiyne + EDDET at SH : yne sites = 1, p_c = 1/√3', () => {
     const mY = 106.17;

@@ -96,15 +96,49 @@ export function TextField({ value, onCommit, placeholder, className = 'field', a
   );
 }
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function Modal({ title, onClose, children, wide, footer }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const before = document.activeElement as HTMLElement | null;
+    // Move focus into the dialog unless a field inside already took it (autoFocus).
+    if (box.current && !box.current.contains(document.activeElement)) {
+      const first = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)].find((el) => el.getAttribute('aria-label') !== 'Close');
+      (first ?? box.current).focus();
+    }
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        // a menu or listbox inside the dialog closes first
+        if (box.current?.querySelector('[role="menu"], [role="listbox"]')) return;
+        closeRef.current();
+      }
+      if (e.key === 'Tab' && box.current) {
+        // keep keyboard focus inside the dialog
+        const els = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+        if (!els.length) return;
+        const first = els[0];
+        const last = els[els.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
     window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener('keydown', k);
+      if (before && document.contains(before)) before.focus();
+    };
+  }, []);
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 pt-[6vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className={`card w-full ${wide ? 'max-w-4xl' : 'max-w-xl'} flex max-h-[88vh] flex-col`}>
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={`card w-full ${wide ? 'max-w-4xl' : 'max-w-xl'} flex max-h-[88vh] flex-col outline-none`}>
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
           <h2 className="text-base font-semibold text-slate-800">{title}</h2>
           <button className="btn-ghost" onClick={onClose} aria-label="Close">
@@ -189,6 +223,7 @@ export function Popover({
   className = 'btn-ghost',
   label,
   panelClass = 'w-64',
+  panelRole = 'menu',
 }: {
   button: ReactNode;
   children: ReactNode | ((close: () => void) => ReactNode);
@@ -196,28 +231,46 @@ export function Popover({
   className?: string;
   label?: string;
   panelClass?: string;
+  /** "menu" for lists of actions (arrow-key navigation), "dialog" for small forms such as checkboxes. */
+  panelRole?: 'menu' | 'dialog';
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
+    const items = () => [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled]), [role="menu"] input, [role="dialog"] input') ?? [])];
+    requestAnimationFrame(() => items()[0]?.focus());
     const down = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+        btn.current?.focus();
+      }
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && ref.current?.contains(document.activeElement)) {
+        const list = items();
+        const k = list.indexOf(document.activeElement as HTMLElement);
+        if (k < 0 || (document.activeElement as HTMLElement).tagName === 'INPUT' && (document.activeElement as HTMLInputElement).type !== 'checkbox') return;
+        e.preventDefault();
+        list[(k + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus();
+      }
+    };
     document.addEventListener('mousedown', down);
-    document.addEventListener('keydown', key);
+    document.addEventListener('keydown', key, true);
     return () => {
       document.removeEventListener('mousedown', down);
-      document.removeEventListener('keydown', key);
+      document.removeEventListener('keydown', key, true);
     };
   }, [open]);
   const close = () => setOpen(false);
   return (
     <div className="relative inline-block" ref={ref}>
-      <button type="button" className={className} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label}>
+      <button ref={btn} type="button" className={className} onClick={() => setOpen(!open)} aria-haspopup={panelRole} aria-expanded={open} aria-label={label} title={label}>
         {button}
       </button>
       {open && (
-        <div role="menu" className={`absolute z-40 mt-1 rounded-lg border border-slate-200 bg-white p-1 shadow-lg ${align === 'right' ? 'right-0' : 'left-0'} ${panelClass}`}>
+        <div role={panelRole} aria-label={label} className={`absolute z-40 mt-1 rounded-lg border border-slate-200 bg-white p-1 shadow-lg ${align === 'right' ? 'right-0' : 'left-0'} ${panelClass}`}>
           {typeof children === 'function' ? children(close) : children}
         </div>
       )}

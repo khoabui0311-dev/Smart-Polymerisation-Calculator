@@ -114,7 +114,7 @@ export function TargetsSection({
                 </>
               )}
               <span className="flex-1" />
-              <button className="rounded p-1 text-slate-400 opacity-0 hover:bg-slate-100 hover:text-red-600 focus:opacity-100 group-hover:opacity-100" onClick={() => remove(c.id)} aria-label={`Remove ${t.label}`} title="Remove target">
+              <button className="rounded p-1 text-slate-500 opacity-0 hover:bg-slate-100 hover:text-red-600 focus:opacity-100 group-hover:opacity-100" onClick={() => remove(c.id)} aria-label={`Remove ${t.label}`} title="Remove target">
                 <X size={15} />
               </button>
             </div>

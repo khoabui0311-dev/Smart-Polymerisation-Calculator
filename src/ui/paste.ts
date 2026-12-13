@@ -96,3 +96,57 @@ export function linesFromRows(lib: Chemical[], rows: PastedRow[]): { lines: Form
   }
   return { lines, constraints, created };
 }
+
+export interface BlockEntry {
+  /** Row offset from the cell the block was pasted into. */
+  row: number;
+  col: string;
+  /** undefined = empty cell (clears that column's entry). */
+  value: number | undefined;
+}
+
+/**
+ * Plan the paste of a rectangular block of cells (rows × tab-separated columns) into the
+ * materials table, starting at column `startCol` of `editCols` (the visible editable columns,
+ * left to right). Each material has exactly one entered amount, so per row only the first
+ * non-empty number is used; further numbers in that row are counted as ignored. A block whose
+ * first column is text (material names) is reported as `materialRows` so the caller can add
+ * materials instead.
+ */
+export function planBlockPaste(text: string, startCol: string, editCols: string[]): { entries: BlockEntry[]; ignored: number; invalid: number; materialRows: boolean } {
+  const rows = text.replace(/\r/g, '').replace(/\n+$/, '').split('\n').map((r) => r.split('\t'));
+  const out = { entries: [] as BlockEntry[], ignored: 0, invalid: 0, materialRows: false };
+  const firstCells = rows.map((r) => r[0]?.trim() ?? '').filter(Boolean);
+  if (firstCells.length && firstCells.filter((c) => Number.isNaN(num(c))).length > firstCells.length / 2) {
+    out.materialRows = true;
+    return out;
+  }
+  const c0 = Math.max(0, editCols.indexOf(startCol));
+  rows.forEach((cells, k) => {
+    let used = false;
+    cells.forEach((raw, j) => {
+      const col = editCols[c0 + j];
+      const t = raw.trim();
+      if (!col) {
+        if (t) out.ignored++;
+        return;
+      }
+      if (t === '') {
+        if (cells.length === 1) out.entries.push({ row: k, col, value: undefined });
+        return;
+      }
+      const v = num(t);
+      if (!Number.isFinite(v) || v < 0) {
+        out.invalid++;
+        return;
+      }
+      if (used) {
+        out.ignored++;
+        return;
+      }
+      used = true;
+      out.entries.push({ row: k, col, value: v });
+    });
+  });
+  return out;
+}

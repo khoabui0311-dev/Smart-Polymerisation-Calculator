@@ -88,7 +88,7 @@ export function SavedPage() {
           <table className="w-full text-sm">
             <thead className="border-b border-slate-200">
               <tr>
-                <th className="th w-8"></th>
+                <th className="th w-8"><span className="sr-only">Select</span></th>
                 <th className="th">Name</th>
                 <th className="th">Sample ID</th>
                 <th className="th">Reaction</th>
@@ -96,7 +96,7 @@ export function SavedPage() {
                 <th className="th">Versions</th>
                 <th className="th">Lab records</th>
                 <th className="th">Updated</th>
-                <th className="th"></th>
+                <th className="th"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">

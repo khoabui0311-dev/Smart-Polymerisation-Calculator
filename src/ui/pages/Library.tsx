@@ -109,7 +109,7 @@ export function LibraryPage() {
       {msg && <div className="mb-3 rounded-md bg-slate-50 px-3 py-2 text-sm">{msg}</div>}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative">
-          <Search size={15} className="absolute left-2.5 top-2.5 text-slate-400" />
+          <Search size={15} className="absolute left-2.5 top-2.5 text-slate-500" />
           <input className="field w-72 pl-8" placeholder="Search name, abbreviation, CAS, type…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search library" autoFocus />
         </div>
         <div className="flex rounded-md bg-slate-100 p-0.5 text-sm" role="tablist">
@@ -141,13 +141,13 @@ export function LibraryPage() {
           <table className="w-full text-sm">
             <thead className="border-b border-slate-200">
               <tr>
-                <th className="th w-8"></th>
+                <th className="th w-8"><span className="sr-only">Favourite</span></th>
                 <th className="th">Name</th>
                 <th className="th">Type</th>
                 <th className="th text-right">M (g/mol)</th>
                 <th className="th text-right">ρ (g/mL)</th>
                 <th className="th">Functional groups</th>
-                <th className="th"></th>
+                <th className="th"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -162,13 +162,13 @@ export function LibraryPage() {
                     <button className="text-left" onClick={() => setEditing(structuredClone(c))}>
                       <span className="font-medium text-slate-900">{c.abbreviation || c.name}</span>
                       {c.abbreviation && <span className="ml-2 text-slate-500">{c.name}</span>}
-                      {c.cas && <span className="ml-2 text-xs text-slate-400">{c.cas}</span>}
+                      {c.cas && <span className="ml-2 text-xs text-slate-500">{c.cas}</span>}
                     </button>
                   </td>
                   <td className="td text-slate-600">{catLabel(c.category)}</td>
                   <td className="td num text-right">{c.mn ? `Mn ${formatSig(c.mn, 5)}` : c.mw ? formatSig(c.mw, 6) : <span className="text-amber-700">unknown</span>}</td>
-                  <td className="td num text-right">{c.density ?? <span className="text-slate-400">—</span>}</td>
-                  <td className="td text-slate-600">{groupSummary(c, reg) || <span className="text-slate-400">—</span>}</td>
+                  <td className="td num text-right">{c.density ?? <span className="text-slate-500">—</span>}</td>
+                  <td className="td text-slate-600">{groupSummary(c, reg) || <span className="text-slate-500">—</span>}</td>
                   <td className="td whitespace-nowrap text-right opacity-60 group-hover:opacity-100">
                     <button className="btn-ghost" title="Edit" aria-label={`Edit ${c.name}`} onClick={() => setEditing(structuredClone(c))}>
                       <Pencil size={15} />
@@ -404,7 +404,7 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title }: { chemical
                       </>
                     )}
                     <td>
-                      <button className="btn-ghost text-slate-400 hover:text-red-600" onClick={() => set({ groups: c.groups.filter((_, k) => k !== i) })} aria-label="Remove group">
+                      <button className="btn-ghost text-slate-500 hover:text-red-600" onClick={() => set({ groups: c.groups.filter((_, k) => k !== i) })} aria-label="Remove group">
                         <Trash2 size={14} />
                       </button>
                     </td>
@@ -473,7 +473,7 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title }: { chemical
       <div className="mt-5 border-t border-slate-100 pt-3">
         <button className="flex items-center gap-1.5 text-sm font-semibold text-slate-700" onClick={() => setMore(!more)} aria-expanded={more}>
           <ChevronRight size={15} className={`transition-transform ${more ? 'rotate-90' : ''}`} /> More properties
-          <span className="font-normal text-slate-400">— structure, Mw, solids content, AHEW, latent catalyst, supplier, sources{moreSet ? ` (${moreSet} set)` : ''}</span>
+          <span className="font-normal text-slate-500">— structure, Mw, solids content, AHEW, latent catalyst, supplier, sources{moreSet ? ` (${moreSet} set)` : ''}</span>
         </button>
         {more && (
           <div className="mt-3 grid gap-x-4 gap-y-3 md:grid-cols-4">

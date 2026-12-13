@@ -137,3 +137,37 @@ describe('chemical library CSV', () => {
     expect(r.skipped.join(' ')).toMatch(/unknown functional group/);
   });
 });
+
+import { planBlockPaste } from '../src/ui/paste';
+describe('block paste into the materials table', () => {
+  const cols = ['mass', 'wt', 'mmol'];
+  it('a column of numbers fills one column downwards', () => {
+    const p = planBlockPaste('10\n2.3\n0,5\n', 'mass', cols);
+    expect(p.entries).toEqual([
+      { row: 0, col: 'mass', value: 10 },
+      { row: 1, col: 'mass', value: 2.3 },
+      { row: 2, col: 'mass', value: 0.5 },
+    ]);
+  });
+  it('a two-column block uses the first number of each row and reports the rest as ignored', () => {
+    const p = planBlockPaste('10\t80\n\t20\n', 'mass', cols);
+    expect(p.entries).toEqual([
+      { row: 0, col: 'mass', value: 10 },
+      { row: 1, col: 'wt', value: 20 },
+    ]);
+    expect(p.ignored).toBe(1);
+  });
+  it('starting in a middle column maps to the columns to its right; overflow is ignored', () => {
+    const p = planBlockPaste('\t\t5', 'wt', cols);
+    expect(p.entries).toEqual([]);
+    expect(p.ignored).toBe(1);
+  });
+  it('rows starting with names are recognised as materials to add', () => {
+    expect(planBlockPaste('DGEBA\t10\nIPDA\t2.3', 'mass', cols).materialRows).toBe(true);
+  });
+  it('negative or non-numeric cells are skipped, never guessed', () => {
+    const p = planBlockPaste('-1\nabc\n3', 'mass', cols);
+    expect(p.entries).toEqual([{ row: 2, col: 'mass', value: 3 }]);
+    expect(p.invalid).toBe(2);
+  });
+});

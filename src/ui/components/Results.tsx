@@ -84,7 +84,7 @@ export function ResultList({ sections, sig = 4 }: { sections: ResultSection[]; s
                   <dt className="min-w-0 text-slate-600">
                     {it.label}
                     {mark && <span className={`ml-1.5 text-[11px] ${mark.cls}`}>{mark.text}</span>}
-                    {it.note && <div className="text-xs leading-tight text-slate-400">{it.note}</div>}
+                    {it.note && <div className="text-xs leading-tight text-slate-500">{it.note}</div>}
                   </dt>
                   <dd className={`num shrink-0 text-right font-medium text-slate-900 ${it.text ? 'max-w-[55%] text-xs font-normal text-slate-700' : ''}`}>{fmtItem(it, sig)}</dd>
                 </div>

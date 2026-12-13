@@ -185,7 +185,7 @@ function Workspace({ f }: { f: Formulation }) {
         <button className="btn-ghost -ml-1.5 text-slate-500" onClick={() => navigate({ page: 'home' })}>
           <ArrowLeft size={15} /> Formulations
         </button>
-        <div className="flex items-center gap-1 text-xs text-slate-400">
+        <div className="flex items-center gap-1 text-xs text-slate-500">
           <span className="mr-2 hidden sm:inline">Saved automatically</span>
           <button className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
             <Undo2 size={17} />
@@ -197,6 +197,7 @@ function Workspace({ f }: { f: Formulation }) {
       </div>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
+          <h1 className="sr-only">{f.name}</h1>
           <TitleInput value={f.name} onCommit={(v) => apply({ ...f, name: v || 'Untitled formulation' })} />
           <div className="mt-0.5 flex items-center gap-2 text-sm text-slate-500">
             <label htmlFor="sample-id">Sample ID</label>
@@ -414,7 +415,7 @@ function Workspace({ f }: { f: Formulation }) {
       {notice && (
         <div role="status" className="no-print fixed bottom-5 left-1/2 z-50 flex max-w-xl -translate-x-1/2 items-start gap-3 rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg">
           <span>{notice}</span>
-          <button className="text-slate-400 hover:text-white" onClick={() => setNotice(undefined)} aria-label="Dismiss">
+          <button className="text-slate-500 hover:text-white" onClick={() => setNotice(undefined)} aria-label="Dismiss">
             <X size={15} />
           </button>
         </div>
@@ -455,7 +456,7 @@ function Section({ id, title, subtitle, open, toggle, children }: { id: string; 
   return (
     <section className="border-b border-slate-200">
       <button className="flex w-full items-center gap-2 py-4 text-left" onClick={() => toggle(id)} aria-expanded={open}>
-        <ChevronRight size={17} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-90' : ''}`} />
+        <ChevronRight size={17} className={`shrink-0 text-slate-500 transition-transform ${open ? 'rotate-90' : ''}`} />
         <span className="text-base font-semibold text-slate-900">{title}</span>
         {subtitle && <span className="hidden truncate text-sm text-slate-500 md:inline">— {subtitle}</span>}
       </button>
@@ -520,7 +521,7 @@ function ReactionControls({ f, apply }: { f: Formulation; apply: (f: Formulation
                   <NumberField className="field w-14" value={r.stage} onCommit={(v) => setR(r.id, { stage: v ?? 1 })} ariaLabel="Stage" />
                 </label>
                 <button
-                  className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-red-600"
+                  className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-red-600"
                   aria-label="Remove this reaction"
                   onClick={() =>
                     apply({
@@ -546,7 +547,7 @@ function ReactionControls({ f, apply }: { f: Formulation; apply: (f: Formulation
               {s.name}
             </button>
           ))}
-          <span className="text-xs text-slate-400">— mechanisms are not equivalent; choose the one you run.</span>
+          <span className="text-xs text-slate-500">— mechanisms are not equivalent; choose the one you run.</span>
         </div>
       )}
       {f.reactions[0]?.config.modelId !== 'none' && (
@@ -646,14 +647,14 @@ function KeyResults({ f, res }: { f: Formulation; res: CalculationResult }) {
   );
 }
 
-function Assumptions({ items, f, onEdit }: { items: { text: string; lineIds: string[] }[]; f: Formulation; onEdit: (lineId: string) => void }) {
+function Assumptions({ items, f, onEdit }: { items: { text: string; lineIds: string[]; warn?: boolean }[]; f: Formulation; onEdit: (lineId: string) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="mt-5 text-sm text-slate-600">
       <div className="flex items-start gap-2">
-        <Info size={15} className="mt-0.5 shrink-0 text-slate-400" />
+        {items[0].warn ? <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-700" /> : <Info size={15} className="mt-0.5 shrink-0 text-slate-500" />}
         <div>
-          <span className="font-medium text-slate-700">Assumptions: </span>
+          <span className="font-medium text-slate-700">{items[0].warn ? 'Check: ' : 'Assumptions: '}</span>
           {items[0].text}
           {items.length > 1 && !open && ` (+${items.length - 1} more)`}{' '}
           <button className="text-teal-800 underline-offset-2 hover:underline" onClick={() => setOpen(!open)}>
@@ -664,7 +665,7 @@ function Assumptions({ items, f, onEdit }: { items: { text: string; lineIds: str
       {open && (
         <ul className="mt-2 space-y-1.5 pl-6">
           {items.map((a, i) => (
-            <li key={i}>
+            <li key={i} className={a.warn ? 'text-amber-800' : undefined}>
               {a.text}
               {a.lineIds.length > 0 && (
                 <span className="ml-1">
@@ -717,7 +718,7 @@ function Analysis({ f, res, apply, sig }: { f: Formulation; res: CalculationResu
                     <NumberField className="field w-24" value={r.byproductExtent} onCommit={(v) => setR(r.id, { byproductExtent: v })} placeholder="none" ariaLabel="Byproduct extent" />
                   </>
                 )}
-                <span className="text-xs text-slate-400">(0–1; without it, limits at complete conversion are shown)</span>
+                <span className="text-xs text-slate-500">(0–1; without it, limits at complete conversion are shown)</span>
               </div>
             )}
             {ra.warnings.length > 0 && (
@@ -762,7 +763,8 @@ function Traceability({ f, res }: { f: Formulation; res: CalculationResult }) {
   const d = res.solve.degreesOfFreedom;
   return (
     <div>
-      <div className="mb-4 flex flex-wrap gap-1 text-sm" role="tablist">
+      <div className="mb-4 flex flex-wrap items-center gap-1 text-sm">
+      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Calculation details">
         {(
           [
             ['props', 'Properties used'],
@@ -775,9 +777,11 @@ function Traceability({ f, res }: { f: Formulation; res: CalculationResult }) {
             {label}
           </button>
         ))}
-        <button className="ml-auto text-sm text-teal-800 hover:underline" onClick={() => navigate({ page: 'methods' })}>
+      </div>
+      <button className="ml-auto text-sm text-teal-800 hover:underline" onClick={() => navigate({ page: 'methods' })}>
           Scientific methods →
         </button>
+        
       </div>
       {tab === 'props' && <Details f={f} res={res} />}
       {tab === 'ledger' && <LedgerTab res={res} reg={reg} />}
@@ -803,7 +807,7 @@ function Traceability({ f, res }: { f: Formulation; res: CalculationResult }) {
               <ul className="space-y-1">
                 {res.diagnostics.map((x, i) => (
                   <li key={i} className="text-slate-700">
-                    <span className="mr-2 font-mono text-xs text-slate-400">
+                    <span className="mr-2 font-mono text-xs text-slate-500">
                       {x.severity}/{x.code}
                     </span>
                     {x.message}

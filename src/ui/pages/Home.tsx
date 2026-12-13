@@ -111,11 +111,11 @@ export function HomePage() {
                         <button className="text-left font-medium text-slate-900" onClick={() => navigate({ page: 'workspace', id: f.id })}>
                           {f.name}
                         </button>
-                        {f.sampleId && <span className="ml-2 text-xs text-slate-400">{f.sampleId}</span>}
+                        {f.sampleId && <span className="ml-2 text-xs text-slate-500">{f.sampleId}</span>}
                       </td>
                       <td className="hidden py-2.5 pr-3 text-slate-500 sm:table-cell">{reactionLabel(f)}</td>
                       <td className={`py-2.5 pr-3 ${st.cls}`}>{st.text}</td>
-                      <td className="py-2.5 text-right text-xs text-slate-400">{new Date(f.updatedAt).toLocaleDateString()}</td>
+                      <td className="py-2.5 text-right text-xs text-slate-500">{new Date(f.updatedAt).toLocaleDateString()}</td>
                     </tr>
                   );
                 })}

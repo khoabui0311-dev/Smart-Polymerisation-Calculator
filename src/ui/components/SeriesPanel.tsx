@@ -148,7 +148,7 @@ export function SeriesPanel({ f, onClose }: { f: Formulation; onClose: () => voi
               {mode === 'range' ? (
                 <div className="flex items-center gap-2">
                   <NumberField value={start} onCommit={setStart} ariaLabel="From" placeholder="from" />
-                  <span className="text-slate-400">to</span>
+                  <span className="text-slate-500">to</span>
                   <NumberField value={end} onCommit={setEnd} ariaLabel="To" placeholder="to" />
                   <NumberField className="field w-20" value={steps} onCommit={setSteps} ariaLabel="Samples" placeholder="n" />
                   <span className="text-slate-500">samples</span>

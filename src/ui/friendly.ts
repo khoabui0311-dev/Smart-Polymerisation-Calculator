@@ -286,11 +286,22 @@ export function friendlyStatus(f: Formulation, res: CalculationResult): Friendly
 export interface Assumption {
   text: string;
   lineIds: string[];
+  /** A chemistry warning from the reaction analysis (shown first, highlighted). */
+  warn?: boolean;
 }
 
 export function assumptions(f: Formulation, res: CalculationResult): Assumption[] {
   const co = res.solve.coefficients;
   const out: Assumption[] = [];
+  // Chemistry warnings from the reaction analysis: shown first, because the analysis panel is collapsed by default.
+  for (const ra of res.reactions ?? []) {
+    if (ra.model.mechanism === 'none') continue;
+    const name = f.reactions.find((r) => r.id === ra.reactionId)?.name ?? ra.model.name;
+    for (const w of ra.warnings) {
+      if (/^No conversion stated/.test(w)) continue;
+      out.push({ text: `${name}: ${w}`, lineIds: [], warn: true });
+    }
+  }
   // Purity matters only where moles or equivalents are used.
   const usesMoles = f.reactions.some((r) => getReactionModel(r.config).mechanism !== 'none') || f.constraints.some((c) => JSON.stringify(c).match(/"(moles|eq)"/));
   const pur = co.filter((c) => c.purityAssumed).map((c) => c.lineId);

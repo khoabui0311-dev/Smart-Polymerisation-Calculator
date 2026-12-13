@@ -1,14 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { Lock, LockOpen, MoreHorizontal, Columns3, ClipboardCopy, Plus, ArrowUp, ArrowDown, Trash2, Settings2, Target, Check, Star } from 'lucide-react';
+import { Lock, LockOpen, MoreHorizontal, Columns3, ClipboardCopy, Plus, ArrowUp, ArrowDown, Trash2, Settings2, Target, Check, Star, Replace } from 'lucide-react';
 import type { Chemical, Constraint, Formulation, Role } from '../../engine/types';
-import { C, formatSig, fromBase, newLine, toBase, type CalculationResult } from '../../engine';
+import { C, formatSig, fromBase, groupRegistry, newLine, toBase, type CalculationResult } from '../../engine';
 import { roleLabel } from '../../io/export';
 import { useStore } from '../store';
 import { detectSpec } from '../specs';
 import { lineTargetText, type FriendlyStatus } from '../friendly';
-import { linesFromRows, parsePastedRows } from '../paste';
-import { catLabel } from '../pages/Library';
-import { MenuItem, Popover } from './ui';
+import { linesFromRows, parsePastedRows, planBlockPaste } from '../paste';
+import { catLabel, groupSummary } from '../pages/Library';
+import { MenuItem, Modal, Popover } from './ui';
 
 export const ROLES: Role[] = ['reactive', 'control_agent', 'catalyst', 'initiator', 'polymer', 'filler', 'additive', 'solvent'];
 
@@ -70,6 +70,9 @@ function GridCell({
   onNav,
   onPasteColumn,
   onMoveRow,
+  onExtend,
+  onFocusCell,
+  onCopyRange,
   readOnly,
   placeholder,
 }: {
@@ -81,8 +84,11 @@ function GridCell({
   title?: string;
   onCommit: (v: number | undefined) => void;
   onNav: (dir: 'up' | 'down') => void;
-  onPasteColumn?: (values: string[]) => void;
+  onPasteColumn?: (text: string) => void;
   onMoveRow?: (dir: -1 | 1) => void;
+  onExtend?: (dir: -1 | 1) => void;
+  onFocusCell?: () => void;
+  onCopyRange?: () => string | undefined;
   readOnly?: boolean;
   placeholder?: string;
 }) {
@@ -131,6 +137,7 @@ function GridCell({
       onFocus={(e) => {
         if (readOnly) return;
         justFocused.current = true;
+        onFocusCell?.();
         startText.current = rawText;
         setText(rawText);
         setEditing(true);
@@ -148,11 +155,18 @@ function GridCell({
       onBlur={() => !readOnly && commit()}
       onPaste={(e) => {
         const t = e.clipboardData.getData('text');
-        if (onPasteColumn && /\n/.test(t.trim())) {
+        if (onPasteColumn && /\n|\t/.test(t.replace(/\s+$/, ''))) {
           e.preventDefault();
           skip.current = true;
           (e.target as HTMLInputElement).blur();
-          onPasteColumn(t.trim().split(/\r?\n/));
+          onPasteColumn(t);
+        }
+      }}
+      onCopy={(e) => {
+        const tsv = onCopyRange?.();
+        if (tsv !== undefined) {
+          e.preventDefault();
+          e.clipboardData.setData('text/plain', tsv);
         }
       }}
       onKeyDown={(e) => {
@@ -161,6 +175,11 @@ function GridCell({
           e.preventDefault();
           el.blur();
           onMoveRow(e.key === 'ArrowUp' ? -1 : 1);
+          return;
+        }
+        if (e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && onExtend) {
+          e.preventDefault();
+          onExtend(e.key === 'ArrowUp' ? -1 : 1);
           return;
         }
         if (e.key === 'Enter' || e.key === 'ArrowDown') {
@@ -265,20 +284,75 @@ export function FormulationTable({
       resinLineIds: f.resinLineIds?.filter((x) => x !== lineId),
     });
   };
-  const pasteColumn = (r0: number, col: EditCol, values: string[]) => {
+  const editCols: EditCol[] = ['mass', ...(cols.wt ? (['wt'] as const) : []), ...(cols.mmol ? (['mmol'] as const) : []), ...(cols.volume ? (['volume'] as const) : [])];
+  const addRows = (text: string) => {
+    const rows = parsePastedRows(text);
+    if (!rows.length) return;
+    const r = linesFromRows(db.library, rows);
+    r.created.forEach(upsertChemical);
+    apply({ ...f, lines: [...f.lines, ...r.lines], constraints: [...f.constraints, ...r.constraints] });
+    onNotice(
+      `Added ${r.lines.length} material${r.lines.length === 1 ? '' : 's'}${r.constraints.length ? ` with ${r.constraints.length} amount${r.constraints.length === 1 ? '' : 's'}` : ''}.` +
+        (r.created.length ? ` Not found in the library, created with unknown properties: ${r.created.map((c) => c.name).join(', ')}.` : ''),
+    );
+  };
+  const pasteBlock = (r0: number, col: EditCol, text: string) => {
+    const plan = planBlockPaste(text, col, editCols);
+    if (plan.materialRows) return addRows(text);
     let g = f;
     let n = 0;
-    values.forEach((s, k) => {
-      const l = f.lines[r0 + k];
-      if (!l) return;
-      const t = s.split('\t')[0].trim().replace(',', '.');
-      const v = t === '' ? undefined : Number(t);
-      if (v !== undefined && !(Number.isFinite(v) && v >= 0)) return;
-      g = setOwn(l.id, col, v, g);
+    let beyond = 0;
+    for (const e of plan.entries) {
+      const l = f.lines[r0 + e.row];
+      if (!l) {
+        beyond++;
+        continue;
+      }
+      g = setOwn(l.id, e.col as EditCol, e.value, g);
       n++;
-    });
+    }
     apply(g);
-    onNotice(`Pasted ${n} value${n === 1 ? '' : 's'}.`);
+    const notes = [
+      plan.ignored ? `${plan.ignored} extra value${plan.ignored === 1 ? '' : 's'} ignored — each material has one entered amount; the other columns are calculated` : '',
+      plan.invalid ? `${plan.invalid} non-numeric or negative cell${plan.invalid === 1 ? '' : 's'} skipped` : '',
+      beyond ? `${beyond} row${beyond === 1 ? '' : 's'} below the last material skipped` : '',
+    ].filter(Boolean);
+    onNotice(`Pasted ${n} value${n === 1 ? '' : 's'}.${notes.length ? ' ' + notes.join('; ') + '.' : ''}`);
+  };
+
+  const [replacing, setReplacing] = useState<string | null>(null);
+  const replaceLine = (lineId: string, chem: Chemical) => {
+    const old = f.lines.find((x) => x.id === lineId)!;
+    const fresh = newLine(chem, old.role);
+    apply({ ...f, lines: f.lines.map((x) => (x.id === lineId ? { ...x, chemical: fresh.chemical, libraryId: fresh.libraryId, stock: fresh.stock ?? x.stock } : x)) });
+    onNotice(`${old.chemical.abbreviation || old.chemical.name} replaced by ${chem.abbreviation || chem.name}. Its amount or target was kept.`);
+    setReplacing(null);
+  };
+
+  // Row range selection (Shift+↑/↓ or Shift+click on the row number) for copying several rows.
+  const [sel, setSel] = useState<{ a: number; b: number } | null>(null);
+  const extending = useRef(false);
+  const inSel = (i: number) => !!sel && i >= Math.min(sel.a, sel.b) && i <= Math.max(sel.a, sel.b);
+  const extend = (i: number, d: -1 | 1, col: string) => {
+    const j = Math.min(Math.max(i + d, 0), f.lines.length - 1);
+    setSel((s) => ({ a: s ? s.a : i, b: j }));
+    extending.current = true;
+    focusCell(j, col);
+  };
+  const rowValues = (i: number) => {
+    const a = ev?.lines[i];
+    const l = f.lines[i];
+    const meq = a ? Object.values(a.eq).reduce((s2, e) => s2 + (e.A ?? 0) + (e.B ?? 0) + (e.poly ?? 0) + (e.cta ?? 0), 0) * 1000 : undefined;
+    return [l.chemical.abbreviation || l.chemical.name, masses ? fromBase(masses[i], massUnit).toFixed(massDec) : '', a ? a.wtPercentTotal.toFixed(3) : '', a?.moles !== undefined ? formatSig(a.moles * 1000, 6) : '', meq ? formatSig(meq, 6) : ''];
+  };
+  const copyRange = (): string | undefined => {
+    if (!sel || sel.a === sel.b) return undefined;
+    const lo = Math.min(sel.a, sel.b);
+    const hi = Math.max(sel.a, sel.b);
+    const rows = [];
+    for (let i = lo; i <= hi; i++) rows.push(rowValues(i).join('\t'));
+    onNotice(`Copied ${hi - lo + 1} rows (material, mass ${massUnit}, wt%, mmol, meq).`);
+    return rows.join('\n');
   };
 
   const editTotal = (v: number | undefined) => {
@@ -299,11 +373,7 @@ export function FormulationTable({
 
   const copyTable = async () => {
     const head = ['Material', `Mass (${massUnit})`, 'wt%', 'mmol', 'meq'];
-    const rows = f.lines.map((l, i) => {
-      const a = ev?.lines[i];
-      const meq = a ? Object.values(a.eq).reduce((s, e) => s + (e.A ?? 0) + (e.B ?? 0) + (e.poly ?? 0) + (e.cta ?? 0), 0) * 1000 : undefined;
-      return [l.chemical.abbreviation || l.chemical.name, masses ? fromBase(masses[i], massUnit).toFixed(massDec) : '', a ? a.wtPercentTotal.toFixed(3) : '', a?.moles !== undefined ? formatSig(a.moles * 1000, 6) : '', meq ? formatSig(meq, 6) : ''];
-    });
+    const rows = f.lines.map((_, i) => rowValues(i));
     if (ev) rows.push(['Total', fromBase(ev.totals.total, massUnit).toFixed(massDec), '100.000', '', '']);
     try {
       await navigator.clipboard.writeText([head, ...rows].map((r) => r.join('\t')).join('\n'));
@@ -320,7 +390,7 @@ export function FormulationTable({
   return (
     <div>
       <div className="mb-1 flex items-center justify-end gap-1">
-        <Popover button={<><Columns3 size={15} /> Columns</>} className="btn-ghost text-xs" align="right" panelClass="w-72">
+        <Popover button={<><Columns3 size={15} /> Columns</>} className="btn-ghost text-xs" align="right" panelClass="w-72" panelRole="dialog" label="Show columns">
           <div className="px-2 py-1 text-xs font-semibold text-slate-500">Show columns</div>
           {OPTIONAL_COLUMNS.map((c) => (
             <label key={c.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-slate-50">
@@ -362,7 +432,7 @@ export function FormulationTable({
               {cols.volume && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">Volume</th>}
               {cols.wtSolids && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">wt% solids</th>}
               {cols.molpct && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">mol% reactive</th>}
-              <th className="w-16 border-b border-slate-200" />
+              <th className="w-16 border-b border-slate-200"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -405,13 +475,31 @@ export function FormulationTable({
                   placeholder={col === 'mass' && missing ? 'enter' : undefined}
                   onCommit={(v) => apply(setOwn(l.id, col, v))}
                   onNav={(d) => focusCell(d === 'down' ? i + 1 : i - 1, col)}
-                  onPasteColumn={(vals) => pasteColumn(i, col, vals)}
+                  onPasteColumn={(text) => pasteBlock(i, col, text)}
                   onMoveRow={(d) => moveRow(i, d, col)}
+                  onExtend={(d) => extend(i, d, col)}
+                  onFocusCell={() => {
+                    if (!extending.current) setSel(null);
+                    extending.current = false;
+                  }}
+                  onCopyRange={copyRange}
                 />
               );
               return (
-                <tr key={l.id} className="group">
-                  <td className="border-b border-slate-100 py-1 pl-2 text-xs text-slate-400">{i + 1}</td>
+                <tr key={l.id} className={`group ${inSel(i) ? 'bg-teal-50/70' : ''}`} aria-selected={inSel(i) || undefined}>
+                  <td
+                    className="cursor-default select-none border-b border-slate-100 py-1 pl-2 text-xs text-slate-500"
+                    title="Shift+click to select rows for copying (Ctrl+C)"
+                    onMouseDown={(e) => {
+                      if (!e.shiftKey) return setSel({ a: i, b: i });
+                      e.preventDefault();
+                      setSel((s2) => ({ a: s2 ? s2.a : i, b: i }));
+                      extending.current = true;
+                      focusCell(i, 'mass');
+                    }}
+                  >
+                    {i + 1}
+                  </td>
                   <td className="border-b border-slate-100 px-2 py-1">
                     <button className="text-left font-medium text-slate-900 hover:text-teal-700" onClick={() => onProperties(l.id)} title="Material properties, stock solution and role">
                       {l.chemical.abbreviation || l.chemical.name}
@@ -435,7 +523,7 @@ export function FormulationTable({
                   )}
                   {cols.M && (
                     <td className="num border-b border-slate-100 px-2 py-1 text-right text-slate-600">
-                      {lc?.molarMass !== undefined ? formatSig(lc.molarMass, 5) : <span className="text-slate-400" title="Molar mass not entered">—</span>}
+                      {lc?.molarMass !== undefined ? formatSig(lc.molarMass, 5) : <span className="text-slate-500" title="Molar mass not entered">—</span>}
                     </td>
                   )}
                   {cols.f && <td className="num border-b border-slate-100 px-2 py-1 text-right text-slate-600">{fs.length ? fs.map((x) => formatSig(x, 3)).join(' + ') : '—'}</td>}
@@ -446,7 +534,7 @@ export function FormulationTable({
                           {tgt.text}
                         </button>
                       ) : (
-                        <button className="text-xs text-slate-400 opacity-0 hover:text-teal-700 focus:opacity-100 group-hover:opacity-100" onClick={() => onTarget(l.id)}>
+                        <button className="text-xs text-slate-500 opacity-0 hover:text-teal-700 focus:opacity-100 group-hover:opacity-100" onClick={() => onTarget(l.id)}>
                           + target
                         </button>
                       )}
@@ -461,7 +549,7 @@ export function FormulationTable({
                         </button>
                       ) : (
                         <button
-                          className="ml-0.5 text-slate-400 opacity-0 hover:text-sky-700 focus:opacity-100 group-hover:opacity-100 disabled:!opacity-0"
+                          className="ml-0.5 text-slate-500 opacity-0 hover:text-sky-700 focus:opacity-100 group-hover:opacity-100 disabled:!opacity-0"
                           title="Lock this amount at its current value"
                           aria-label={`Lock ${l.chemical.name}`}
                           disabled={!masses || res.solve.status !== 'solved'}
@@ -491,7 +579,7 @@ export function FormulationTable({
                   {cols.wtSolids && <td className="num border-b border-slate-100 px-2 py-1 text-right text-slate-600">{a?.wtPercentSolids !== undefined ? a.wtPercentSolids.toFixed(2) : '—'}</td>}
                   {cols.molpct && <td className="num border-b border-slate-100 px-2 py-1 text-right text-slate-600">{a?.molPercentReactive !== undefined ? a.molPercentReactive.toFixed(2) : '—'}</td>}
                   <td className="border-b border-slate-100 py-1 pr-1 text-right">
-                    <Popover button={<MoreHorizontal size={16} />} label={`Actions for ${l.chemical.name}`} align="right" className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" panelClass="w-60">
+                    <Popover button={<MoreHorizontal size={16} />} label={`Actions for ${l.chemical.name}`} align="right" className="rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700" panelClass="w-60">
                       {(close) => (
                         <>
                           <MenuItem onClick={() => (close(), onTarget(l.id))}>
@@ -499,6 +587,9 @@ export function FormulationTable({
                           </MenuItem>
                           <MenuItem onClick={() => (close(), onProperties(l.id))}>
                             <Settings2 size={14} /> Properties, stock solution…
+                          </MenuItem>
+                          <MenuItem onClick={() => (close(), setReplacing(l.id))}>
+                            <Replace size={14} /> Replace with another material…
                           </MenuItem>
                           <div className="my-1 border-t border-slate-100" />
                           <div className="px-2.5 pt-1 text-xs text-slate-500">Role</div>
@@ -510,10 +601,10 @@ export function FormulationTable({
                           ))}
                           <div className="my-1 border-t border-slate-100" />
                           <MenuItem disabled={i === 0} onClick={() => (close(), moveRow(i, -1))}>
-                            <ArrowUp size={14} /> Move up <span className="ml-auto text-xs text-slate-400">Alt+↑</span>
+                            <ArrowUp size={14} /> Move up <span className="ml-auto text-xs text-slate-500">Alt+↑</span>
                           </MenuItem>
                           <MenuItem disabled={i === f.lines.length - 1} onClick={() => (close(), moveRow(i, 1))}>
-                            <ArrowDown size={14} /> Move down <span className="ml-auto text-xs text-slate-400">Alt+↓</span>
+                            <ArrowDown size={14} /> Move down <span className="ml-auto text-xs text-slate-500">Alt+↓</span>
                           </MenuItem>
                           <MenuItem danger onClick={() => (close(), removeLine(l.id))}>
                             <Trash2 size={14} /> Remove
@@ -535,17 +626,7 @@ export function FormulationTable({
                   exclude={f.lines.map((l) => l.libraryId).filter(Boolean) as string[]}
                   onPick={(chem) => apply({ ...f, lines: [...f.lines, newLine(chem)] })}
                   onCreate={onCreateMaterial}
-                  onPasteRows={(text) => {
-                    const rows = parsePastedRows(text);
-                    if (!rows.length) return;
-                    const r = linesFromRows(db.library, rows);
-                    r.created.forEach(upsertChemical);
-                    apply({ ...f, lines: [...f.lines, ...r.lines], constraints: [...f.constraints, ...r.constraints] });
-                    onNotice(
-                      `Added ${r.lines.length} material${r.lines.length === 1 ? '' : 's'}${r.constraints.length ? ` with ${r.constraints.length} amount${r.constraints.length === 1 ? '' : 's'}` : ''}.` +
-                        (r.created.length ? ` Not found in the library, created with unknown properties: ${r.created.map((c) => c.name).join(', ')}.` : ''),
-                    );
-                  }}
+                  onPasteRows={addRows}
                 />
               </td>
             </tr>
@@ -585,6 +666,12 @@ export function FormulationTable({
           </tfoot>
         </table>
       </div>
+      {replacing && (
+        <Modal title={`Replace ${f.lines.find((x) => x.id === replacing)?.chemical.name ?? ''}`} onClose={() => setReplacing(null)}>
+          <p className="mb-3 text-sm text-slate-600">The row keeps its position, role and amount or target; only the material changes. Useful for substitutions (e.g. one diamine for another).</p>
+          <AddMaterial inputRef={{ current: null }} exclude={[]} onPick={(c) => replaceLine(replacing, c)} placeholder="Search the library…" autoFocus />
+        </Modal>
+      )}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-3 w-3 rounded-sm bg-sky-100 ring-1 ring-sky-200" /> entered by you
@@ -598,7 +685,7 @@ export function FormulationTable({
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-3 w-3 rounded-sm bg-red-100 ring-1 ring-red-200" /> conflict
         </span>
-        <span className="ml-auto hidden md:inline">Enter/↑↓ move · Alt+↑↓ reorder · paste a column of numbers or a list of materials · Ctrl+Z undo</span>
+        <span className="ml-auto hidden md:inline">Enter/↑↓ move · Shift+↑↓ select rows, Ctrl+C copy · Alt+↑↓ reorder · paste cells from Excel · Ctrl+Z undo</span>
       </div>
     </div>
   );
@@ -612,14 +699,19 @@ function AddMaterial({
   onPick,
   onCreate,
   onPasteRows,
+  placeholder,
+  autoFocus,
 }: {
   inputRef: RefObject<HTMLInputElement | null>;
   exclude: string[];
   onPick: (c: Chemical) => void;
-  onCreate: (name: string) => void;
-  onPasteRows: (text: string) => void;
+  onCreate?: (name: string) => void;
+  onPasteRows?: (text: string) => void;
+  placeholder?: string;
+  autoFocus?: boolean;
 }) {
   const { db } = useStore();
+  const reg = useMemo(() => groupRegistry(db.customGroups), [db.customGroups]);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -656,12 +748,12 @@ function AddMaterial({
       .sort((a, b) => a[1] - b[1] || a[0].name.localeCompare(b[0].name))
       .slice(0, 10)
       .map(([chem]) => ({ chem }));
-    return [...hits, { create: q.trim() }];
+    return onCreate ? [...hits, { create: q.trim() }] : hits;
   }, [q, db.library, favs, recent, exclude]);
 
   const pick = (it: Item) => {
     if (it.chem) onPick(it.chem);
-    else if (it.create !== undefined) onCreate(it.create);
+    else if (it.create !== undefined) onCreate?.(it.create);
     setQ('');
     setActive(0);
   };
@@ -670,8 +762,9 @@ function AddMaterial({
     <div className="relative max-w-xl">
       <input
         ref={inputRef}
-        className="h-8 w-full rounded-md border border-dashed border-slate-300 bg-transparent px-2.5 text-sm placeholder:text-slate-400 hover:border-slate-400 focus:border-solid focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20"
-        placeholder="Add material — type a name, abbreviation, CAS or type, or paste rows from Excel"
+        className="h-8 w-full rounded-md border border-dashed border-slate-300 bg-transparent px-2.5 text-sm placeholder:text-slate-500 hover:border-slate-400 focus:border-solid focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+        placeholder={placeholder ?? 'Add material — type a name, abbreviation, CAS or type, or paste rows from Excel'}
+        autoFocus={autoFocus}
         aria-label="Add material"
         role="combobox"
         aria-expanded={open}
@@ -685,9 +778,9 @@ function AddMaterial({
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onPaste={(e) => {
           const t = e.clipboardData.getData('text');
-          if (/\n|\t/.test(t.trim())) {
+          if (onPasteRows && /\n|\t/.test(t.trim())) {
             e.preventDefault();
-            onPasteRows(t);
+            onPasteRows?.(t);
             setOpen(false);
           }
         }}
@@ -711,7 +804,7 @@ function AddMaterial({
         <div role="listbox" className="absolute z-40 mt-1 max-h-80 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
           {items.map((it, k) => (
             <div key={it.chem?.id ?? 'create'}>
-              {it.section && <div className="px-2.5 pb-0.5 pt-1.5 text-xs font-medium text-slate-400">{it.section}</div>}
+              {it.section && <div className="px-2.5 pb-0.5 pt-1.5 text-xs font-medium text-slate-500">{it.section}</div>}
               <button
                 type="button"
                 role="option"
@@ -728,7 +821,9 @@ function AddMaterial({
                       <span className="font-medium">{it.chem.abbreviation ?? it.chem.name}</span>
                       {it.chem.abbreviation && <span className="text-slate-500"> — {it.chem.name}</span>}
                     </span>
-                    <span className="shrink-0 text-xs text-slate-400">{catLabel(it.chem.category)}</span>
+                    <span className="shrink-0 text-right text-xs text-slate-500">
+                      {[it.chem.mn ? `Mn ${formatSig(it.chem.mn, 4)}` : it.chem.mw ? `M ${formatSig(it.chem.mw, 5)}` : 'M unknown', groupSummary(it.chem, reg) || catLabel(it.chem.category)].join(' · ')}
+                    </span>
                   </>
                 ) : (
                   <span className="text-teal-800">
