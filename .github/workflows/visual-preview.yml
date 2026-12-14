@@ -1,0 +1,40 @@
+name: Visual preview validation
+on:
+  push:
+    branches: ['chatgpt/visual-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm install --no-save playwright@1
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - run: npm run e2e:walkthroughs
+      - run: npm run e2e:human
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-preview-screenshots
+          path: e2e/screenshots/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: visual-preview-web-build
+          path: dist/
+          if-no-files-found: error
