@@ -495,9 +495,9 @@ export function FormulationTable({
   return (
     <div>
       <div className="relative overflow-x-auto">
-        <table ref={tableRef} className="w-full border-separate border-spacing-0 text-sm">
+        <table ref={tableRef} className="recipe-grid w-full border-separate border-spacing-0 text-sm">
           <thead>
-            <tr className="text-left text-xs font-medium text-slate-500">
+            <tr className="recipe-grid-heading text-left text-xs font-medium text-slate-500">
               <th className="w-8 border-b border-slate-200 py-2 pl-2 font-medium">#</th>
               <th className="border-b border-slate-200 px-2 py-2 font-medium">Material</th>
               {cols.role && <th className="border-b border-slate-200 px-2 py-2 font-medium">Role</th>}
@@ -771,7 +771,7 @@ export function FormulationTable({
             </tr>
           </tbody>
           <tfoot>
-            <tr className="text-sm">
+            <tr className="recipe-grid-total text-sm">
               <td className="border-t border-slate-300 py-2" />
               <td className="border-t border-slate-300 px-2 py-2 font-semibold text-slate-900">Total</td>
               {cols.role && <td className="border-t border-slate-300" />}
@@ -843,7 +843,7 @@ export function FormulationTable({
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-3.5 w-5 rounded-sm border border-red-400 bg-red-50" /> conflict
         </span>
-        <span className="ml-auto hidden md:inline">Enter/↑↓ move · Shift+click or Shift+↑↓ select, Ctrl+C copy · paste from Excel · Alt+↑↓ reorder · Ctrl+Z undo</span>
+        <details className="ml-auto"><summary className="cursor-pointer font-medium text-teal-800">Keyboard &amp; Excel shortcuts</summary><p className="mt-1 max-w-md leading-relaxed">Enter/↑↓ move · Shift+click or Shift+↑↓ select · Ctrl+C copy · paste from Excel · Alt+↑↓ reorder · Ctrl+Z undo</p></details>
       </div>
     </div>
   );
@@ -923,8 +923,8 @@ function AddMaterial({
     <div className="relative max-w-xl">
       <input
         ref={inputRef}
-        className="h-8 w-full rounded-md border border-dashed border-slate-300 bg-transparent px-2.5 text-sm placeholder:text-slate-500 hover:border-slate-400 focus:border-solid focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20"
-        placeholder={placeholder ?? 'Add material — type a name, abbreviation, CAS or type, or paste rows from Excel'}
+        className="h-8 w-full rounded-md border border-dashed border-teal-300 bg-teal-50/50 px-2.5 text-sm placeholder:text-teal-800 hover:border-slate-400 focus:border-solid focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+        placeholder={placeholder ?? 'Search or add a material…'}
         autoFocus={autoFocus}
         aria-label={label}
         role="combobox"
