@@ -38,6 +38,7 @@ function createWorkspaceManager(userData){
   function location(){try{const c=JSON.parse(fs.readFileSync(config,'utf8'));if(typeof c.file!=='string'||!path.isAbsolute(c.file))throw Error('Invalid workspace location.');return c.file}catch(e){if(e.code==='ENOENT')return undefined;throw e}}
   function bootstrap(){
     // Configuration errors and missing files must block editing, not fall back silently.
+    active=undefined;expected=undefined;
     const file=location();
     if(!file){active=undefined;expected=undefined;return {mode:'local'}}
     const data=read(file);active=file;expected=hash(data);
@@ -83,6 +84,6 @@ function createWorkspaceManager(userData){
   }
   function keepUndo(data){checked(data);if(!active)throw Error('No active workspace.');return withLock(active,()=>{if(hash(read(active))!==expected)throw Error('Workspace changed externally.');atomic(active+'.before-restore.json',data);return true})}
   function readUndo(){if(!active)return null;try{return read(active+'.before-restore.json')}catch(e){if(e.code==='ENOENT')return null;throw e}}
-  return {bootstrap,prepare,activate,save,keepUndo,readUndo};
+  return {bootstrap,prepare,activate,save,keepUndo,readUndo,currentFile:()=>active};
 }
 module.exports={createWorkspaceManager};
