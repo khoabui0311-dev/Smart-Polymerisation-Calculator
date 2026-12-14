@@ -303,11 +303,6 @@ export function Popover({
       window.removeEventListener('resize', position);
     };
   }, [open, align]);
-  return () => {
-      window.removeEventListener('scroll', onScroll, true);
-      window.removeEventListener('resize', close);
-    };
-  }, [open]);
   return (
     <div className="relative inline-block" ref={ref}>
       <button ref={btn} type="button" className={className} onClick={() => setOpen(!open)} aria-haspopup={panelRole} aria-expanded={open} aria-label={label} title={label}>
