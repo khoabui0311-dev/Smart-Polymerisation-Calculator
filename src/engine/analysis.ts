@@ -1,6 +1,7 @@
 import type { Formulation, ReactionSystem } from './types';
 import type { Evaluation } from './evaluate';
 import { groupInventory } from './evaluate';
+import { groupEqPerGram } from './coefficients';
 import { groupRegistry } from './groups';
 import type { ReactionModel } from './reactions';
 import {
@@ -691,121 +692,121 @@ export interface Ledger {
 }
 
 export function groupLedger(f: Formulation, ev: Evaluation): Ledger {
-  const reg = groupRegistry();
-  const unresolved = f.reactions.map(r => mixedThiolEneScope(f, ev, r, ev.models[r.id])).filter((x): x is string => !!x);
-  if (unresolved.length) return { rows: [], byproducts: [], stagesUsed: [], notes: ['Staged group-consumption ledger is withheld because at least one subsystem has an unresolved mixed radical mechanism. Initial feed equivalents are available in the reaction analysis.', ...unresolved] };
-  const invalidLedger=(message:string):Ledger=>({rows:[],byproducts:[],stagesUsed:[],notes:['Group-consumption ledger is withheld: '+message]});
-  for(const r of f.reactions) {
-    if(r.conversion!==undefined && !(r.conversion>=0 && r.conversion<=1))
-      return invalidLedger(`"${r.name}": conversion must be between 0 and 1.`);
-  }
-  const groups = new Set<string>();
-  f.lines.forEach((l) => l.chemical.groups.forEach((g) => groups.add(g.group)));
-  const inv = new Map<string, { initial: number; frac: number; produced: number }>();
-  for (const g of groups) {
-    const n = groupInventory(f, ev, g);
-    inv.set(g, { initial: n ?? NaN, frac: 1, produced: 0 });
-  }
-  const notes: string[] = [];
-  for (const l of f.lines) {
-    if (l.chemical.ahew !== undefined && l.chemical.ahew > 0 &&
-        !l.chemical.groups.some(g => g.group === 'amine_primary' || g.group === 'amine_secondary')) {
-      notes.push(`"${l.chemical.name}": AHEW defines N–H reactive equivalents, not the primary/secondary amine group inventory. The group ledger cannot report that distribution; staged consumption involving these unknown groups is not resolved.`);
+  const reg=groupRegistry();
+  const unavailable=(reason:string):Ledger=>({rows:[],byproducts:[],stagesUsed:[],notes:['Group-consumption ledger is withheld: '+reason]});
+  const mixed=f.reactions.map(r=>mixedThiolEneScope(f,ev,r,ev.models[r.id])).filter((x):x is string=>!!x);
+  if(mixed.length)return unavailable('Unresolved mixed radical mechanism. '+mixed.join(' '));
+  type Pool={group:string;initial:number;remaining:number;multi:boolean;unknown:boolean;lastStage?:number};
+  type Site={pool:Pool;multiplier:number;byproductPerSite:number;line:number;virtual:boolean};
+  const notes:string[]=[];
+  const byproducts:Ledger['byproducts']=[];
+  const stagesUsed:Ledger['stagesUsed']=[];
+  const produced=new Map<string,number>();
+  const inventories=f.lines.map((l,j)=>{
+    const map=new Map<string,Pool>();
+    for(const g of l.chemical.groups){
+      const amount=groupEqPerGram(l,ev.coefficients[j],g.group).eq;
+      const n=amount===undefined?NaN:amount*ev.lines[j].mass;
+      map.set(g.group,{group:g.group,initial:n,remaining:n,multi:false,unknown:false});
     }
-  }
-  const byproducts: Ledger['byproducts'] = [];
-  const stagesUsed: Ledger['stagesUsed'] = [];
-  const sorted = [...f.reactions].sort((a, b) => a.stage - b.stage);
-  const consumers = new Map<string, number>();
-  for (const r of sorted) {
-    const m = ev.models[r.id];
-    const sides = m.mechanism === 'step' ? [m.sideA, m.sideB] : m.mechanism === 'self' ? [m.sideA] : m.polymerizable ? [{ label: 'poly', sites: m.polymerizable }] : [];
-    for (const s of sides) for (const st of s?.sites ?? []) consumers.set(st.group, (consumers.get(st.group) ?? 0) + 1);
-  }
-  for (const [g, c] of consumers) if (c > 1 && inv.has(g)) notes.push(`${reg.get(g)?.name ?? g} can be consumed by more than one subsystem (dual cure): stages consume the groups remaining after earlier stages; each subsystem's network analysis uses the initial inventory.`);
-
-  for (const r of sorted) {
-    const m = ev.models[r.id];
-    // available sites on each side from lines in this subsystem, scaled by remaining fraction
-    const sideAvail = (sites: { group: string; sites: number }[] | undefined, key: 'A' | 'B' | 'poly') => {
-      let total = 0;
-      ev.lines.forEach((l) => {
-        const e = l.eq[r.id];
-        if (!e) return;
-        const v = e[key] ?? 0;
-        if (v <= 0) return;
-        // weight by remaining fraction of the groups on this side (equal reactivity)
-        const gs = (sites ?? []).filter((s) => f.lines.find((x) => x.id === l.lineId)!.chemical.groups.some((g) => g.group === s.group));
-        const frac = gs.length ? gs.reduce((a, s) => a + (inv.get(s.group)?.frac ?? 1), 0) / gs.length : 1;
-        total += v * frac;
-      });
-      return total;
-    };
-    let bonds = 0;
-    const stated = r.conversion !== undefined;
-    if (m.mechanism === 'step') {
-      const a = sideAvail(m.sideA?.sites, 'A');
-      const b = sideAvail(m.sideB?.sites, 'B');
-      const totals=ev.reactions[r.id];
-      if(stated && (totals.eqA===undefined || totals.eqB===undefined))
-        return invalidLedger(`"${r.name}": required initial side equivalents are unknown.`);
-      if(stated && r.conversion!>0 && (!(a>0) || !(b>0)))
-        return invalidLedger(`"${r.name}": positive conversion requires available sites on both sides at this stage.`);
-      if (a > 0 && b > 0) {
-        const lim = Math.min(a, b);
-        const conv = stepConversions(r, a, b);
-        if(conv?.error)return invalidLedger(`"${r.name}": ${conv.error}`);
-        bonds = conv ? Math.min(lim,conv.pA * a) : lim;
-        for (const st of m.sideA?.sites ?? []) {
-          const x = inv.get(st.group);
-          if (x) x.frac *= 1 - bonds / a;
+    return map;
+  });
+  const ahewPools=new Map<number,Pool>();
+  const amine=new Set(['amine_primary','amine_secondary']);
+  const stages=[...f.reactions].sort((a,b)=>a.stage-b.stage);
+  function sidePool(r:ReactionSystem,side:{sites:{group:string;sites:number;byproductPerSite?:number}[];useAhew?:boolean}|undefined,key:'A'|'B'|'poly'):Site[]{
+    const result:Site[]=[];
+    for(let j=0;j<f.lines.length;j++){
+      const l=f.lines[j],amount=ev.lines[j],eq=amount.eq[r.id]?.[key];
+      if(amount.mass<=0||eq===0||!amount.eq[r.id])continue;
+      if(eq===undefined||!Number.isFinite(eq))throw Error(`"${r.name}": unknown ${key} reactive-site amount for "${l.chemical.name}".`);
+      const hasAhew=!!side?.useAhew&&!!l.chemical.ahew&&side.sites.some(x=>amine.has(x.group));
+      if(hasAhew){
+        if([...inventories[j].values()].some(x=>amine.has(x.group)&&x.lastStage!==undefined))throw Error('AHEW-based staged amine consumption cannot be resolved after an earlier amine reaction.');
+        let p=ahewPools.get(j);
+        if(!p){
+          const n=ev.coefficients[j].materialFraction*amount.mass/l.chemical.ahew!;
+          p={group:'@AHEW',initial:n,remaining:n,multi:false,unknown:false};ahewPools.set(j,p);
         }
-        for (const st of m.sideB?.sites ?? []) {
-          const x = inv.get(st.group);
-          if (x) x.frac *= 1 - bonds / b;
-        }
-        if (m.byproduct) {
-          let bp = 0;
-          ev.lines.forEach((l, j) => {
-            const rc = ev.coefficients[j].rx[r.id];
-            if (rc) bp += rc.byproductMolPerGram * l.mass;
-          });
-          const mol = (bonds / (ev.reactions[r.id].eqA || 1)) * bp;
-          byproducts.push({ name: m.byproduct.name, mol, mass: mol * m.byproduct.M, fate: r.byproductFate ?? 'removed', stage: r.stage });
+        if(p.lastStage!==undefined)throw Error('AHEW-only or measured N–H inventory cannot resolve sequential amine chemistry.');
+        result.push({pool:p,multiplier:1,byproductPerSite:0,line:j,virtual:true});
+      }
+      for(const st of side?.sites??[]){
+        if(hasAhew&&amine.has(st.group))continue;
+        if((produced.get(st.group)??0)>0)throw Error('A later reaction may consume previously generated '+st.group+' groups; allocation to molecules is not modeled.');
+        const p=inventories[j].get(st.group);
+        if(!p||p.initial===0)continue;
+        if(!Number.isFinite(p.initial)||p.unknown)throw Error(`"${r.name}": unresolved ${st.group} population in "${l.chemical.name}".`);
+        if(p.lastStage!==undefined&&(p.lastStage===r.stage||p.multi||st.sites!==1))
+          throw Error('Overlapping simultaneous stages or sequential multi-site group transformations require a selectivity model.');
+        result.push({pool:p,multiplier:st.sites,byproductPerSite:st.byproductPerSite??0,line:j,virtual:false});
+      }
+      const initial=result.filter(x=>x.line===j).reduce((sum,x)=>sum+x.pool.initial*x.multiplier,0);
+      if(Math.abs(initial-eq)>1e-9*Math.max(initial,eq,1e-12))throw Error(`"${r.name}": declared group inventory does not reproduce the reactive-site amount for "${l.chemical.name}".`);
+    }
+    return result;
+  }
+  const total=(xs:Site[])=>xs.reduce((sum,x)=>sum+x.pool.remaining*x.multiplier,0);
+  function consume(xs:Site[],p:number,stage:number){
+    let bp=0;
+    for(const x of xs){
+      const converted=x.pool.remaining*p;
+      bp+=converted*x.multiplier*x.byproductPerSite;
+      if(p>0){
+        x.pool.remaining=Math.max(0,x.pool.remaining-converted);
+        x.pool.lastStage=stage;
+        x.pool.multi||=x.multiplier!==1;
+        if(x.virtual){
+          for(const g of inventories[x.line].values())if(amine.has(g.group)){g.unknown=true;g.lastStage=stage}
+          notes.push(`"${f.lines[x.line].chemical.name}": AHEW counts N–H sites; remaining NH₂/NH group distribution is unavailable.`);
         }
       }
-    } else if (m.mechanism === 'self' || m.mechanism === 'trimerization' || m.mechanism === 'chain' || m.mechanism === 'living') {
-      const key = m.mechanism === 'self' ? 'A' : 'poly';
-      const sites = m.mechanism === 'self' ? m.sideA?.sites : m.polymerizable;
-      const a = sideAvail(sites, key);
-      if(stated && r.conversion!>0 && !(a>0))
-        return invalidLedger(`"${r.name}": positive conversion requires available reactive sites at this stage.`);
-      if (stated && a > 0) {
-        const consumed = r.conversion! * a;
-        bonds = m.mechanism === 'self' ? consumed / 2 : consumed;
-        for (const st of sites ?? []) {
-          const x = inv.get(st.group);
-          if (x) x.frac *= 1 - r.conversion!;
-        }
-        if (m.byproduct && m.mechanism === 'self') byproducts.push({ name: m.byproduct.name, mol: bonds, mass: bonds * m.byproduct.M, fate: r.byproductFate ?? 'removed', stage: r.stage });
-      }
     }
-    for (const pg of m.produces ?? []) {
-      if (pg.perBond <= 0) continue;
-      const x = inv.get(pg.group) ?? { initial: 0, frac: 1, produced: 0 };
-      x.produced += bonds * pg.perBond;
-      inv.set(pg.group, x);
-    }
-    stagesUsed.push({ reaction: r.name, conversionStated: stated, bonds });
-    if (!stated && (m.mechanism === 'step')) notes.push(`"${r.name}": no conversion stated — complete conversion of the limiting group used in the ledger (theoretical limit).`);
+    return bp;
   }
-  const rows: LedgerRow[] = [...inv.entries()].map(([g, x]) => ({
-    group: g,
-    name: reg.get(g)?.name ?? g,
-    initial: x.initial,
-    remainingFraction: x.frac,
-    produced: x.produced,
-    dynamic: !!reg.get(g)?.dynamic,
-  }));
-  return { rows, byproducts, stagesUsed, notes };
+  try{
+    for(const r of stages){
+      const m=ev.models[r.id];
+      const stated=r.conversion!==undefined;
+      if(stated&&!(r.conversion!>=0&&r.conversion!<=1))throw Error(`"${r.name}": conversion must be between 0 and 1.`);
+      let bonds=0,bp=0;
+      if(m.mechanism==='step'){
+        const A=sidePool(r,m.sideA,'A'),B=sidePool(r,m.sideB,'B');
+        if(A.some(a=>B.some(b=>a.pool===b.pool)))throw Error('A single group population appears on both sides; a separate reaction model is needed.');
+        const a=total(A),b=total(B);
+        if(stated&&r.conversion!>0&&(!(a>0)||!(b>0)))throw Error(`"${r.name}": positive conversion requires available sites on both sides at this stage.`);
+        if(a>0&&b>0){
+          const conv=stepConversions(r,a,b);
+          if(conv?.error)throw Error(`"${r.name}": ${conv.error}`);
+          bonds=conv?Math.min(a,b,conv.pA*a):Math.min(a,b);
+          bp=consume(A,bonds/a,r.stage)+consume(B,bonds/b,r.stage);
+        }
+        if(!stated)notes.push(`"${r.name}": no conversion stated — complete conversion of the limiting group used in the ledger (theoretical limit).`);
+        if(m.stoichiometryOnly)notes.push(`"${r.name}": idealized alternating group balance only, not a network prediction.`);
+      }else if(['self','trimerization','chain','living'].includes(m.mechanism)){
+        const xs=m.mechanism==='self'?sidePool(r,m.sideA,'A'):sidePool(r,{sites:m.polymerizable??[]},'poly');
+        const a=total(xs);
+        if(stated&&r.conversion!>0&&!(a>0))throw Error(`"${r.name}": positive conversion requires available reactive sites at this stage.`);
+        if(stated&&a>0){
+          const consumed=r.conversion!*a;
+          bonds=m.mechanism==='self'?consumed/2:m.mechanism==='trimerization'?consumed/3:consumed;
+          bp=consume(xs,r.conversion!,r.stage);
+          if(m.mechanism==='chain'||m.mechanism==='living')notes.push(`"${r.name}": aggregate conversion is applied uniformly to the declared remaining polymerizable site populations; individual monomer selectivity is not predicted.`);
+        }
+      }
+      if(m.byproduct&&bp>0)byproducts.push({name:m.byproduct.name,mol:bp,mass:bp*m.byproduct.M,fate:r.byproductFate??'removed',stage:r.stage});
+      for(const pg of m.produces??[])if(pg.perBond>0)produced.set(pg.group,(produced.get(pg.group)??0)+bonds*pg.perBond);
+      stagesUsed.push({reaction:r.name,conversionStated:stated,bonds});
+    }
+  }catch(e){return unavailable(e instanceof Error?e.message:String(e))}
+  const groups=new Set([...inventories.flatMap(m=>[...m.keys()]),...produced.keys()]);
+  const rows:LedgerRow[]=[...groups].map(group=>{
+    const pools=inventories.flatMap(m=>m.has(group)?[m.get(group)!]:[]);
+    const initial=pools.reduce((sum,x)=>sum+x.initial,0);
+    const remaining=pools.reduce((sum,x)=>sum+x.remaining,0);
+    const unresolved=pools.some(x=>x.unknown||(x.multi&&x.remaining>1e-12*x.initial&&x.remaining<(1-1e-12)*x.initial));
+    if(unresolved)notes.push(`${reg.get(group)?.name??group}: the fraction of intact chemical groups cannot be inferred from aggregate multi-site conversion. See the side-specific reactive-site balance instead.`);
+    return {group,name:reg.get(group)?.name??group,initial,remainingFraction:unresolved?NaN:initial>0?remaining/initial:1,produced:produced.get(group)??0,dynamic:!!reg.get(group)?.dynamic};
+  });
+  return {rows,byproducts,stagesUsed,notes:[...new Set(notes)]};
 }
