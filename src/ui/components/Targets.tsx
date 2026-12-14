@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Plus, X, Pencil } from 'lucide-react';
 import type { Basis, Constraint, Formulation } from '../../engine/types';
 import { C, describeConstraint, getReactionModel, toBase } from '../../engine';
-import type { SpecKind } from '../specs';
+import { detectSpec, type SpecKind } from '../specs';
+import { readCompositionRatio } from '../compositionRatio';
+import { CompositionRatioEditor } from './CompositionRatioEditor';
 import { lineName, targetInfo } from '../friendly';
 import { MenuItem, NumberField, Popover } from './ui';
 
@@ -88,6 +90,13 @@ export function TargetsSection({
   const hasRatio = (rid: string) => globals.some((c) => c.type === 'ratio' && c.num.type === 'side' && c.num.reactionId === rid && c.numQuantity === 'eq');
   const hasReaction = f.reactions.some((r) => r.config.modelId !== 'none');
   const [pending, setPending] = useState<SpecKind | null>(null);
+  const [composition, setComposition] = useState<{ initial?: Constraint } | null>(null);
+  const materialTargets = f.constraints.filter(c=>c.ownerLineId && (!only || f.lines.find(l=>l.id===c.ownerLineId)?.reactionIds?.includes(only) || (only===f.reactions[0]?.id && !f.lines.find(l=>l.id===c.ownerLineId)?.reactionIds)));
+  const editTarget = (c: Constraint) => {
+    if (readCompositionRatio(c)) setComposition({initial:c});
+    else if(c.ownerLineId && detectSpec(f,c.ownerLineId).kind!=='custom') onLineTarget(c.ownerLineId,detectSpec(f,c.ownerLineId).kind);
+    else onAdvanced(c);
+  };
 
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
@@ -140,7 +149,7 @@ export function TargetsSection({
               ) : t.kind === 'ratio' || t.kind === 'solids' || t.kind === 'share' ? (
                 <>
                   <span className="text-sm text-slate-700" title={t.kind === 'ratio' ? 'Equivalent ratio of the reactive groups (1 = stoichiometric balance)' : t.kind === 'share' ? `${describeConstraint(c, f)} — composition only; it does not establish morphology` : 'Mass of dry solids as a percentage of the whole batch'}>
-                    {t.label}
+                    {t.label}{t.kind === 'ratio' && <span className="block text-xs text-slate-600">Reactive equivalents</span>}
                   </span>
                   <div className="flex items-center gap-1">
                     <NumberField className="field w-24 text-right" value={t.value} min={0} ariaLabel={t.label} autoFocus={focusId === c.id} onCommit={(v) => v !== undefined && replace({ ...c, value: v })} />
@@ -151,7 +160,7 @@ export function TargetsSection({
               ) : (
                 <>
                   <span className="text-sm text-slate-700">{t.text}</span>
-                  <button className="btn-ghost" onClick={() => onAdvanced(c)} aria-label="Edit target">
+                  <button className="btn-ghost" onClick={() => editTarget(c)} aria-label="Edit target">
                     <Pencil size={14} />
                   </button>
                 </>
@@ -163,6 +172,14 @@ export function TargetsSection({
           );
         })}
       </div>
+      {materialTargets.length > 0 && <div className="w-full space-y-1">
+        <p className="text-xs font-medium text-slate-600">Material targets</p>
+        {materialTargets.map(c=><div key={c.id} className={'flex items-center gap-2 text-sm '+(conflictIds.includes(c.id)?'rounded bg-red-50 px-2':'')}>
+          <span className="min-w-0 flex-1">{describeConstraint(c,f)}</span>
+          <button className="btn-ghost" aria-label={'Edit material target '+lineName(f,c.ownerLineId!)} onClick={()=>editTarget(c)}><Pencil size={14}/></button>
+          <button className="btn-ghost" aria-label={'Remove material target '+lineName(f,c.ownerLineId!)} onClick={()=>remove(c.id)}><X size={15}/></button>
+        </div>)}
+      </div>}
       <div>
         <Popover
           button={
@@ -226,6 +243,7 @@ export function TargetsSection({
                 >
                   Solids content
                 </MenuItem>
+                {f.lines.length > 0 && <MenuItem onClick={()=>{close();setComposition({})}}>Composition ratio (molar / functional group / mass)</MenuItem>}
                 {f.lines.length > 0 && <div className="mt-1 border-t border-slate-100 px-2.5 pb-1 pt-2 text-xs font-medium text-slate-500">For a material</div>}
                 {f.lines.length > 0 &&
                   LINE_TARGETS.filter((t) => (!t.needsReaction || hasReaction) && (!t.needsRole || f.lines.some((l) => t.needsRole!.includes(l.role)))).map((t) => (
@@ -247,6 +265,7 @@ export function TargetsSection({
           }
         </Popover>
       </div>
+      {composition && <CompositionRatioEditor f={f} initial={composition.initial} onClose={()=>setComposition(null)} onApply={c=>{if(composition.initial)replace(c);else add(c);setComposition(null)}}/>}
     </div>
   );
 }
