@@ -194,10 +194,10 @@ export function LibraryPage() {
           </div>
           <div className="border-t border-slate-200 pt-2"><h3 className="text-sm font-medium">Functional groups / equivalents</h3><p className="text-sm text-slate-700 break-words">{groupSummary(selected,reg)||'No groups specified'}</p></div>
           <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-3">
-            <button className="btn-primary" aria-label={'Edit '+selected.name} onClick={()=>setEditing(structuredClone(selected))}><Pencil size={14}/> Edit material</button>
-            <button className="btn" aria-label={'Add new lot of '+selected.name} onClick={()=>{setAddingLot(true);setEditing(newMaterialLot(selected,uid('chem'),nowIso()))}}>+ Lot</button>
+            <button className="btn-primary" aria-label={'Edit material '+selected.name} onClick={()=>setEditing(structuredClone(selected))}><Pencil size={14}/> Edit material</button>
+            <button className="btn" aria-label={'+ Lot: add new lot of '+selected.name} onClick={()=>{setAddingLot(true);setEditing(newMaterialLot(selected,uid('chem'),nowIso()))}}>+ Lot</button>
             <button className="btn" aria-label={'Duplicate '+selected.name} onClick={()=>setEditing({...structuredClone(selected),id:uid('chem'),name:selected.name+' (copy)',gradeId:undefined,lot:undefined,builtin:false,revision:1})}><Copy size={14}/> Duplicate</button>
-            <button className="btn text-red-700" aria-label={'Delete '+selected.name} onClick={()=>confirm(`Delete "${selected.name}" from the library? Formulations keep their own copy.`)&&deleteChemical(selected.id)}><Trash2 size={14}/> Delete record</button>
+            <button className="btn text-red-700" aria-label={'Delete record '+selected.name} onClick={()=>confirm(`Delete "${selected.name}" from the library? Formulations keep their own copy.`)&&deleteChemical(selected.id)}><Trash2 size={14}/> Delete record</button>
           </div>
         </section>}
       </div>
