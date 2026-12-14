@@ -231,6 +231,22 @@ try {
     }
     await axe('analysis interpretation');
     await shot('p2-analysis-interpretation');
+    await page.getByRole('button',{name:'Explain Flory–Stockmayer',exact:true}).first().click();
+    await page.locator('[data-method-id="flory-stockmayer"]').waitFor();
+    const trace=page.locator('[data-method-context]');
+    await trace.waitFor();
+    assert.match(await trace.locator('[data-method-substitution]').innerText(),/p_lim,c = 1\/√/);
+    assert.match(await trace.innerText(),/0\.608/);
+    await shot('wp7-theory-contextual-flory');
+    await axe('theory calculation context');
+    await page.getByRole('button',{name:'Back to formulation analysis',exact:true}).click();
+    await page.getByRole('tab',{name:/^Analysis/}).waitFor();
+    await page.getByRole('button',{name:'Explain residual groups',exact:true}).first().click();
+    await page.locator('[data-method-id="residual"]').waitFor();
+    assert.match(await page.locator('[data-method-substitution]').innerText(),/Theoretical limiting conversion/);
+    await page.getByRole('button',{name:'Back to formulation analysis',exact:true}).click();
+    await page.locator('[data-residual-highlights]').first().waitFor();
+
   });
 
   await step('P2 fixed vs entered vs calculated cells are visually distinct', async () => {
