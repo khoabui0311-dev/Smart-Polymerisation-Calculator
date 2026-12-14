@@ -82,6 +82,11 @@ function createWindow() {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
+  // A file-mode save failure blocks normal closing/reload until the user explicitly discards.
+  win.webContents.on('will-prevent-unload',(event)=>{
+    const choice=dialog.showMessageBoxSync(win,{type:'warning',title:'Unsaved workspace changes',message:'The latest changes could not be saved.',detail:'Stay in PolyLab and export a full backup from Settings. Closing or reloading may lose unsaved changes.',buttons:['Stay and back up','Discard unsaved changes'],defaultId:0,cancelId:0});
+    if(choice===1)event.preventDefault();
+  });
   win.loadURL(`${ORIGIN}/index.html`);
 }
 
@@ -102,7 +107,7 @@ function buildMenu() {
     {
       label: 'File',
       submenu: [
-        { label: 'Open data folder', click: () => shell.openPath(app.getPath('userData')) },
+        { label: 'Open data folder', click: () => shell.openPath(workspace.currentFile()?path.dirname(workspace.currentFile()):app.getPath('userData')) },
         { type: 'separator' },
         { role: 'quit' },
       ],
