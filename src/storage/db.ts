@@ -63,7 +63,7 @@ const groupEntry = z.object({ group: z.string(), count: num.optional(), ew: num.
 const chemicalSchema = z
   .object({ id: z.string(), name: z.string(), kind: z.string(), category: z.string(), groups: z.array(groupEntry), revision: num })
   .passthrough();
-const lineSchema = z.object({ id: z.string(), chemical: chemicalSchema, role: z.string() }).passthrough();
+const lineSchema = z.object({ id: z.string(), chemical: chemicalSchema, role: z.string(), processingFate: z.enum(['removed','retained_liquid']).optional() }).passthrough();
 const constraintSchema = z.object({ id: z.string(), type: z.enum(['value', 'ratio']), value: num }).passthrough();
 const formulationSchema = z
   .object({
