@@ -119,3 +119,61 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 @media print {
   .no-print { display: none !important; }
 }
+
+
+/* Workspace visual direction: resume a real task, not browse equal database cards. */
+.workspace-resume {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  border-radius: 12px;
+  text-align: left;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.workspace-resume-primary {
+  background: #174e46;
+  border: 1px solid #174e46;
+  color: #fff;
+  padding: 20px;
+  min-height: 184px;
+}
+.workspace-resume-primary:hover { background: #123e38; box-shadow: 0 3px 12px rgb(23 78 70 / 12%); }
+.workspace-resume-primary > span:nth-child(2) { font-size: 19px; }
+.workspace-resume-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: #d7e8e3;
+  font-size: 12px;
+  font-weight: 500;
+}
+.workspace-resume-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  border-radius: 7px;
+  background: #fff;
+  color: #174e46;
+  padding: 7px 10px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.workspace-resume-secondary {
+  background: #fff;
+  border: 1px solid var(--color-line);
+  color: var(--color-ink);
+  padding: 10px 14px;
+}
+.workspace-resume-secondary:hover { border-color: #84b5a7; background: #f9fcfb; }
+.workspace-resume-secondary > span:nth-child(2) { color: #526170; }
+.workspace-resume-primary:focus-visible { outline: 2px solid #276356; outline-offset: 3px; }
+@media (min-width: 1024px) {
+  .workspace-resume-primary { min-height: 100%; }
+}
+@media (max-width: 639px) {
+  .workspace-resume-primary { padding: 16px; min-height: 160px; }
+}
