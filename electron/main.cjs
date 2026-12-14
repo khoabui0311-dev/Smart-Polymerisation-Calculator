@@ -146,10 +146,10 @@ syncWorkspace('polylab:workspace-keep-undo',data=>workspace.keepUndo(data));
 syncWorkspace('polylab:workspace-read-undo',()=>workspace.readUndo());
 ipcMain.handle('polylab:workspace-select',async(event,mode)=>{
   trusted(event);
-  if(mode!=='open'&&mode!=='create')throw Error('Invalid workspace selection');
-  const choice=await dialog.showOpenDialog(win,mode==='create'?{title:'Create live PolyLab workspace in folder',properties:['openDirectory','createDirectory']}:{title:'Open live PolyLab workspace JSON',filters:[{name:'PolyLab JSON workspace',extensions:['json']}],properties:['openFile']});
+  if(!['open','create','fork'].includes(mode))throw Error('Invalid workspace selection');
+  const choice=await dialog.showOpenDialog(win,mode!=='open'?{title:mode==='fork'?'Save recovery copy in a new folder':'Create live PolyLab workspace in folder',properties:['openDirectory','createDirectory']}:{title:'Open live PolyLab workspace JSON',filters:[{name:'PolyLab JSON workspace',extensions:['json']}],properties:['openFile']});
   if(choice.canceled)return null;
-  return workspace.prepare(mode==='create'?path.join(choice.filePaths[0],'polylab-workspace.json'):choice.filePaths[0],mode);
+  return workspace.prepare(mode!=='open'?path.join(choice.filePaths[0],'polylab-workspace.json'):choice.filePaths[0],mode);
 });
 let lastBackupDirectory;
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
