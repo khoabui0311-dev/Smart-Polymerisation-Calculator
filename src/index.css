@@ -101,7 +101,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 
 /* Inline messages (never overlay content) */
 .msg { @apply flex items-start gap-2 rounded-md px-3 py-1.5 text-sm; }
-.msg-info { @apply bg-slate-50 text-slate-700; }
+.msg-info { @apply bg-white text-slate-700 ring-1 ring-slate-200; }
 .msg-ok { @apply bg-emerald-50 text-emerald-900; }
 .msg-warn { @apply bg-amber-50 text-amber-900; }
 .msg-error { @apply bg-red-50 text-red-800; }

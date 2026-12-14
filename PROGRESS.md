@@ -92,6 +92,8 @@ Starting point: commit `196c346` (local tag `baseline-prototype-196c346`, histor
 | 6 Validation & docs | 65 tests, e2e, six documents | done |
 | 7 UX redesign (v1.1) | four destinations, quick/design entry, spreadsheet table, friendly status | done |
 | 8 Release candidate (1.2.0-rc.1) | reaction-family and workflow cases, round trips, accessibility, block paste, Windows app | done |
+| 9 UX architecture v2 (1.3.0-rc.1) | three destinations, formulation tabs, series identity, record snapshots, compare | done |
+| 10 Human-centered design v3 (1.4.0-rc.1) | simulated-persona audit, visual identity, cell grammar, plain-language targets, guidance, Analysis interpretation, personal landing, Weigh/Series/Compare refinements | done (Windows CI: see VALIDATION_REPORT §00) |
 
 ## Known issues / limitations
 

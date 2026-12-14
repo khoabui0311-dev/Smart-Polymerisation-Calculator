@@ -1,0 +1,272 @@
+/**
+ * 1.4 (design v3) persona walkthroughs: one scenario per simulated persona of docs/HUMAN_CENTERED_DESIGN.md,
+ * run end to end in a real browser (Playwright + Chromium), screenshots in e2e/screenshots/v3/ at 1366×768.
+ * Usage: npm run build && npm run e2e:human
+ *
+ * These are automated scripts that check that each workflow can be completed and gives the expected
+ * numbers. They are NOT human usability studies: they say nothing about how easy a person finds the
+ * workflow, how long it takes, or whether the wording is understood.
+ */
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+
+// Playwright may be a project dependency or a globally installed package.
+const { chromium } = await import('playwright').catch(() => createRequire(import.meta.url)('playwright'));
+
+const PORT = 4179;
+const APP_URL = `http://localhost:${PORT}/`;
+const SHOTS = fileURLToPath(new URL('./screenshots/v3/', import.meta.url));
+mkdirSync(SHOTS, { recursive: true });
+
+// Run vite directly (not through npx) so that killing it really stops the server.
+const server = spawn(process.execPath, [fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url)), 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'pipe' });
+await new Promise((resolve, reject) => {
+  const t = setTimeout(() => reject(new Error('preview server did not start')), 20000);
+  server.stdout.on('data', (d) => {
+    if (String(d).includes(String(PORT))) {
+      clearTimeout(t);
+      resolve();
+    }
+  });
+});
+
+const errors = [];
+const steps = [];
+const step = async (name, fn) => {
+  await fn();
+  steps.push(name);
+  console.log(`  ✓ ${name}`);
+};
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true });
+const page = await ctx.newPage();
+page.setDefaultTimeout(8000);
+page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
+page.on('dialog', (d) => d.accept());
+
+const nav = (name) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name }).click();
+const statusText = () => page.getByTestId('calc-status-box').innerText();
+const cell = (id) => page.locator(`[data-cell="${id}"]`);
+const total = async () => (await cell('total:mass').inputValue()).trim();
+const typeCell = async (id, v) => {
+  await cell(id).click();
+  await page.keyboard.type(String(v));
+  await page.keyboard.press('Enter');
+};
+const addMaterial = async (q) => {
+  const add = page.getByRole('combobox', { name: 'Add material' });
+  await add.click();
+  await add.fill(q);
+  await page.getByRole('listbox').getByRole('option').first().waitFor();
+  await add.press('Enter');
+};
+const pasteInto = (selector, text) =>
+  page.evaluate(
+    ([sel, t]) => {
+      const el = document.querySelector(sel);
+      el.focus();
+      const dt = new DataTransfer();
+      dt.setData('text/plain', t);
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    },
+    [selector, text],
+  );
+
+
+// Accessibility audit (axe-core, WCAG 2 A/AA rules) of the new views.
+const AXE = readFileSync(new URL('../node_modules/axe-core/axe.min.js', import.meta.url), 'utf8');
+const audited = [];
+const axe = async (name) => {
+  await page.addScriptTag({ content: AXE });
+  const r = await page.evaluate(() => window.axe.run(document, { resultTypes: ['violations'] }));
+  const v = r.violations.map((x) => `${name}: ${x.impact} ${x.id} (${x.nodes.length}) ${x.nodes[0]?.target.join(' ')}`);
+  assert.deepEqual(v, [], 'accessibility violations:\n' + v.join('\n'));
+  audited.push(name);
+};
+const row = (name) => page.locator('tbody tr', { hasText: name }).first();
+const massOf = async (i) => (await cell(`${i}:mass`).inputValue()).trim();
+const notice = () => page.locator('[role="status"]').allInnerTexts().then((t) => t.join(' | '));
+const shot = (n) => page.screenshot({ path: SHOTS + n + '.png' });
+const home = () => nav('Workspace');
+const openExample = async (t) => {
+  await home();
+  await page.locator('button.btn-primary', { hasText: 'New formulation' }).click();
+  await page.getByRole('dialog', { name: 'New formulation' }).getByRole('menuitem', { name: new RegExp(t.replace(/[()+]/g, '.')) }).click();
+  await page.getByText('Ready to weigh.').waitFor();
+};
+const tab = (name) => page.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
+const setTotal = async (v) => {
+  await cell('total:mass').click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type(String(v));
+  await page.keyboard.press('Enter');
+};
+const num = (s) => Number(String(s).replace(/[^0-9.eE+-]/g, ''));
+
+const cls = (sel) => page.locator(sel).first().getAttribute('class');
+
+try {
+  await page.goto(APP_URL);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+
+  await step('P1 first-year student: personal greeting, plain-language target, guidance says what, why and what next', async () => {
+    await nav('Settings');
+    await page.locator('#display-name').fill('Alex');
+    await page.locator('#display-name').press('Enter');
+    await axe('settings (personal)');
+    await home();
+    assert.match(await page.locator('[data-greeting]').innerText(), /, Alex\.$/);
+    await page.locator('button.btn-primary', { hasText: 'New formulation' }).click();
+    const d = page.getByRole('dialog', { name: 'New formulation' });
+    await d.getByLabel('Reaction').selectOption({ label: 'Epoxy–amine' });
+    await d.getByRole('button', { name: 'Create' }).click();
+    await page.getByText('Prepare', { exact: true }).waitFor();
+    assert.equal(await page.getByLabel('Basis of the batch target').inputValue(), 'reactive');
+    // empty: what + why
+    assert.match(await statusText(), /Add the materials/);
+    assert.match(await page.locator('[data-status-why]').innerText(), /^Why: /);
+    await addMaterial('DGEBA');
+    await addMaterial('IPDA');
+    await page.getByText('Ready to weigh.').waitFor();
+    const s = await statusText();
+    assert.match(s, /Satisfied:|targets and entries above are satisfied/);
+    assert.match(await page.locator('[data-solved-disclaimer]').innerText(), /not a prediction of experimental success or safety/);
+    await page.locator('[data-next-steps]').getByRole('button', { name: 'Check the analysis' }).click();
+    assert.equal(await page.getByRole('tab', { name: /^Analysis/ }).getAttribute('aria-selected'), 'true');
+    await shot('p1-analysis-from-next-step');
+  });
+
+  await step('P2 polymer scientist: ratio slider commits once (one undo step), recalculated cells flash, interpretation names the limiting group', async () => {
+    await openExample('Epoxy–amine, off-stoichiometric');
+    const ratio = page.getByRole('spinbutton', { name: /N–H : Epoxide ratio$/ }).or(page.getByLabel(/N–H : Epoxide ratio$/)).first();
+    const before = await massOf(1);
+    const slider = page.getByLabel(/N–H : Epoxide ratio \(slider\)/);
+    await slider.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction((b) => document.querySelector('[data-cell="1:mass"]').value.trim() !== b, before);
+    assert.equal(await cell('1:mass').getAttribute('data-flash'), '1', 'calculated IPDA mass flashes');
+    const after = await massOf(1);
+    assert.ok(num(after) > num(before), `${after} > ${before}`);
+    assert.equal(String(await ratio.inputValue()).trim(), '0.91');
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await page.waitForFunction((b) => document.querySelector('[data-cell="1:mass"]').value.trim() === b, before);
+    await tab('Analysis');
+    const it = await page.locator('[data-interpretation]').innerText();
+    assert.match(it, /N–H limiting, Epoxide in 11\.1 % excess/);
+    assert.match(it, /ideal theory/);
+    assert.match(await page.locator('[data-gel-text]').first().innerText(), /Gelation predicted at 0\.\d+ conversion/);
+    await axe('analysis interpretation');
+    await shot('p2-analysis-interpretation');
+  });
+
+  await step('P2 fixed vs entered vs calculated cells are visually distinct', async () => {
+    await tab('Recipe');
+    const entered = await cls('[data-cell="0:mass"]');
+    const calc = await cls('[data-cell="1:mass"]');
+    assert.match(entered, /--color-primary/);
+    assert.doesNotMatch(calc, /--color-primary|--color-warm/);
+    await row('IPDA').hover();
+    await page.getByRole('button', { name: 'Fix Isophorone diamine' }).click();
+    assert.match(await cls('[data-cell="1:mass"]'), /--color-warm/);
+    await page.locator('[data-cell-legend]').getByText(/fixed \(kept when the batch changes\)/).waitFor();
+    await page.getByRole('button', { name: 'Undo' }).click();
+  });
+
+  await step('P3 technician: weighing focuses the next material and moves the marker on Enter', async () => {
+    await tab('Weigh');
+    await page.locator('tr[data-next]').first().waitFor();
+    assert.match(await page.locator('tr[data-next]').innerText(), /DGEBA/);
+    assert.match(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? ''), /^Actual mass of Bisphenol A/);
+    await page.keyboard.type('10.01');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /IPDA/.test(document.querySelector('tr[data-next]')?.textContent ?? ''));
+    assert.match(await page.locator('[data-weigh-summary]').innerText(), /1 of 3 weighed/);
+    await axe('weigh with next marker');
+    await shot('p3-weigh-next');
+  });
+
+  await step('P4 R&D engineer: IPN shows the basis of every share and the precursor → retained mass flow', async () => {
+    await openExample('IPN: thiol–acrylate + VU networks');
+    await page.getByText('Share of total weighed').waitFor();
+    await page.getByText(/share of the final dry material/).first().waitFor();
+    await tab('Analysis');
+    const flow = await page.locator('[data-mass-flow]').innerText();
+    assert.match(flow, /Weighed in total \(precursors\)/);
+    assert.match(flow, /reaction byproduct removed/);
+    assert.match(await page.locator('[data-composition-bars]').innerText(), /Basis: wt% of the total formulation as weighed/);
+    await shot('p4-ipn-analysis');
+  });
+
+  await step('P5 returning user: projects in a collapsible sidebar, continue limited to four, your materials one click away', async () => {
+    await home();
+    assert.ok((await page.locator('[aria-labelledby="recent-h"] button').count()) <= 4);
+    const r = page.locator('tbody tr', { hasText: 'IPN' }).first();
+    await r.getByRole('button', { name: /^Actions for/ }).click();
+    await page.getByRole('menuitem', { name: /Move to project/ }).click();
+    await page.locator('#move-input').fill('Coatings');
+    await page.getByRole('button', { name: 'Move', exact: true }).click();
+    const side = page.locator('[data-project-sidebar]');
+    await side.getByRole('button', { name: /Coatings/ }).click();
+    assert.match(await page.locator('#all-h').innerText(), /^Coatings \(1\)/);
+    await axe('landing with project sidebar');
+    await shot('p5-project-sidebar');
+    await side.getByRole('button', { name: /All formulations/ }).click();
+    await page.locator('[data-my-materials]').getByRole('button', { name: 'DGEBA' }).click();
+    await page.getByText(/Quick calculation — DGEBA/).first().waitFor().catch(() => {});
+    assert.equal(await page.locator('[data-cell="0:mass"]').count(), 1, 'quick calculation starts with the material');
+    await home();
+    await page.getByRole('button', { name: 'Hide projects' }).click();
+    await page.reload();
+    await page.getByRole('button', { name: 'Show projects' }).waitFor();
+    await page.getByRole('button', { name: 'Show projects' }).click();
+  });
+
+  await step('series results: only the columns that change, sticky header', async () => {
+    await openExample('Epoxy–amine, off-stoichiometric');
+    await tab('Series');
+    await page.getByLabel('From', { exact: true }).fill('0.8');
+    await page.getByLabel('To', { exact: true }).fill('1.2');
+    await page.getByLabel('To', { exact: true }).press('Tab');
+    await page.getByRole('button', { name: 'Generate series' }).click();
+    const cols = () => page.locator('[data-series-results] thead th').count();
+    const few = await cols();
+    await page.getByLabel('Only columns that change').uncheck();
+    const all = await cols();
+    assert.ok(all > few, `${all} > ${few}`);
+    assert.equal(await page.locator('[data-series-results] thead th').first().evaluate((e) => getComputedStyle(e).position), 'sticky');
+    await shot('series-results');
+  });
+
+  await step('reduced motion: animations are disabled when the user asks for it', async () => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const d = await page.evaluate(() => {
+      const e = document.createElement('div');
+      e.className = 'cell-flash';
+      document.body.appendChild(e);
+      const v = getComputedStyle(e).animationDuration;
+      e.remove();
+      return v;
+    });
+    assert.ok(parseFloat(d) < 0.01, d);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+  });
+} catch (e) {
+  await shot('zz-failure').catch(() => {});
+  console.error(e);
+  errors.push(String(e));
+}
+
+await browser.close();
+server.kill();
+if (errors.length) {
+  console.error('\nHuman-centered walkthroughs FAILED after steps: ' + steps.join(' | '));
+  for (const e of errors) console.error(e);
+  process.exit(1);
+}
+console.log(`\nHuman-centered walkthroughs passed: ${steps.length} steps, 0 browser errors, 0 accessibility violations in ${audited.length} views (${audited.join(', ')}). Simulated personas — automated checks, not a usability study.`);

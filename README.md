@@ -15,18 +15,18 @@ chosen reaction model.
 
 > PolyLab AI is independent of VitriFit / KPA and does not read or modify those projects.
 
-![Recipe view](docs/screenshots/v2/after/02-recipe-epoxy.png)
+![Recipe view](docs/screenshots/v3/after/02-recipe-epoxy.png)
 
 ## How it works
 
 Three destinations: **Workspace**, **Materials**, **Settings**. In the Workspace, start a *Quick calculation*
 (type materials and the amounts you know — mass fractions, moles and totals update as you type) or a *New
 formulation* (name, reaction, batch size, or an example), continue recent work, or find saved formulations,
-projects and screening series. A formulation opens with four views on the same data: **Recipe** (reaction,
+projects (collapsible sidebar) and screening series; your favourite and most used materials are one click from a quick calculation. A formulation opens with four views on the same data: **Recipe** (reaction,
 targets and a spreadsheet-like materials table — type in cells, paste rows from Excel, lock values, undo),
 **Analysis** (equivalents, composition, network predictions, assumptions, full calculation trace), **Weigh**
 (record actual amounts with tolerance review) and **Series** (one-factor screening). Short guide for lab use:
-[USER_GUIDE.md](USER_GUIDE.md); design: [UX_DESIGN.md](UX_DESIGN.md) and [docs/UX_SPEC_v2.md](docs/UX_SPEC_v2.md).
+[USER_GUIDE.md](USER_GUIDE.md); design: [docs/HUMAN_CENTERED_DESIGN.md](docs/HUMAN_CENTERED_DESIGN.md) (1.4, current), [docs/UX_SPEC_v2.md](docs/UX_SPEC_v2.md) and [UX_DESIGN.md](UX_DESIGN.md).
 
 ## Features
 

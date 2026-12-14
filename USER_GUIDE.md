@@ -1,4 +1,4 @@
-# PolyLab AI — User guide (1.3.0-rc.1)
+# PolyLab AI — User guide (1.4.0-rc.1)
 
 A short guide for daily lab use. Equations and assumptions: [SCIENTIFIC_METHODS.md](SCIENTIFIC_METHODS.md).
 
@@ -17,24 +17,28 @@ Three destinations in the top bar:
 - **Workspace** — where you start, continue and organise work: recent formulations, every saved formulation
   grouped by project, screening series and lab records.
 - **Materials** — the global library of materials.
-- **Settings** — preferences (decimals, table density), backup and restore, custom functional groups,
-  scientific methods and information about the application.
+- **Settings** — personal preferences (your name for the greeting, mass unit, default table columns),
+  display (decimals, table density), backup and restore, custom functional groups, scientific methods and
+  information about the application. Nothing leaves your computer; there is no account.
 
 Old bookmarks (`#/saved`, `#/home`, `#/weigh/…`, `#/screening/…`) still open the right place.
 
 ## 3. The Workspace page
 
-![Workspace](docs/screenshots/v2/after/06-workspace-landing.png)
+![Workspace](docs/screenshots/v3/after/06-workspace-landing.png)
 
-- **Quick calculation** (one click) — opens an empty calculation for mixtures, dilutions and checking a recipe.
-  Add materials and type the amounts you know; wt %, mmol and totals update as you type. No reaction is needed.
-- **New formulation** — a small menu: name, reaction and batch size, then *Create*; or start from one of the
-  six examples (the same examples are listed, folded, at the bottom of the page).
-- **Continue** — the formulations you opened most recently; one click reopens one.
-- **Formulations** — all saved formulations in one table. Search (name, sample ID, project, series), group by
-  project, reaction or nothing, sort by last change, name or sample ID, show archived formulations.
-  A **project is optional**: a temporary calculation needs none, and one can be assigned later (in the
-  formulation header, or *Move to project…*).
+- **Greeting and entry points** — *Quick calculation* (one click; materials and amounts only, no reaction
+  needed), **New formulation** (a small menu: name, reaction, batch size → *Create*, or one of six examples) and
+  *Import* (a formulation JSON file).
+- **Continue where you left off** — the four formulations you opened most recently, each with its next step
+  ("Ready to weigh", "Weighing in progress", "Needs more amounts or targets").
+- **Your materials** — your favourites (★ in Materials) and the materials you use most; one click starts a quick
+  calculation with that material. **Start from a template** opens an example.
+- **Project sidebar** (left; *Hide projects* folds it, and it stays folded) — *All formulations*, each project,
+  *No project* and *Archived*. Choosing one filters the list. On narrow windows a *Project* select replaces it.
+- **The list** — search (name, sample ID, project, series), group by project, reaction or nothing, sort by last
+  change, name or sample ID. A **project is optional**: assign one later in the formulation header or with
+  *Move to project…*.
 - **A screening series is one group** (layers icon) shared by all its samples, with the varied quantity and each
   sample's value in their own column. *Compare all* opens the samples in one comparison table; *Open series*
   opens the series view of the reference formulation.
@@ -45,7 +49,7 @@ Old bookmarks (`#/saved`, `#/home`, `#/weigh/…`, `#/screening/…`) still open
 
 ## 4. The formulation workspace
 
-![Recipe](docs/screenshots/v2/after/02-recipe-epoxy.png)
+![Recipe](docs/screenshots/v3/after/02-recipe-epoxy.png)
 
 The header stays visible while you scroll: breadcrumb (Workspace › project › series), name, sample ID,
 project, the save state (*All changes saved*), undo / redo, and the actions:
@@ -71,17 +75,39 @@ that asks a question — such as replacing a target — waits for your answer.
 
 ### Recipe
 
-From top to bottom: reaction, **targets** (batch size, functional-group ratio, …) on one or two lines, the
-**materials table**, the total, and the **status** directly under it ("Ready to weigh", or what is missing or
-contradictory). Recipe-relevant assumptions (unspecified purity, inferred molar masses) stay visible below.
-On a 1366 × 768 screen at 100 % or 125 % scaling a three-material recipe fits without scrolling.
+From top to bottom: reaction, **targets** on one or two lines, the **materials table**, the total, and the
+**status** directly under it. Recipe-relevant assumptions (unspecified purity, inferred molar masses) stay
+visible below. On a 1366 × 768 screen at 100 % a three-material recipe (and the IPN example) fits without
+scrolling; at 125 % the status needs a short scroll.
+
+**Targets in plain words.** *Prepare [10] [g] [in total]* is the batch size; the last menu says what the amount
+refers to — the whole batch, the reactive components, the dry solids, the resin (phr basis) or the final dry
+material (after removal of reaction byproducts such as water). A functional-group ratio keeps its chemical name
+(e.g. *N–H : Epoxide ratio*, 1 = balanced). Beside it, an optional **slider** lets you explore (0.5–1.5): the value
+is applied when you release it, as one undo step. Typing in the field is always the exact way.
+
+**What the cells mean.**
+
+| Look | Meaning |
+| --- | --- |
+| white box with a teal bar on the left, bold | **you entered** this value |
+| warm (sand) box with a lock | **fixed**: kept exactly when the batch size changes |
+| plain figures (briefly highlighted when they change) | **calculated** from your entries and targets |
+| dashed amber outline, "needs a value" | this amount is **not determined yet** |
+| red outline | this entry is part of a **conflict** |
+
+**The status says what, why and what next.** When something is missing it names it, explains why it is needed
+(e.g. "ratios and percentages describe proportions only; one quantity is needed to fix the actual amounts") and
+offers a button. When everything is determined it says **Ready to weigh.**, confirms that all targets are
+satisfied, and offers *Check the analysis* or *Plan a series*. A solved recipe is consistent arithmetic; it does
+**not** predict that the experiment will succeed or that it is safe.
 
 Default columns: Material, Target (when a row has one), Mass, wt % of the total, mmol. The columns button in the
 table header adds meq, volume, molar mass, functionality, role, wt % of dry solids and mol % of reactive
 components; *Settings → Table density* chooses compact or comfortable rows.
 
 **Entering amounts and targets.** Type in a cell of the table (mass, wt %, mmol, volume). The value you type
-becomes a target and is shown in blue; calculated values are plain. A row's *Target* column shows targets such
+becomes an entry (white box, teal bar); calculated values are plain. A row's *Target* column shows targets such
 as "30 % of NH₂ equivalents". Add other targets (molar ratio, mol % of a group, catalyst loading, phr, solids
 content, stock concentration) with **+ Add target** or from the row menu (⋯).
 
@@ -122,17 +148,24 @@ swaps the chemical (e.g. MXDA → another diamine). *Properties, stock solution�
 you choose.
 
 **Several networks (IPN, dual cure, stages).** With more than one reaction, the Recipe shows the networks as
-chips — *All materials*, then one per network — and a summary table: stage, mechanism, mass and share of the
-batch, functional-group ratio, and the conversion / byproduct assumptions. Choosing a network shows its
+chips — *All materials*, then one per network — and a summary table: stage, mechanism, **mass weighed** and
+**share of the total weighed** (precursors, before reaction), functional-group ratio, and the conversion /
+byproduct assumptions. A network-share target reads, for example, *Thiol–acrylate network share of the final dry
+material 80 wt%*. The dry composition after solvent and byproduct removal is in Analysis. Choosing a network shows its
 reaction settings and its targets only, and dims the rows of the other networks (they stay editable). Networks
 with the same stage number are formulated together; different stage numbers are cured one after the other.
 The composition alone does not tell whether the networks interpenetrate or phase-separate.
 
 ### Analysis
 
-![Analysis](docs/screenshots/v2/after/03-analysis.png)
+![Analysis](docs/screenshots/v3/after/p2-analysis-interpretation.png)
 
-In this order: key outputs, functional-group balance (equivalents per group), composition and mass balance,
+First the **Interpretation**: total batch and ratio, then per reaction the functional-group balance (two bars in
+meq, the limiting group and the excess in %) and the ideal gel conversion (a 0–1 scale marked *ideal theory*:
+equal reactivity, no cyclization — real networks usually gel later); the composition (wt % of everything weighed)
+and the theoretical mass balance (weighed → minus solvent → minus removed byproduct → retained dry mass). These are
+arithmetic or ideal predictions, never measurements. Then, in this order: the functional-group ledger,
+composition and mass balance tables,
 network and polymerization predictions (only for the chosen chemistry; a stated conversion can be entered here),
 model assumptions, then **Calculation traceability** (properties used, equations and solver, models and
 references) and **Analysis settings**, both folded. Nothing is shown while the recipe is not solved.
@@ -160,12 +193,13 @@ references) and **Analysis settings**, both folded. Nothing is shown while the r
 
 ## 6. Series (screening)
 
-![Series](docs/screenshots/v2/after/04-series.png)
+![Series](docs/screenshots/v3/after/series-results.png)
 
 The **Series** tab: choose what changes between samples (the ratio, a crosslinker share, a batch size…), the
 values (evenly spaced or a list), check what stays fixed, optionally name the series, then *Generate series*.
-The table shows each sample's value, status and amounts; extra calculated properties and charts can be added;
-unsolved samples are flagged. *Save* stores the samples as one series: they share a series id, each sample's
+The **Results** table shows each sample's value, status and amounts; its header and first column stay visible
+while you scroll, and **Only columns that change** (on by default) hides constant columns (exports keep them all).
+Extra calculated properties and charts can be added; unsolved samples are flagged. *Save* stores the samples as one series: they share a series id, each sample's
 name states its own value (e.g. "Epoxy–IPDA, N–H/epoxide 1.20 — S05", series "… 0.80–1.20"), and generating
 again creates a new series — saved samples are never overwritten. Saved series of this formulation are listed
 at the top of the tab with *Compare all* and *Open*. Series made with earlier versions are grouped the same way
@@ -173,11 +207,12 @@ after the upgrade; their identifiers are kept.
 
 ## 7. In the lab — Weigh
 
-![Weigh](docs/screenshots/v2/after/05-weigh.png)
+![Weigh](docs/screenshots/v3/after/p3-weigh-next.png)
 
 *Start weighing* (or the **Weigh** tab) shows material, target, a large input for the actual amount, deviation
-in grams and %, and whether it is within the tolerance (default ±1 %, can be changed). Enter moves to the next
-material. Two counts are shown separately: **weighed** (n of N) and **within tolerance**. When everything is
+in grams and %, and whether it is within the tolerance (default ±1 %, can be changed). The **next material** to
+weigh is highlighted ("Next", larger target) and its input has the focus when the tab opens; Enter moves to the
+next material. Two counts are shown separately: **weighed** (n of N) and **within tolerance**. When everything is
 weighed and within tolerance, *Finalize record*. If something is outside the tolerance, PolyLab says which
 materials; correct them, or **Review deviations…**: the list of deviations, an optional reason (for example an
 intentional excess), then *Finalize with these deviations*. A finalized record is read-only (*Reopen for
@@ -192,10 +227,10 @@ weighed. The theoretical recipe is never changed by weighing.
 
 ## 8. Comparing formulations
 
-![Compare](docs/screenshots/v2/after/09-compare.png)
+![Compare](docs/screenshots/v3/after/09-compare.png)
 
 Select two or more formulations in the Workspace and click *Compare*, or *Compare all* on a series. The
-comparison is one table: rows are sample information, materials, total, functional-group ratio, targets and
+comparison is one table, grouped into Sample, Materials (with the basis), Targets and Reaction outputs: rows are sample information, materials, total, functional-group ratio, targets and
 selected theory outputs; columns are formulations; the first column stays visible when you scroll sideways.
 Choose the basis — mass (g), wt % of total, mmol or reactive equivalents (meq); a table never mixes bases.
 Materials are matched by their library entry and grade: the same material with a different molar mass,

@@ -53,15 +53,15 @@ claim of the form "a persona would…" is a hypothesis to be checked with real r
 
 | Finding | Solution |
 | --- | --- |
-| F1, F12 | Personal landing: greeting (optional display name), three primary actions (continue last / new formulation / quick calculation), "Continue" limited to 4 items that are **excluded from the list**, collapsible **project sidebar** (All, each project, No project, Archived), "Your materials" (most used + favourites → start a quick calculation with that material), "Start from a template" |
+| F1, F12 | Personal landing: greeting (optional display name), three primary actions (continue last / new formulation / quick calculation), "Continue" limited to 4 items that show the *next step* (the list keeps them, so projects and series stay complete), collapsible **project sidebar** (All, each project, No project, Archived), "Your materials" (most used + favourites → start a quick calculation with that material), "Start from a template" |
 | F2 | Natural-language target labels: *"How much to prepare"* with a basis selector worded as "of the whole batch / of the reactive components / of dry solids / of retained dry material"; ratio targets keep the expert name (e.g. "N–H : Epoxide") with a plain sub-label "equivalent ratio" |
 | F3 | Distinct cell grammar: **entered** = white input with a teal left rule and dark text; **calculated** = no box, sage-tinted text-weight normal; **fixed** = warm accent (#D9AD70) left rule + lock icon; **missing** = amber dashed outline with "needs a value"; **conflict** = red outline + text. Legend becomes a one-line key next to the table total |
 | F4, F5 | Status explains *what*, *why*, *next*: solved → "All targets are satisfied" + list of satisfied targets + next actions (Start weighing / Analysis / Series) + "A solved calculation is arithmetic; it does not indicate experimental success or chemical safety." Incomplete → names the missing quantity, why it is needed, and one action button |
 | F6 | Optional slider beside each ratio target (0.5–1.5 window around the value), numeric field stays primary; the slider commits on release as one undo step and never changes the target type |
 | F7 | Analysis "Interpretation" header per reaction: balance bars (A vs B equivalents), ratio, limiting group and excess %, ideal gel conversion (Flory–Stockmayer) labelled *ideal theory* |
-| F8 | Composition strip (stacked bar) with its basis label; mass flow "precursors → reactive → retained dry (− byproduct removed)" with numbers and basis on every value |
-| F9 | Weigh: the next unweighed material is highlighted with a "Next" marker and receives focus; progress uses sage; deviation shown under the input in the same cell |
-| F10 | Series: two-column layout (configuration left, results right) at ≥1200 px; sticky results header; "Only columns that change" toggle |
+| F8 | Composition bars (one per material, one hue, values labelled) with their basis; mass flow "precursors → reactive → retained dry (− byproduct removed)" with numbers and basis on every value |
+| F9 | Weigh: the next unweighed material is highlighted with a "Next" marker and a larger target, and receives focus; progress uses sage |
+| F10 | Series: configuration and a separate *Results* block (heading, sticky header and first column, "Only columns that change") |
 | F11 | New palette and surfaces (§5): canvas #F6F7F9 background, white work surfaces, fewer borders, hierarchy by type and spacing |
 
 Not done (out of scope or rejected): chatbot/AI explanations (brief forbids paid APIs; guidance is
@@ -100,7 +100,7 @@ disabled under `prefers-reduced-motion: reduce`.
 - Header: "Good morning, *name*" (or "Workspace"), a one-line summary ("3 projects · 12 formulations").
 - Primary actions row: **New formulation** (primary), Quick calculation, Import.
 - Left: project sidebar (collapsible, state persisted): All formulations, projects with counts, No project, Archived.
-- Main: *Continue* (max 4 cards, only on "All", not repeated in the list), then the list for the selected project (series grouped), search.
+- Main: *Continue* (max 4 cards with the next step, only on "All"), then the list for the selected project (series grouped), search.
 - Right/below: *Your materials* (favourites + most used, each starts a quick calculation with that material) and *Start from a template*.
 - Empty DB: getting-started with the same three entry points, examples.
 
@@ -112,16 +112,16 @@ disabled under `prefers-reduced-motion: reduce`.
 
 ### 6.3 Analysis
 - Interpretation header per reaction (balance bars, ratio, limiting group, excess, ideal gel conversion).
-- Composition strip with basis; mass flow for byproduct/volatile chemistry and IPN.
+- Composition bars with basis (one hue, labelled — no categorical palette needed); mass flow weighed → retained dry.
 - Existing tables (ledger, composition, predictions) follow, with traceability collapsed.
 
 ### 6.4 IPN
 - Subsystem chips unchanged; summary table gains the basis label in each header; composition strip shows each network's share of retained dry mass, with the disclaimer that composition does not establish morphology.
 
 ### 6.5 Weigh / Series / Compare
-- Weigh: next-material focus, sage progress, deviation inside the row.
+- Weigh: next-material focus (marker, larger target, input focused), sage progress.
 - Series: configuration and results side by side on wide screens, sticky header, "Only columns that change".
-- Compare: rows grouped (materials / composition / reaction outputs), differences emphasised, "Only differences" default on when > 2 formulations.
+- Compare: rows grouped (sample / materials with basis / targets / reaction outputs), differing rows tinted, "Only rows that differ" on demand.
 
 ## 7. Design system (components)
 
@@ -148,4 +148,29 @@ disabled under `prefers-reduced-motion: reduce`.
 
 ## 9. Results
 
-See §9 at the end of the 1.4 cycle (filled in after Stage C).
+What was implemented for each finding, and how it was checked. "Automated" means a script in a real browser
+(Playwright + Chromium) or the desktop app; it is **not** evidence that people find the design easier.
+
+| Finding | Implemented | Automated check | Human validation |
+| --- | --- | --- | --- |
+| F1 landing | greeting, entry points, Continue (4, next step), Your materials, templates, project sidebar (collapsible, persisted), Archived entry | `e2e:human` P5, `e2e` landing steps, axe | not done |
+| F2 batch wording | "Prepare [v] [unit] [in total / of reactive components / of dry solids / of resin / of final dry material]"; IPN share in plain words | `e2e:human` P1, P4 | not done |
+| F3 cell grammar | entered / fixed / calculated / needs a value / conflict, legend, change flash | `e2e:human` P2 (styles, flash), axe (contrast) | not done |
+| F4 solved state | satisfied targets, next steps, disclaimer; title unchanged | `e2e:human` P1, `e2e` (all "Ready to weigh." steps) | not done |
+| F5 incomplete/error | *Why:* line for empty, underdetermined, no scale, contradictory | `e2e:human` P1; `e2e` conflict/missing steps | not done |
+| F6 ratio exploration | optional slider, one undo step, numeric entry kept | `e2e:human` P2 | not done |
+| F7 Analysis | Interpretation section (balance, limiting, excess, ideal gel conversion, composition, mass flow) | `e2e:human` P2, P4; `e2e` Analysis step | not done |
+| F8 bases | basis on composition bars, mass flow, IPN summary headers | `e2e:human` P4 | not done |
+| F9 Weigh | Next marker, focus, larger target, sage progress | `e2e:human` P3, `e2e` Weigh steps | not done |
+| F10 Series | Results heading, sticky header and first column, only changing columns | `e2e:human` series step | not done |
+| F11 visual | palette, canvas + surfaces, fewer borders, reduced motion | axe 0 violations (20 views), reduced-motion step, screenshots | not done |
+| F12 personal | name, mass unit, default columns in Settings → Personal; Your materials | `e2e:human` P1, P5 | not done |
+
+Screenshots: `docs/screenshots/v3/baseline/` (1.3) and `docs/screenshots/v3/after/` (1.4; same scenario script,
+1366 × 768, plus four persona screenshots). Test results: VALIDATION_REPORT.md §00.
+
+**Trade-offs found during validation.** The richer solved status (satisfied targets, next steps, disclaimer)
+is taller than the 1.3 one-liner. To keep the IPN example's status in the first 1366 × 768 viewport, the
+solved state shows a count instead of the list when there are more than two targets, and the network summary
+was compacted. In the desktop app at 125 % scaling the status box is now partly below the fold (fully visible
+in 1.3).

@@ -1,10 +1,10 @@
-# Known limitations — 1.3.0-rc.1
+# Known limitations — 1.4.0-rc.1
 
 ## Not verified in this release candidate
 
 - **Windows was verified by the automated Windows CI only** (tests, packaged app at 100 / 125 / 150 % emulated
-  scaling, silent install of 1.2.0-rc.2 → data → silent upgrade to 1.3.0-rc.1 → data kept, uninstall keeps data,
-  reinstall, portable exe starts; run number in VALIDATION_REPORT.md). No person has used 1.3.0-rc.1 on Windows:
+  scaling, silent install of the previous release candidate → data → silent upgrade → data kept (1.4: from 1.3.0-rc.1), uninstall keeps data,
+  reinstall, portable exe starts; run number in VALIDATION_REPORT.md). No person has used 1.3.0-rc.1 or 1.4.0-rc.1 on Windows:
   the installer wizard screens, shortcuts, the SmartScreen prompt, real Windows display-scaling settings (as
   opposed to Chromium's scale switch), multi-monitor setups and printing are unverified.
 - **The automated walkthroughs and interaction counts are not human usability studies.** They show that each
@@ -12,6 +12,29 @@
   how easy, fast or pleasant the redesigned workspace is for lab users. No usability test with users and no
   screen-reader session were done. The design targets in docs/UX_SPEC_v2.md were checked by automated
   walkthroughs and by looking at screenshots, not by researchers.
+
+## Design v3 (1.4) — not verified and known gaps
+
+- **The personas are simulated.** The audit in docs/HUMAN_CENTERED_DESIGN.md was a structured heuristic review
+  by the developer; no researcher, technician or engineer was observed. Whether the new wording ("Prepare … of
+  final dry material"), the cell styles, the Interpretation section or the sidebar are actually clearer for lab
+  users is a hypothesis. The `e2e:human` script only shows that each designed behaviour works.
+- **Colour.** The palette was checked for WCAG AA text contrast by axe-core; it was not reviewed on real
+  monitors, projectors or in print, nor with colour-vision-deficient users. Sage and the warm accent are used
+  only as fills and rules with text labels, never as the only carrier of meaning.
+- **Initial viewport.** In a 1366 × 768 browser window a three-material recipe and the IPN example show
+  targets, all rows, the total and the status. In the desktop app on a 1366 × 768 screen (Linux build, Xvfb) the
+  status box is now partly below the fold at 125 % (it was fully visible in 1.3, when it was one line) and at
+  150 % the total and status are below the fold. The Windows CI numbers are in VALIDATION_REPORT.md.
+- **Ratio slider** range is 0.5–1.5 for values in that range, otherwise 0.5×–1.5× of the value; it is hidden
+  below 768 px window width (the numeric field remains).
+- **"Your materials"** counts library entries used in formulations; materials created only inside a
+  formulation (no library entry) do not appear there.
+- **Continue** shows the four most recently opened formulations; the list below still contains them (they are
+  not removed, so a project or series stays complete).
+- The **Interpretation** section shows the balance and ideal gel conversion for step-growth reactions; chain
+  and living models show their predictions in the sections below it only.
+- The project sidebar is shown at ≥ 1024 px window width; below, a *Project* select replaces it.
 
 ## UX v2 (1.3) — known gaps
 
@@ -30,7 +53,7 @@
   "replace the previous series" action (by design) and no bulk delete other than selecting the members.
 - Deleting a formulation from the More menu or the Workspace uses the browser's confirmation dialog.
 - The "Continue" list shows formulations opened in this browser profile / on this computer only.
-- Only one previous version (1.2.0-rc.2) was tested as a Windows upgrade source (rc.1 was tested for rc.2); upgrades from 1.0 / 1.1 browser data
+- Only one previous version is tested as a Windows upgrade source per release (1.4: 1.3.0-rc.1; 1.3: 1.2.0-rc.2); upgrades from 1.0 / 1.1 browser data
   are covered by the migration unit tests only.
 - During two Linux desktop test commands, a few HTTPS connection attempts to `redirector.gvt1.com` (Google's
   download redirector used by Chromium components such as spell-check dictionaries) were refused by the

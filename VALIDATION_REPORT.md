@@ -1,9 +1,41 @@
-# Validation Report — PolyLab AI 1.3.0-rc.1 (UX architecture v2)
+# Validation Report — PolyLab AI 1.4.0-rc.1 (human-centered design v3)
 
-Date of the recorded runs: 2026-12-14 (1.3.0-rc.1, §0) and 2026-12-13 (1.2.0-rc.2, §1–§7). Branch `claude/great-gauss-s1vxxe`.
+Date of the recorded runs: 2026-12-14 (1.4.0-rc.1, §00; 1.3.0-rc.1, §0) and 2026-12-13 (1.2.0-rc.2, §1–§7). Branch `claude/great-gauss-s1vxxe`.
 
 All results below were produced by commands actually executed in the development container. Nothing is
 reported as passing that was not run.
+
+## 00. 1.4.0-rc.1 — runs for the design v3 interface
+
+No file under `src/engine/` was changed in 1.4. The automated results below are **separate from human usability
+validation, which was not done**: the five personas of docs/HUMAN_CENTERED_DESIGN.md are simulated.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Type check | `npx tsc --noEmit -p .` | pass |
+| Unit / reference / round-trip tests | `npx vitest run` | **165 / 165** (10 files; unchanged engine) |
+| Production build | `npm run build` | pass |
+| Browser e2e | `npm run e2e` | **33 / 33 steps, 0 page/console errors, axe-core 0 violations in 12 views**; initial viewport at 1366 × 768, 1440 × 900, 1920 × 1080 for the epoxy and IPN examples: targets, total and status fully visible |
+| Walkthroughs | `npm run e2e:walkthroughs` | **12 / 12 steps**, 0 errors, axe-core 0 violations in 4 views; interaction counts unchanged (1 action for each of the 9 tasks) |
+| Persona walkthroughs (new) | `npm run e2e:human` | **8 / 8 steps**, 0 errors, axe-core 0 violations in 4 more views (Settings → Personal, Analysis interpretation, Weigh with next marker, landing with project sidebar) |
+| Desktop app (Linux build, Xvfb 1366 × 768) | `npm run desktop:dir`; `POLYLAB_SCALE= / 1.25 / 1.5 npm run e2e:desktop` | **10 / 10 steps at each scale, 0 renderer errors**; initial view (targets, total, status, last row): 100 % all; 125 % status partly below the fold; 150 % total and status below the fold |
+| Desktop data (Linux build) | `desktop-data.e2e.mjs seed` / `check` | pass |
+| Windows CI | `windows-build.yml` (upgrade source 1.3.0-rc.1, run 49223416501) | see below |
+
+**What the persona walkthroughs check (`e2e/human.e2e.mjs`)**
+
+| Persona (simulated) | Checked behaviour | Result |
+| --- | --- | --- |
+| P1 first-year student | name in Settings → greeting; New formulation shows "Prepare … of reactive components"; empty state has a *Why:* line; solved state lists satisfied targets, the disclaimer "not a prediction of experimental success or safety", and *Check the analysis* opens Analysis | pass |
+| P2 polymer scientist | ratio slider (keyboard →) sets 0.91 and recalculates IPDA, the recalculated cell is flagged as flashed, **one** Undo restores the previous mass; Interpretation states "N–H limiting, Epoxide in 11.1 % excess", *ideal theory* and the gel conversion | pass |
+| P2 | entered cell carries the primary rule, calculated cell none, *Fix* gives the warm "fixed" style; legend present | pass |
+| P3 technician | Weigh opens with the focus in the first material's input and the "Next" marker on it; after typing and Enter the marker moves to IPDA; "1 of 3 weighed" | pass |
+| P4 R&D engineer | IPN summary "Share of total weighed", network-share target in plain words; Analysis mass flow "Weighed in total (precursors)" and "reaction byproduct removed"; composition basis stated | pass |
+| P5 returning user | ≤ 4 Continue cards; Move to project "Coatings" → sidebar entry filters the list to 1; *Your materials* DGEBA opens a quick calculation with one row; sidebar collapsed state survives a reload | pass |
+| — | series results: "Only columns that change" shows fewer columns than all; header `position: sticky` | pass |
+| — | with `prefers-reduced-motion: reduce` the flash animation duration is ≈ 0 | pass |
+
+**Windows CI — 1.4.0-rc.1:** pending at the time of writing; results are added below when the run finishes.
 
 ## 0. 1.3.0-rc.1 — runs for the redesigned interface
 

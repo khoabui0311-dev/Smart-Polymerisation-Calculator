@@ -490,7 +490,7 @@ export function HomePage() {
                       const ids = g.items.flatMap((it) => (it.kind === 'f' ? [it.f.id] : it.members.map((m) => m.id)));
                       return (
                         <Fragment key={ck}>
-                          {groupBy !== 'none' && (
+                          {groupBy !== 'none' && !(groupBy === 'project' && scope !== 'all') && (
                             <tr className="bg-white">
                               <td className="td">
                                 <input type="checkbox" checked={ids.every((id) => sel.includes(id))} onChange={(e) => toggleSel(ids, e.target.checked)} aria-label={`Select all in ${g.label}`} />

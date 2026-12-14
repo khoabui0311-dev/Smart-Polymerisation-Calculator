@@ -3,6 +3,78 @@
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow
 semantic versioning.
 
+## [1.4.0-rc.1] — 2026-12-14 — Release candidate 1 (human-centered product design v3)
+
+No change to the scientific engine (reaction models, solver, network theory, evaluation). All capabilities,
+data and records of 1.3 remain; the stored data format is unchanged (two optional settings were added).
+Design audit, findings and specifications: [docs/HUMAN_CENTERED_DESIGN.md](docs/HUMAN_CENTERED_DESIGN.md);
+before/after screenshots: `docs/screenshots/v3/baseline/` (= 1.3) and `docs/screenshots/v3/after/`.
+
+### Changed — visual identity
+- Forest-teal primary (#174E46) with sage (#84B5A7) for quiet data accents and progress, a light canvas
+  (#F6F7F9) behind white work surfaces, and a warm accent (#D9AD70) reserved for *fixed* quantities.
+  Fewer borders; hierarchy by type, spacing and grouping. Secondary text is slightly darker so it keeps AA
+  contrast on the canvas (axe-core: 0 violations).
+- Motion only for meaningful state changes (a brief sage highlight on calculated cells that changed); all
+  animation and transitions are switched off under the system setting *reduce motion*.
+
+### Changed — formulation workspace
+- **Cell grammar.** *You entered* (white input with a teal rule), *fixed* (warm rule and tint, lock icon),
+  *calculated* (plain figures), *needs a value* (dashed amber outline, placeholder "needs a value"),
+  *conflict* (red outline). The legend below the table uses the same swatches.
+- **Plain-language targets.** The batch target reads "Prepare [10] [g] [in total / of reactive components /
+  of dry solids / of resin / of final dry material]"; the expert term (batch size, reactive mass, retained dry
+  mass) stays in the tooltip. IPN network shares read "Thiol–acrylate network share of the final dry material
+  [80] wt%" and are editable in place. Ratio targets keep the expert name (e.g. "N–H : Epoxide ratio").
+- **Optional ratio slider** beside each functional-group ratio (0.5–1.5 around values in that range).
+  The numeric field stays the precise entry; the slider applies the value once, on release, as one undo step,
+  and never changes the target type.
+- **Status guidance.** Every incomplete or error state says what is missing, *why* it matters and offers the
+  next action. The solved state lists the satisfied targets (or their count), offers the next steps (Start
+  weighing, Analysis, Series) and states that a solved recipe is consistent arithmetic, *not* a prediction of
+  experimental success or safety. The title "Ready to weigh." is unchanged.
+- The recipe, analysis, weigh and series views sit on one white work surface; the formulation header sits on
+  the canvas.
+
+### Changed — Analysis
+- New **Interpretation** section first: functional-group balance as two labelled bars (meq), ratio, limiting
+  group and excess %, ideal gel conversion on a 0–1 scale marked *ideal theory*, composition bars with their
+  basis (wt% of the total as weighed) and the theoretical mass balance from what is weighed to the retained dry
+  mass (solvent and removed byproduct subtracted). The ledger, composition tables, predictions and traceability
+  follow unchanged; the former "Functional-group balance" table is now titled "Functional-group ledger".
+
+### Changed — IPN / complex formulations
+- Network summary columns state their basis: "Mass weighed (g)" and "Share of total weighed" (with a compact
+  bar); the note says the dry composition is in Analysis and that composition does not establish morphology.
+
+### Changed — Workspace landing
+- Greeting (with the optional name from Settings), the three entry points, **Continue where you left off**
+  (four cards with the next step, e.g. "Weighing in progress", "Ready to weigh"), **Your materials**
+  (favourites and most used; one click starts a quick calculation with that material), **Start from a template**,
+  and a **collapsible project sidebar** (All formulations, each project, No project, Archived; the collapsed
+  state is remembered). The "Show archived" checkbox is replaced by the Archived entry; below 1024 px the
+  sidebar becomes a "Project" select.
+
+### Changed — Weigh, Series, Compare
+- Weigh: the next material without an actual amount is highlighted with a "Next" marker, its target is shown
+  larger, and its input has the focus when the tab opens; Enter moves on. Progress uses sage. Completion and
+  tolerance counts stay separate; snapshots unchanged.
+- Series: results have a heading, a sticky header and first column, and **Only columns that change**
+  (default on; exports keep all columns).
+- Compare: rows are grouped (Sample, Materials — basis, Targets, Reaction outputs).
+
+### Added — personal settings
+- Settings → Personal: your name (greeting only), mass unit, default visible table columns. Favourites remain
+  in Materials. Everything stays on the device; there is no account.
+
+### Tests
+- New `npm run e2e:human`: 8 automated persona walkthroughs (greeting, plain-language target, why-text,
+  solved disclaimer and next steps, slider as one undo step, cell flash, interpretation text, fixed/entered
+  styles, weigh next-material focus, IPN basis and mass flow, project sidebar and its persistence, your
+  materials, series column toggle, reduced motion), axe-core in 4 more views. Existing e2e scripts pass
+  unchanged except for one heading rename handled in the app.
+- Windows CI upgrade test now installs 1.3.0-rc.1 (run 49223416501) before 1.4.0-rc.1.
+
 ## [1.3.0-rc.1] — 2026-12-14 — Release candidate 1 (product design system and UX architecture v2)
 
 No change to the scientific engine (reaction models, solver, network theory). All capabilities of 1.2 remain.
