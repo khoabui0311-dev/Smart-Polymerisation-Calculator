@@ -6,6 +6,7 @@ import { CHEM_CSV_COLUMNS, chemicalsFromRows, chemicalsToRows, parseCSV } from '
 import type { Chemical, ChemicalCategory, ChemicalKind, GroupEntry } from '../../engine/types';
 import { groupRegistry, industrial, REACTION_MODELS, uid, nowIso, formatSig } from '../../engine';
 import { tryMolarMass } from '../../engine/formula';
+import { newMaterialLot, materialGradeId } from '../../engine/materialLots';
 import { Modal, NumberField, TextField, Hint, PageHeader, Empty, Popover, MenuItem } from '../components/ui';
 
 export const CATEGORIES: { id: ChemicalCategory; label: string }[] = [
@@ -42,6 +43,8 @@ export function LibraryPage() {
   const [cat, setCat] = useState<string>('all');
   const [view, setView] = useState<'all' | 'favorites' | 'recent'>('all');
   const [editing, setEditing] = useState<Chemical | null>(null);
+  const [gradeFilter,setGradeFilter] = useState<string>();
+  const [addingLot,setAddingLot] = useState(false);
   const [msg, setMsg] = useState<string>();
   const fileRef = useRef<HTMLInputElement>(null);
   const reg = useMemo(() => groupRegistry(db.customGroups), [db.customGroups]);
@@ -56,6 +59,7 @@ export function LibraryPage() {
   const s = q.trim().toLowerCase();
   let list = db.library.filter(
     (c) =>
+      (!gradeFilter || materialGradeId(c) === gradeFilter) &&
       (cat === 'all' || c.category === cat) &&
       (view !== 'favorites' || favs.includes(c.id)) &&
       (view !== 'recent' || recent.includes(c.id)) &&
@@ -134,6 +138,7 @@ export function LibraryPage() {
           ))}
         </select>
       </div>
+      {gradeFilter && <div className="mb-3 flex items-center gap-2 text-sm"><span>Showing records of one commercial grade</span><button className="btn" onClick={()=>setGradeFilter(undefined)}>Show all materials</button></div>}
       {list.length === 0 ? (
         <Empty>{view === 'favorites' ? 'No favourites yet — click the star next to a material.' : view === 'recent' ? 'Materials used in your formulations appear here.' : 'No materials match.'}</Empty>
       ) : (
@@ -163,9 +168,10 @@ export function LibraryPage() {
                       <span className="font-medium text-slate-900">{c.abbreviation || c.name}</span>
                       {c.abbreviation && <span className="ml-2 text-slate-500">{c.name}</span>}
                       {c.cas && <span className="ml-2 text-xs text-slate-500">{c.cas}</span>}
+                      {(c.supplier || c.lot) && <span className="block text-xs text-slate-600">{[c.supplier,c.lot ? `Lot ${c.lot}` : "Lot not specified"].filter(Boolean).join(" · ")} · Purity {c.purity === undefined ? "unknown" : c.purity+"%"}</span>}
                     </button>
                   </td>
-                  <td className="td text-slate-600">{catLabel(c.category)}</td>
+                  <td className="td text-slate-600">{catLabel(c.category)}{db.library.filter(x=>materialGradeId(x)===materialGradeId(c)).length>1 && <button className="block text-xs text-teal-800 hover:underline" onClick={()=>{setGradeFilter(materialGradeId(c));setQ("");setCat("all");setView("all")}}>View {db.library.filter(x=>materialGradeId(x)===materialGradeId(c)).length} grade records</button>}</td>
                   <td className="td num text-right">{c.mn ? `Mn ${formatSig(c.mn, 5)}` : c.mw ? formatSig(c.mw, 6) : <span className="text-amber-700">unknown</span>}</td>
                   <td className="td num text-right">{c.density ?? <span className="text-slate-500">—</span>}</td>
                   <td className="td text-slate-600">{groupSummary(c, reg) || <span className="text-slate-500">—</span>}</td>
@@ -173,9 +179,10 @@ export function LibraryPage() {
                     <button className="btn-ghost" title="Edit" aria-label={`Edit ${c.name}`} onClick={() => setEditing(structuredClone(c))}>
                       <Pencil size={15} />
                     </button>
-                    <button className="btn-ghost" title="Duplicate (e.g. new lot)" aria-label={`Duplicate ${c.name}`} onClick={() => setEditing({ ...structuredClone(c), id: uid('chem'), name: `${c.name} (copy)`, builtin: false, revision: 1 })}>
+                    <button className="btn-ghost" title="Duplicate material" aria-label={`Duplicate ${c.name}`} onClick={() => setEditing({ ...structuredClone(c), id: uid('chem'), name: `${c.name} (copy)`, gradeId: undefined, lot: undefined, builtin: false, revision: 1 })}>
                       <Copy size={15} />
                     </button>
+                    <button className="btn-ghost text-teal-800" title="Add a new lot" aria-label={`Add new lot of ${c.name}`} onClick={()=>{setAddingLot(true);setEditing(newMaterialLot(c,uid("chem"),nowIso()))}}>+ Lot</button>
                     <button className="btn-ghost text-red-600" title="Delete" aria-label={`Delete ${c.name}`} onClick={() => confirm(`Delete "${c.name}" from the library? Formulations keep their own copy.`) && deleteChemical(c.id)}>
                       <Trash2 size={15} />
                     </button>
@@ -189,10 +196,12 @@ export function LibraryPage() {
       {editing && (
         <ChemicalEditor
           chemical={editing}
-          onCancel={() => setEditing(null)}
+          title={addingLot ? "Add new lot" : undefined}
+          requireLot={addingLot}
+          onCancel={() => {setEditing(null);setAddingLot(false)}}
           onSave={(c) => {
             upsertChemical(c);
-            setEditing(null);
+            setEditing(null);setAddingLot(false);
           }}
         />
       )}
@@ -207,7 +216,7 @@ const KINDS: { id: ChemicalKind; label: string }[] = [
   { id: 'mixture', label: 'Commercial mixture / dispersion' },
 ];
 
-export function ChemicalEditor({ chemical, onSave, onCancel, title }: { chemical: Chemical; onSave: (c: Chemical) => void; onCancel: () => void; title?: string }) {
+export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot = false }: { chemical: Chemical; onSave: (c: Chemical) => void; onCancel: () => void; title?: string; requireLot?: boolean }) {
   const { db } = useStore();
   const [c, setC] = useState<Chemical>(chemical);
   const reg = useMemo(() => groupRegistry(db.customGroups), [db.customGroups]);
@@ -242,7 +251,7 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title }: { chemical
     setIndustrialValue('');
   };
 
-  const valid = c.name.trim().length > 0;
+  const valid = c.name.trim().length > 0 && (!requireLot || !!c.lot?.trim()) && (c.purity === undefined || (c.purity > 0 && c.purity <= 100)) && (c.solidsContent === undefined || (c.solidsContent > 0 && c.solidsContent <= 100));
   const stepModels = REACTION_MODELS.filter((m) => m.mechanism === 'step' && !m.custom);
   const funcPreview = stepModels
     .map((m) => {
@@ -293,6 +302,7 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title }: { chemical
       }
     >
       <p className="mb-4 text-sm text-slate-500">Only the name is required. Molar mass is needed for moles; functional groups for reaction ratios. Leave unknown values empty — they are flagged, never guessed.</p>
+      {requireLot && <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3"><p className="mb-2 text-sm text-slate-700">New independent lot. Previous batch measurements have not been copied. Enter the new CoA values; existing formulations are unchanged.</p><label className="label" htmlFor="new-lot-number">Lot / batch number *</label><input id="new-lot-number" className="field" value={c.lot ?? ""} onChange={e=>set({lot:e.target.value})}/></div>}
       <div className="grid gap-x-4 gap-y-3 md:grid-cols-4">
         <div className="md:col-span-2">
           <label className="label">Name *</label>
@@ -356,6 +366,8 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title }: { chemical
         <div>
           <label className="label">Purity (%)</label>
           <NumberField value={c.purity} onCommit={(v) => set({ purity: v })} min={0} ariaLabel="Purity" placeholder="unknown" />
+          <Hint>{c.purity === undefined ? "Unknown: calculations using molecular data assume 100% and flag this." : "Purity of non-volatile material. Measured as-supplied EW is not corrected again."}</Hint>
+          {c.purity !== undefined && !(c.purity>0 && c.purity<=100) && <p className="text-xs text-red-700">Enter a value greater than 0 and at most 100%.</p>}
         </div>
       </div>
 
