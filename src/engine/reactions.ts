@@ -106,7 +106,7 @@ const step = (
   },
 ): ReactionModel => ({
   mechanism: 'step',
-  outputs: STEP_OUTPUTS,
+  outputs: m.stoichiometryOnly ? [STEP_OUTPUTS[0], STEP_OUTPUTS[1], STEP_OUTPUTS[2], 'Idealized group balance under stated alternating-reaction assumptions; no network predictions'] : STEP_OUTPUTS,
   // 'validated' is reserved for families with reference cases in the automated test suite.
   status: 'implemented',
   ...m,
@@ -291,7 +291,7 @@ export const REACTION_MODELS: ReactionModel[] = [
     ratioName: 'SH : ene',
     assumptions: ['Alternating thiyl-radical addition / chain transfer; no ene homopolymerization.'],
     limitations: [
-      '(Meth)acrylates and styrenics homopolymerize under radical conditions (mixed step/chain growth). Step-growth predictions are then invalid; a warning is issued.',
+      '(Meth)acrylates and generic vinyl/styrenic groups may undergo competing radical chain growth. For those formulations only initial feed stoichiometry is reported; network predictions and the staged group-consumption ledger are withheld.',
     ],
     references: ['Hoyle, C. E.; Bowman, C. N. Angew. Chem. Int. Ed. 2010, 49, 1540–1573.'],
   }),
@@ -621,7 +621,7 @@ export const REACTION_MODELS: ReactionModel[] = [
     controlGroup: 'hydroxyl',
     status: 'validated',
     description:
-      'Initiated ROP of lactones/lactides/cyclic carbonates (e.g. Sn(Oct)₂ / alcohol, organocatalysts). Control-agent lines are the initiators; each initiator OH starts one chain.',
+      'Initiated ROP of lactones/lactides (cyclic_ester group in the current registry; cyclic carbonates require a separate validated model). Control-agent lines are the initiators; each initiator OH starts one chain.',
     polymerizable: [{ group: 'cyclic_ester', sites: 1 }],
     assumptions: ['Every initiator OH starts one chain; no transesterification or water-initiated chains.'],
     limitations: ['Adventitious water and catalyst-bound initiation generate extra chains; inter-/intramolecular transesterification broadens dispersity.'],
