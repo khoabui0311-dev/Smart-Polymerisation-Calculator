@@ -124,7 +124,15 @@ function sideEq(
     side.useAhew &&
     chem.ahew !== undefined &&
     chem.ahew > 0 &&
-    chem.groups.some((g) => amine.has(g.group) && side.sites.some((x) => x.group === g.group));
+    side.sites.some(x => amine.has(x.group));
+  // AHEW specifies reactive N–H, not the distribution of primary/secondary amine groups.
+  // Never invent an NH2 population to satisfy a reaction that counts groups rather than N–H.
+  if (!usesAhew && chem.ahew !== undefined && chem.ahew > 0 &&
+      side.sites.some(x => amine.has(x.group)) &&
+      !chem.groups.some(g => amine.has(g.group))) {
+    issues.push(`"${chem.name}" has AHEW but no amine group distribution. This chemistry requires measured or known primary/secondary amine group content.`);
+    return { eq: undefined, byproduct: 0, present: true };
+  }
   if (usesAhew) {
     present = true;
     eq += parts.materialFraction / chem.ahew!; // AHEW is quoted on the as-supplied material
