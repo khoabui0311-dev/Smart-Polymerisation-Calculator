@@ -395,10 +395,10 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
         )}
       </div>
 
-      <div className="mx-auto max-w-[1400px] px-2 pt-3 sm:px-4">
+      <div className="mx-auto max-w-[1400px] px-2 pt-1.5 sm:px-4">
       <div id="workspace-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="surface px-3 pb-5 sm:px-5">
         {tab === 'recipe' && (
-          <div className="space-y-2 pt-3">
+          <div className="space-y-2 pt-2.5">
             {stale.length > 0 && (
               <div className="msg msg-info">
                 <Info size={16} className="mt-0.5 shrink-0" />
@@ -597,17 +597,17 @@ function SubsystemBar({ f, res, value, onChange, onAdd }: { f: Formulation; res:
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-xs text-slate-500">
-              <th className="py-1 pr-3 font-medium">Network</th>
-              <th className="py-1 pr-3 font-medium">Stage</th>
-              <th className="py-1 pr-3 font-medium">Mechanism</th>
-              <th className="py-1 pr-3 text-right font-medium" title="Sum of the masses weighed for this network's materials (before reaction, solvent and stock-solution liquid included)">
+              <th className="py-0.5 pr-3 font-medium">Network</th>
+              <th className="py-0.5 pr-3 font-medium">Stage</th>
+              <th className="py-0.5 pr-3 font-medium">Mechanism</th>
+              <th className="py-0.5 pr-3 text-right font-medium" title="Sum of the masses weighed for this network's materials (before reaction, solvent and stock-solution liquid included)">
                 Mass weighed (g)
               </th>
-              <th className="py-1 pr-3 font-medium" title="Precursor mass as a percentage of everything weighed — not the composition of the cured, dry material">
+              <th className="py-0.5 pr-3 font-medium" title="Precursor mass as a percentage of everything weighed — not the composition of the cured, dry material">
                 Share of total weighed
               </th>
-              <th className="py-1 pr-3 font-medium">Group ratio</th>
-              <th className="py-1 font-medium">Conversion / byproduct</th>
+              <th className="py-0.5 pr-3 font-medium">Group ratio</th>
+              <th className="py-0.5 font-medium">Conversion / byproduct</th>
             </tr>
           </thead>
           <tbody>
@@ -618,15 +618,15 @@ function SubsystemBar({ f, res, value, onChange, onAdd }: { f: Formulation; res:
               const t = ev?.reactions[r.id];
               return (
                 <tr key={r.id} className={`border-t border-slate-100 ${value === r.id ? 'bg-teal-50/60' : ''}`}>
-                  <td className="py-1 pr-3">
+                  <td className="py-0.5 pr-3">
                     <button className="whitespace-nowrap text-left font-medium text-slate-900 hover:text-teal-800 hover:underline" onClick={() => onChange(r.id)}>
                       {r.name}
                     </button>
                   </td>
-                  <td className="num py-1 pr-3">{r.stage ?? 1}</td>
-                  <td className="py-1 pr-3 text-slate-700">{m.id === 'none' ? 'No reaction chosen' : m.name}</td>
-                  <td className="num py-1 pr-3 text-right">{mass !== undefined ? mass.toFixed(3) : '—'}</td>
-                  <td className="py-1 pr-3">
+                  <td className="num py-0.5 pr-3">{r.stage ?? 1}</td>
+                  <td className="max-w-[18rem] truncate py-0.5 pr-3 text-slate-700" title={m.name}>{m.id === 'none' ? 'No reaction chosen' : m.name}</td>
+                  <td className="num py-0.5 pr-3 text-right">{mass !== undefined ? mass.toFixed(3) : '—'}</td>
+                  <td className="py-0.5 pr-3">
                     {mass !== undefined && total ? (
                       <span className="flex items-center gap-2 whitespace-nowrap">
                         <span className="h-2 w-14 rounded-full bg-slate-100" aria-hidden>
@@ -638,8 +638,8 @@ function SubsystemBar({ f, res, value, onChange, onAdd }: { f: Formulation; res:
                       '—'
                     )}
                   </td>
-                  <td className="whitespace-nowrap py-1 pr-3">{t?.ratio !== undefined ? `${t.ratioName} ${formatSig(t.ratio, 4)}` : '—'}</td>
-                  <td className="py-1 text-slate-600">
+                  <td className="whitespace-nowrap py-0.5 pr-3">{t?.ratio !== undefined ? `${t.ratioName} ${formatSig(t.ratio, 4)}` : '—'}</td>
+                  <td className="whitespace-nowrap py-0.5 text-slate-600">
                     {[r.conversion !== undefined ? `p = ${r.conversion}` : 'complete conversion assumed', m.byproduct ? `${m.byproduct.name} ${r.byproductFate === 'retained' ? 'retained' : 'removed'}` : ''].filter(Boolean).join(' · ')}
                   </td>
                 </tr>
@@ -650,7 +650,7 @@ function SubsystemBar({ f, res, value, onChange, onAdd }: { f: Formulation; res:
       </div>
       <p className="text-xs text-slate-500">
         {stages.size > 1 ? 'Different stage numbers are cured sequentially. ' : 'All networks are formulated in the same stage. '}
-        Materials shared by two networks count in both rows. Shares are of the precursors as weighed; the theoretical retained dry composition (after solvent and byproduct removal) is in Analysis. Composition alone does not establish interpenetration or morphology.
+        Shares are of the precursors as weighed (shared materials count in both rows); the dry composition is in Analysis. Composition does not establish morphology.
       </p>
       </>)}
     </div>
@@ -802,36 +802,41 @@ function StatusBox({ status, onAction, onNext }: { status: FriendlyStatus; onAct
   const ok = status.tone === 'ok';
   return (
     <div className="mt-1 space-y-1.5" aria-live="polite" data-testid="calc-status-box">
-      <div role="status" data-testid="calc-status" className={`flex gap-2.5 rounded-lg px-3 py-2 ${t.cls}`}>
+      <div role="status" data-testid="calc-status" className={`flex gap-2.5 rounded-lg px-3 py-1.5 ${t.cls}`}>
         <t.icon size={18} className="mt-0.5 shrink-0" />
         <div className="min-w-0 text-sm">
-          <div className="font-semibold">{status.title}</div>
-          {status.detail && <div className="mt-0.5 opacity-90">{status.detail}</div>}
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <span className="font-semibold">{status.title}</span>
+            {ok && status.satisfied && status.satisfied.length > 0 && (
+              <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-[13px] text-slate-700" aria-label="Satisfied targets" data-satisfied title={status.satisfied.join('\n')}>
+                <li className="text-slate-600">{status.satisfied.length > 2 ? `All ${status.satisfied.length} targets and entries above are satisfied.` : 'Satisfied:'}</li>
+                {status.satisfied.length <= 2 && status.satisfied.map((x, i) => (
+                  <li key={i} className="flex items-center gap-1">
+                    <Check size={13} className="text-emerald-700" /> {x}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {status.detail && !ok && <div className="mt-0.5 opacity-90">{status.detail}</div>}
           {status.why && <div className="mt-0.5 text-[13px] opacity-80" data-status-why>Why: {status.why}</div>}
-          {ok && status.satisfied && status.satisfied.length > 0 && (
-            <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px] text-slate-700" aria-label="Satisfied targets" data-satisfied>
-              {status.satisfied.map((x, i) => (
-                <li key={i} className="flex items-center gap-1">
-                  <Check size={13} className="text-emerald-700" /> {x}
-                </li>
-              ))}
-            </ul>
-          )}
-          {ok && onNext && (
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-slate-700" data-next-steps>
-              <span className="text-[13px] text-slate-500">Next: Start weighing (above), or</span>
-              <button className="btn !py-1 text-xs" onClick={() => onNext('analysis')}>
-                Check the analysis
-              </button>
-              <button className="btn !py-1 text-xs" onClick={() => onNext('series')}>
-                <Layers size={13} /> Plan a series
-              </button>
-            </div>
-          )}
           {ok && (
-            <p className="mt-1.5 text-xs text-slate-500" data-solved-disclaimer>
-              A solved recipe means the arithmetic is consistent with your targets and material data. It does not indicate experimental success or chemical safety.
-            </p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-600" data-next-steps>
+              {onNext && (
+                <>
+                  <span>Next: Start weighing, or</span>
+                  <button className="btn !px-2 !py-0.5 text-xs" onClick={() => onNext('analysis')}>
+                    Check the analysis
+                  </button>
+                  <button className="btn !px-2 !py-0.5 text-xs" onClick={() => onNext('series')}>
+                    <Layers size={13} /> Plan a series
+                  </button>
+                </>
+              )}
+              <span className="text-xs text-slate-500" data-solved-disclaimer>
+                · Solved = consistent arithmetic, not a prediction of experimental success or safety.
+              </span>
+            </div>
           )}
           {status.actions.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
@@ -991,7 +996,7 @@ function AnalysisView({
         </div>
       </ASection>
       {hasRx && (
-        <ASection title="Functional-group balance" note="Reactive equivalents per material and per reaction (exact arithmetic from the recipe).">
+        <ASection title="Functional-group ledger" note="Initial, remaining and produced groups per reaction (exact arithmetic from the recipe; remaining amounts at the stated or complete conversion).">
           <LedgerTab res={res} reg={reg} />
         </ASection>
       )}
