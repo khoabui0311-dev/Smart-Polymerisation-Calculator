@@ -119,6 +119,15 @@ export function stepConversions(r: ReactionSystem, eqA: number, eqB: number): { 
   return { pA, pB: p };
 }
 
+/** The pure step-growth thiol–ene model cannot resolve competing radical propagation. */
+function mixedThiolEneScope(f: Formulation, ev: Evaluation, r: ReactionSystem, model: ReactionModel): string | undefined {
+  if (model.id !== 'thiol_ene') return undefined;
+  const ambiguous = ev.lines.filter((l, j) => l.mass > 0 && l.eq[r.id] && f.lines[j].chemical.groups.some(g =>
+    ['acrylate', 'methacrylate', 'vinyl'].includes(g.group) && (g.count !== 0 || g.ew !== undefined)));
+  if (!ambiguous.length) return undefined;
+  return `${ambiguous.map(l => '"' + l.name + '"').join(', ')}: these (meth)acrylate or generic vinyl/styrenic groups may undergo competing radical chain growth. The pure step-growth model cannot resolve group consumption, gelation or network structure for this formulation. Initial feed equivalents remain calculable; use a model justified for the actual mechanism.`;
+}
+
 function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: ReactionModel): ReactionAnalysis {
   const warnings: string[] = [];
   const sections: ResultSection[] = [];
@@ -160,6 +169,14 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
   stoich.push(exact('concA', `${labA} concentration`, eqA !== undefined ? mmolPerG(eqA, reactingMass) : undefined, 'mmol/g', 'per g of reacting components'));
   stoich.push(exact('concB', `${labB} concentration`, eqB !== undefined ? mmolPerG(eqB, reactingMass) : undefined, 'mmol/g', 'per g of reacting components'));
   sections.push({ title: 'Functional group balance', items: stoich });
+  const scope = mixedThiolEneScope(f, ev, r, model);
+  if (scope) {
+    // Feed counts remain exact; no claims about limiting group after reaction or residual sites.
+    warnings.push(scope);
+    sections.push({ title: 'Model applicability', items: [unknown('network', 'Gel point, molar mass and network structure', scope)] });
+    return { reactionId: r.id, name: r.name, model, sections, warnings };
+  }
+
 
   if (A.unknown || B.unknown) {
     warnings.push('Functionality-based predictions need the molar mass (or EW and group count) of every reacting component.');
@@ -367,16 +384,6 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
   }
 
   // Mechanism-specific warnings
-  if (model.id === 'thiol_ene') {
-    const acr = ev.lines.filter((l, j) => {
-      const chem = f.lines[j].chemical;
-      return l.eq[r.id] && chem.groups.some((g) => ['acrylate', 'methacrylate'].includes(g.group));
-    });
-    if (acr.length)
-      warnings.push(
-        `${acr.map((l) => `"${l.name}"`).join(', ')}: (meth)acrylates homopolymerize under radical conditions. Radical thiol–(meth)acrylate is mixed-mode (step + chain) and the step-growth predictions are NOT valid. Use thiol–Michael (catalysed) or treat as a dual-cure system.`,
-      );
-  }
   if (model.id === 'thiol_michael') {
     const ma = f.lines.some((l, j) => ev.lines[j].eq[r.id] && l.chemical.groups.some((g) => g.group === 'methacrylate'));
     if (ma) warnings.push('Methacrylates react very slowly in thiol-Michael additions; complete conversion is unlikely.');
@@ -676,6 +683,8 @@ export interface Ledger {
 
 export function groupLedger(f: Formulation, ev: Evaluation): Ledger {
   const reg = groupRegistry();
+  const unresolved = f.reactions.map(r => mixedThiolEneScope(f, ev, r, ev.models[r.id])).filter((x): x is string => !!x);
+  if (unresolved.length) return { rows: [], byproducts: [], stagesUsed: [], notes: ['Staged group-consumption ledger is withheld because at least one subsystem has an unresolved mixed radical mechanism. Initial feed equivalents are available in the reaction analysis.', ...unresolved] };
   const groups = new Set<string>();
   f.lines.forEach((l) => l.chemical.groups.forEach((g) => groups.add(g.group)));
   const inv = new Map<string, { initial: number; frac: number; produced: number }>();
