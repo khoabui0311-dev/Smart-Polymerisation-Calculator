@@ -35,7 +35,18 @@ validation, which was not done**: the five personas of docs/HUMAN_CENTERED_DESIG
 | — | series results: "Only columns that change" shows fewer columns than all; header `position: sticky` | pass |
 | — | with `prefers-reduced-motion: reduce` the flash animation duration is ≈ 0 | pass |
 
-**Windows CI — 1.4.0-rc.1:** pending at the time of writing; results are added below when the run finishes.
+**Windows CI — run 49229209612 (commit 28ebc2c, windows-latest, screen 1024 × 768): success**
+
+| Step | Result |
+| --- | --- |
+| Type check and tests | 165 / 165 tests (10 files) |
+| Build installer and portable exe | `PolyLab-AI-Setup-1.4.0-rc.1.exe`, `PolyLab-AI-1.4.0-rc.1-portable.exe` |
+| Packaged app, 100 % (window 1040 × 736) | 10 / 10 steps; initial view of the 3-material recipe: targets, total, status, last row all visible |
+| Packaged app, 125 % (833 × 590) and 150 % (694 × 492) | 10 / 10 steps each; 125 %: targets and all rows visible, total and status below the fold; 150 %: targets visible, rest below the fold (same as 1.3) |
+| Upgrade: silent install of **1.3.0-rc.1** (from run 49223416501) → seed data → silent install of 1.4.0-rc.1 | data found and still calculating |
+| Silent uninstall, then reinstall | program removed, data folder kept; data found after reinstall |
+| Portable exe | window "PolyLab AI 1.4.0-rc.1" opens, uses the same data folder |
+| SHA-256 | setup `7c6eb6e76720befb55dc0f41e3470b9002db2907cb72fcf888517cc6aeaf3523`; portable `3d1d07379a3cdd0d6b06ba476b255faf3b1d5241f240c6b78f12cbc4908f11c9` |
 
 ## 0. 1.3.0-rc.1 — runs for the redesigned interface
 
