@@ -66,9 +66,27 @@ describe('Explicit gel-medium mass balance',()=>{
     invalid.formulations[0].lines[1].processingFate='unknown-fate';
     expect(validateDatabase(invalid).ok).toBe(false);
   });
+  it('separates retained stock carrier from matrix in an explicitly configured gel line',()=>{
+    const {f,medium}=fixture();
+    medium.stock={basis:'wt_percent',value:50,solventVolatile:false};
+    const r=calculate(f);
+    expect(r.solve.status).toBe('solved');
+    expect(r.evaluation!.totals.retainedLiquid).toBeCloseTo(20/3,8);
+    expect(r.evaluation!.totals.solids).toBeCloseTo(10,8);
+    expect(r.evaluation!.totals.solvent).toBeCloseTo(50,8);
+  });
+  it('rejects a percentage with zero actual final mass even when the linear system has full rank',()=>{
+    const {f,matrix,medium,dmf}=fixture();
+    f.constraints=[C.fixedMass(matrix.id,0),buildSpec('retainedwt',medium.id,{value:40}).c!,C.fixedMass(dmf.id,10)];
+    const r=calculate(f);
+    expect(r.solve.status).toBe('invalid');
+    expect(r.diagnostics.some(d=>d.code==='zero-retained-reference')).toBe(true);
+  });
   it('does not silently classify reactive materials as gel medium',()=>{
     const {f}=fixture();
     f.lines[1].role='reactive';
-    expect(calculate(f).solve.status).not.toBe('solved');
+    const r=calculate(f);
+    expect(r.solve.status).toBe('invalid');
+    expect(r.diagnostics.some(d=>d.code==='invalid-material-fate')).toBe(true);
   });
 });
