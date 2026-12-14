@@ -48,8 +48,8 @@ group count. When M is unknown but an EW and a count are known, `M = count · EW
 Each reaction model defines, per side, which groups react and **how many reactive sites each group
 contributes in that reaction**:
 
-- primary amine: 2 sites (N–H) with epoxides, acrylates (aza-Michael, both N–H), isocyanates take 1 per N–H…;
-  1 site with acetoacetates (vinylogous urethane), aldehydes (imine) and cyclic carbonates;
+- primary amine: 2 sites (N–H) with epoxides, acrylates (aza-Michael, both N–H), isocyanates take 1 per amine group for initial urea formation (biuret chemistry excluded);
+  1 site with acetoacetates (primary-selective vinylogous urethane model), aldehydes (imine) and cyclic carbonates; the optional mixed-amine NIPU model counts one site per NH₂ or NH group.
 - secondary amine: 1 site where N–H addition applies; tertiary amine: **0** (catalyst only);
 - anhydride: 2 sites toward epoxide/alcohol (one ring-opening gives one ester + one acid);
 - alkyne: 2 thiols per alkyne in radical thiol–yne.
@@ -67,7 +67,7 @@ Unknowns: the dispensed mass `x_j` of every line (g). Every supported quantity o
   wt %/vol % of a basis, phr and concentrations are all ratio constraints.
 
 Bases: total, reactive components, dry solids (non-volatile), resin/rubber (for phr; user-selectable lines),
-solvent/volatile, retained dry mass (solids minus removed condensation byproduct at a stated extent). The basis
+solvent/volatile, retained final mass (matrix precursor mass + designated retained liquid − removed condensation byproduct at a stated extent). The basis
 is always shown; the solver never switches basis silently.
 
 Solution: incremental Gaussian elimination with partial pivoting, tracking which original constraints
@@ -85,10 +85,9 @@ combine into each eliminated row (tolerance `1e-10` on pivots, `1e-8·(1 + max|b
 
 ## 5. Mass balance and byproducts
 
-`Σ m_lines = Σ solids + Σ solvent` is checked for every solution. Condensation byproducts (water from
+`Σ m_lines = Σ matrix_precursor + Σ removed_solvent + Σ designated_retained_liquid` is checked for every solution. Condensation byproducts (water from
 polyesterification / VU / imine formation, etc.) are computed as `n_byproduct = bonds × ν_bp`.
-Byproduct removal is **never assumed**: the user chooses *removed* or *retained* and, for retained-dry-mass
-constraints, states the extent of reaction.
+The byproduct fate is shown in the reaction settings (default removed); a retained-mass constraint requires a stated removal extent. Explicit liquid retention/removal is a recipe-level mass-balance assumption, not a swelling/evaporation model.
 
 ## 6. Step-growth stoichiometry (exact)
 
@@ -128,10 +127,10 @@ statement about the two theories, not about experiment).
 `P` that a bond looking out from a site leads to a finite chain solves `P_A = 1 − p_A + p_A Σ_j w_{B,j} P_B^{f_j−1}`
 (and symmetrically), solved by fixed-point iteration from 0. From P: sol fraction `w_s`, elastically active
 junctions (`X_m`, m ≥ 3 infinite arms, binomial in `1 − P`), elastically active strands `ν = ½ Σ m X_m`, cycle
-rank `ξ = ν − μ`, `M_c = 1/ν` (g/mol per strand, per gram of network). A–A homo-condensation (silanols):
+rank `ξ = ν − μ`, `M_c,app = 1000/ν_e` for ν_e in mmol/g: reacting mass after theoretical byproduct loss, including sol, per active strand. It is not a measured gel-only strand molar mass. A–A homo-condensation (silanols):
 `α_c = 1/(f_w − 1)`. Cyclotrimerization: `α_c = 1/(2(f_w − 1))` for the group conversion.
 
-**How to read the ideal gel point.** Observed gel points may deviate from the ideal prediction — earlier or later — because of cyclization, unequal or substitution-dependent reactivity, reaction selectivity and side reactions, phase separation, vitrification and other non-ideal effects. The ideal value is a reference point, not a bound. (Cyclization alone tends to delay gelation, but unequal reactivity, selectivity or phase separation can shift it in either direction, so no general direction is claimed.)
+**How to read the ideal gel point.** Observed gel points may deviate from the ideal prediction — earlier or later — because of cyclization, unequal or substitution-dependent reactivity, reaction selectivity and side reactions, phase separation, vitrification and other non-ideal effects. The ideal value is a reference point, not a bound. The Analysis and Theory views show both conversions of the A/B site populations; a change of conversion basis preserves the valid evaluated reaction state. (Cyclization alone tends to delay gelation, but unequal reactivity, selectivity or phase separation can shift it in either direction, so no general direction is claimed.)
 
 **Gel ≠ vitrification ≠ full cure.** Vitrification depends on Tg(conversion) and cure temperature and is
 always labelled "needs experiment". Conversion-dependent values are only shown at a conversion the user
@@ -148,7 +147,7 @@ liquid-crystalline elastomers, swollen or dynamic networks, nor below the rubber
 **Radical (meth)acrylate/vinyl**: only nominal quantities (C=C concentration, crosslinker C=C fraction,
 initiator ratio). Mn, gel point and crosslink density of free-radical networks are **not** predicted (strongly
 kinetics-dependent, early microgelation). Thiol–ene with homopolymerisable acrylates triggers a mixed-mode
-warning: the user must choose between thiol–Michael and radical mechanisms.
+warning: network and staged group-consumption predictions are withheld when the mixed-mode radical mechanism is unresolved; initial feed stoichiometry remains available.
 
 **Mayo–Lewis terminal model** (empirical, user r₁ r₂): `F₁ = (r₁ f₁² + f₁ f₂)/(r₁ f₁² + 2 f₁ f₂ + r₂ f₂²)`.
 Composition drift by Skeist integration (RK4 in `u = −ln(1 − X)`), validated against the Meyer–Lowry closed
@@ -193,7 +192,10 @@ activation yield` (yield user-supplied; never assumed 100 %). No relaxation-time
 | Condensation | Polyesterification, polyamidation | step | validated |
 | Vitrimer | Vinylogous urethane | step | validated |
 | Vitrimer | Imine | step | implemented |
-| Isocyanate-free | Cyclic carbonate–amine (NIPU) | step | validated |
+| Click chemistry | CuAAC (organic azide + terminal alkyne) | step | implemented |
+| Reversible covalent networks | Furan–maleimide Diels–Alder | step | implemented |
+| Isocyanate-free | Cyclic carbonate–amine (NIPU, primary-selective) | step | validated |
+| Isocyanate-free | NIPU, primary + secondary amines (opt-in) | step | implemented |
 | Silicone | Hydrosilylation | step | validated |
 | Silicone / sol–gel | Silanol condensation (A–A) | self | validated |
 | Homopolymerization | Cyclotrimerization | trimerization | implemented |
@@ -227,8 +229,7 @@ off by their mass difference (negligible for DP ≫ 1). Đ is never predicted.
 - A non-integer average functionality (e.g. a polydisperse oligomer with a measured EW) is treated as one
   species with that functionality; the real functionality distribution is unknown.
 - Volume calculations assume additive volumes.
-- Stage coupling of multi-step systems is applied in the group ledger; network predictions of each subsystem
-  are computed for that subsystem alone.
+- The existing group ledger is an idealized staged estimate, not a general species-resolved dual-cure solver. Residual highlights and network predictions of each subsystem use its initial feed independently; do not sum overlapping site populations. Invalid conversion states withhold the ledger rather than silently using complete conversion.
 - No cyclization, unequal reactivity (e.g. primary vs secondary amine N–H) or substitution effects. Measured gel
   points, sol fractions and crosslink densities can therefore differ from the ideal values in either direction.
 - No kinetics, Tg (Fox, Gordon–Taylor, DiBenedetto), Flory–Huggins or Flory–Rehner swelling models yet.
