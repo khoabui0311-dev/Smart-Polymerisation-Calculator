@@ -86,6 +86,7 @@ interface StoreValue {
   storageFraction: number;
   fileWorkspace?: FileWorkspace;
   selectWorkspace: (mode:'create'|'open')=>Promise<string|undefined>;
+  returnToLocalStorage:()=>boolean;
   /** Is there a copy from before the last restore/reset that can be put back? */
   canUndoRestore: boolean;
   undoRestore: () => boolean;
@@ -198,6 +199,16 @@ export function StoreProvider({ children, fileInitial }: { children: ReactNode; 
     navigate({page:'settings'});
     return ws.file;
   };
+  const returnToLocalStorage=()=>{
+    if(!workspaceRef.current||!kv)return false;
+    if(!confirm('Return to the previous local application database? The live workspace file will be kept unchanged.'))return false;
+    const local=loadDatabase(kv);
+    if(local.notices.length)throw Error('The previous local database needs recovery: '+local.notices.join(' '));
+    const saved=saveCurrent(dbRef.current);if(!saved.ok)throw Error('Current workspace could not be saved: '+saved.error);
+    nativeFiles()!.workspaceDetach();workspaceRef.current=undefined;dbRef.current=local.db;
+    flushSync(()=>{setFileWorkspace(undefined);setDb(local.db);setCanUndoRestore(!!kv.getItem(BEFORE_RESTORE_KEY));setStorageFraction(storageUsage(kv).fraction)});
+    return true;
+  };
   const keepUndo=(data:Database)=>{
     if(workspaceRef.current)return nativeFiles()!.workspaceKeepUndo(serializeWorkspace(data));
     return kv?keepBeforeRestore(kv,data):false;
@@ -211,6 +222,7 @@ export function StoreProvider({ children, fileInitial }: { children: ReactNode; 
     storageFraction,
     fileWorkspace,
     selectWorkspace,
+    returnToLocalStorage,
     canUndoRestore,
     undoRestore: () => {
       const raw=workspaceRef.current?nativeFiles()!.workspaceReadUndo():null;
