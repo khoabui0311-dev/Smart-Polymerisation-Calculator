@@ -272,7 +272,10 @@ export function computeLineCoefficients(f: Formulation, ctx: CoefficientContext 
     const carrier = materialFraction * (1 - solidsContent);
     const stockSolvent = 1 - materialFraction;
     const solventFrac = (volatileChem ? materialFraction : carrier) + (stockVolatile ? stockSolvent : 0);
-    const retainedLiquidFraction = retainedLiquid ? materialFraction - carrier : 0;
+    // In explicitly configured lines, a stock solvent marked retained is also a liquid,
+    // not polymer matrix. Leave the legacy no-fate behavior unchanged.
+    const retainedLiquidFraction = (retainedLiquid ? materialFraction - carrier : 0) + (fate && !stockVolatile ? stockSolvent : 0);
+    if (fate) notes.push(`Processing fate of "${chem.name}": ${fate === 'retained_liquid' ? 'material assumed retained as liquid' : 'material assumed removed'}; stock solvent follows its own setting.`);
     const solidsFrac = 1 - solventFrac - retainedLiquidFraction;
     const inResin = resinIds ? resinIds.includes(line.id) : line.role === 'reactive' || line.role === 'polymer';
     const nonVolatileMaterial = volatileChem || retainedLiquid ? 0 : materialFraction - carrier;
@@ -288,7 +291,7 @@ export function computeLineCoefficients(f: Formulation, ctx: CoefficientContext 
       total: true,
       solvent: volatileChem,
       solids: !volatileChem && !retainedLiquid,
-      reactive: line.role === 'reactive' && !volatileChem,
+      reactive: line.role === 'reactive' && !volatileChem && !retainedLiquid,
       resin: inResin && !volatileChem && !retainedLiquid,
       retained: !volatileChem,
     };
