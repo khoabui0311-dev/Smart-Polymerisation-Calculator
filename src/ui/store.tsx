@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { WHERE } from './platform';
+import { nativeFiles, parseWorkspace, serializeWorkspace, type FileWorkspace } from './fileWorkspace';
 import type { Chemical, CustomGroupDef, Formulation } from '../engine/types';
 import {
   duplicateFormulation,
@@ -83,6 +84,8 @@ interface StoreValue {
   savedAt?: string;
   /** Fraction of the local-storage budget in use (0–1). */
   storageFraction: number;
+  fileWorkspace?: FileWorkspace;
+  selectWorkspace: (mode:'create'|'open')=>Promise<string|undefined>;
   /** Is there a copy from before the last restore/reset that can be put back? */
   canUndoRestore: boolean;
   undoRestore: () => boolean;
@@ -111,8 +114,14 @@ const Ctx = createContext<StoreValue | null>(null);
 
 const kv = typeof window !== 'undefined' ? window.localStorage : undefined;
 
-export function StoreProvider({ children }: { children: ReactNode }) {
-  const initial = useMemo(() => (kv ? loadDatabase(kv) : { db: undefined as unknown as Database, notices: [] }), []);
+export function StoreProvider({ children, fileInitial }: { children: ReactNode; fileInitial?: {db:Database;workspace:FileWorkspace} }) {
+  const initial = useMemo(() => fileInitial ? {db:fileInitial.db,notices:[]} : (kv ? loadDatabase(kv) : { db: undefined as unknown as Database, notices: [] }), []);
+  const [fileWorkspace,setFileWorkspace]=useState(fileInitial?.workspace);
+  const workspaceRef=useRef(fileInitial?.workspace);
+  const saveCurrent=(data:Database)=>{
+    if(workspaceRef.current){try{nativeFiles()!.workspaceSave(serializeWorkspace(data));return {ok:true}}catch(e){return {ok:false,error:String(e)}}}
+    return kv?saveDatabase(kv,data):{ok:false,error:'Storage unavailable'};
+  };
   const [db, setDb] = useState<Database>(initial.db);
   const [notices, setNotices] = useState<string[]>(initial.notices);
   const [saveError, setSaveError] = useState<string>();
@@ -120,7 +129,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const first = useRef(true);
   const [savedAt, setSavedAt] = useState<string>();
   const [storageFraction, setStorageFraction] = useState(0);
-  const [canUndoRestore, setCanUndoRestore] = useState(() => (kv ? !!kv.getItem(BEFORE_RESTORE_KEY) : false));
+  const [canUndoRestore, setCanUndoRestore] = useState(() => fileInitial ? fileInitial.workspace.hasUndo : (kv ? !!kv.getItem(BEFORE_RESTORE_KEY) : false));
   // Latest database, for the save-on-close handler below.
   const dbRef = useRef(db);
   dbRef.current = db;
@@ -137,7 +146,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           /* ignore */
         }
       }
-      if (kv) saveDatabase(kv, dbRef.current);
+      const saved=saveCurrent(dbRef.current);
+      if(!saved.ok)console.error('PolyLab close-time save failed: '+saved.error);
     };
     window.addEventListener('pagehide', flush);
     window.addEventListener('beforeunload', flush);
@@ -160,11 +170,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       first.current = false;
       // still write once so migrated legacy data is persisted
     }
-    if (!kv) return;
-    const r = saveDatabase(kv, db);
-    setSaveError(r.ok ? undefined : `Could not save ${WHERE}: ${r.error}. Your latest changes are NOT stored — export a backup now (Settings → Backup), then free space by deleting old formulations.`);
+    const r = saveCurrent(db);
+    setSaveError(r.ok ? undefined : `Could not save ${workspaceRef.current?.file??WHERE}: ${r.error}. Your latest changes are NOT stored — export a backup now (Settings → Backup). Do not close the app until you have a copy.`);
     if (r.ok) setSavedAt(nowIso());
-    setStorageFraction(storageUsage(kv).fraction);
+    setStorageFraction(workspaceRef.current?0:kv?storageUsage(kv).fraction:0);
   }, [db]);
 
   const navigate = useCallback((r: Route) => {
@@ -173,6 +182,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setRoute(r);
   }, []);
 
+  const selectWorkspace=async(mode:'create'|'open')=>{
+    const n=nativeFiles();if(!n?.workspaceSelect)throw Error('Live file workspaces require the desktop application.');
+    const picked=await n.workspaceSelect(mode);if(!picked)return undefined;
+    const data=mode==='create'?dbRef.current:parseWorkspace(picked.data!);
+    if(!confirm(mode==='create'?'Create a live workspace using your current data? The existing database is kept.':'Open the selected database ('+data.formulations.length+' formulations)? The current database is kept at its existing location.'))return undefined;
+    const saved=saveCurrent(dbRef.current);if(!saved.ok)throw Error('Current data could not be saved: '+saved.error);
+    const next=n.workspaceActivate(picked.token,serializeWorkspace(data));
+    const ws={file:next.file,hasUndo:next.hasUndo};
+    workspaceRef.current=ws;dbRef.current=data;
+    flushSync(()=>{setFileWorkspace(ws);setDb(data);setCanUndoRestore(ws.hasUndo);setStorageFraction(0)});
+    // If opening a different workspace, clear any recipe route from the previous database.
+    navigate({page:'settings'});
+    return ws.file;
+  };
+  const keepUndo=(data:Database)=>{
+    if(workspaceRef.current)return nativeFiles()!.workspaceKeepUndo(serializeWorkspace(data));
+    return kv?keepBeforeRestore(kv,data):false;
+  };
   const value: StoreValue = {
     db,
     notices,
@@ -180,12 +207,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     saveError,
     savedAt,
     storageFraction,
+    fileWorkspace,
+    selectWorkspace,
     canUndoRestore,
     undoRestore: () => {
-      const prev = kv ? readBeforeRestore(kv) : undefined;
-      if (!prev || !kv) return false;
-      // Swap: the current database becomes the undo copy, so "undo" can itself be undone.
-      keepBeforeRestore(kv, dbRef.current);
+      const raw=workspaceRef.current?nativeFiles()!.workspaceReadUndo():null;
+      const prev=workspaceRef.current?(raw?{db:parseWorkspace(raw)}:undefined):kv?readBeforeRestore(kv):undefined;
+      if (!prev) return false;
+      if(!keepUndo(dbRef.current))return false;
       setDb(prev.db);
       return true;
     },
@@ -224,7 +253,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     deleteFormulation: (id) => setDb((d) => ({ ...d, formulations: d.formulations.filter((f) => f.id !== id) })),
     setSettings: (s) => setDb((d) => ({ ...d, settings: { ...d.settings, ...s } })),
     replaceDatabase: (nd) => {
-      const kept = kv ? keepBeforeRestore(kv, dbRef.current) : false;
+      const kept = keepUndo(dbRef.current);
       setCanUndoRestore(kept);
       setDb(nd);
       return { kept };
