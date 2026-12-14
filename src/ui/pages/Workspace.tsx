@@ -1027,7 +1027,7 @@ function AnalysisView({
       </section>
       {(res.reactions ?? []).some(ra => ra.gelCurve?.some(p => p.pc !== null)) && <ASection title="Gel conversion versus stoichiometry" note="Flory–Stockmayer ideal curve; the marker indicates the current recipe."><GelTab res={res}/></ASection>}
       {hasRx && (
-        <ASection title="Functional-group ledger" note="Initial, remaining and produced groups per reaction (exact arithmetic from the recipe; remaining amounts at the stated or complete conversion).">
+        <ASection title="Functional-group ledger" note="Ideal line-resolved staged inventory at the stated or complete limiting conversion. Intact chemical groups are withheld when selectivity is unknown; generated-group reuse is not modeled.">
           <LedgerTab res={res} reg={reg} />
         </ASection>
       )}
