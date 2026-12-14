@@ -119,6 +119,34 @@ try {
     await win.getByText('Desktop persistence check').first().waitFor();
   });
 
+  await step('native research-folder backup and restore preserve the database', async () => {
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click();
+    const before = new Set(readdirSync(saveDir));
+    // Stub only the native chooser on the test runner; the real IPC and filesystem operations execute.
+    await app.evaluate(({dialog}, dir) => {
+      dialog.__polylabOriginalOpen = dialog.showOpenDialog;
+      dialog.showOpenDialog = async () => ({canceled:false,filePaths:[dir]});
+    }, saveDir);
+    try {
+      await win.getByRole('button',{name:'Back up to folder…',exact:true}).click();
+      await win.getByText(/^Backup saved:/).waitFor();
+      const names = readdirSync(saveDir).filter(n=>!before.has(n)&&n.endsWith('.json'));
+      assert.equal(names.length,1);
+      const file = join(saveDir,names[0]);
+      const data = JSON.parse(readFileSync(file,'utf8'));
+      assert.ok(data.formulations.some(f=>f.name==='Desktop persistence check'));
+      await win.getByRole('button',{name:'Reset local database'}).click();
+      await win.getByText('Database reset.').waitFor();
+      await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});},file);
+      await win.getByRole('button',{name:'Open saved backup…',exact:true}).click();
+      await win.getByText('Backup restored.').waitFor();
+      await win.getByRole('navigation',{name:'Main'}).getByRole('button',{name:'Workspace'}).click();
+      await win.getByText('Desktop persistence check').first().waitFor();
+    } finally {
+      await app.evaluate(({dialog})=>{dialog.showOpenDialog=dialog.__polylabOriginalOpen;delete dialog.__polylabOriginalOpen;});
+    }
+  });
+
   await step('undo restore/reset brings back the data from before the restore', async () => {
     await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click();
     await win.getByRole('button', { name: /Undo restore\/reset/ }).click();
