@@ -3,7 +3,9 @@
  * functional-group balance, limiting group, ideal gel conversion, composition and mass flow.
  * Pure presentation of engine results; no chemistry is computed here beyond ratios of displayed numbers.
  */
-import type { Formulation } from '../../engine/types';
+import type { Formulation, ReactionSystem } from '../../engine/types';
+import { NumberField } from './ui';
+import { networkSummary } from '../networkSummary';
 import { formatSig, getReactionModel, type CalculationResult } from '../../engine';
 
 const lineLabel = (f: Formulation, i: number) => f.lines[i].chemical.abbreviation || f.lines[i].chemical.name;
@@ -30,7 +32,39 @@ function gelOf(ra: NonNullable<CalculationResult['reactions']>[number], limiting
   return { value: it?.value, label: it?.label, text: none?.text ?? items.find(x => x.key === 'gel')?.note, model: it?.model ?? none?.model };
 }
 
-export function Interpretation({ f, res }: { f: Formulation; res: CalculationResult }) {
+function NetworkHighlights({ ra, r, onChange }: { ra: NonNullable<CalculationResult['reactions']>[number]; r: ReactionSystem; onChange: (patch:Partial<ReactionSystem>)=>void }) {
+  const m=ra.model;
+  const n=networkSummary(ra,r);
+  const items=[
+    {label:'Effective crosslink density — active strands νₑ',item:n.strand,unit:'mmol/g'},
+    {label:'Apparent molecular weight between crosslinks M꜀',item:n.mc,unit:'g/mol'},
+    {label:'Effective junction density μₑ',item:n.junction,unit:'mmol/g'},
+  ];
+  return <section className="mt-4 border-t border-slate-200 pt-3" aria-label="Network properties at conversion" data-network-highlights>
+    <h3 className="text-sm font-semibold text-slate-900">Network properties <span className="text-xs font-normal text-slate-600">· Ideal model</span></h3>
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+      <span>Evaluate at conversion</span>
+      <NumberField className="field w-24" value={r.conversion} onCommit={v=>onChange({conversion:v})} min={0} placeholder="none" ariaLabel="Stated conversion"/>
+      {m.mechanism==='step' && <select className="field w-auto max-w-full" value={r.conversionOf??'limiting'} aria-label="Conversion of" onChange={e=>onChange({conversionOf:e.target.value as 'A'|'B'|'limiting'})}>
+        <option value="limiting">of limiting groups</option><option value="A">of {m.sideA?.label??'A'} groups</option><option value="B">of {m.sideB?.label??'B'} groups</option>
+      </select>}
+      <span className="text-xs text-slate-600">(0–1)</span>
+    </div>
+    <p className="mt-2 text-sm font-medium text-slate-700" data-network-conversion>{n.conversionText}</p>
+    <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+      {items.map(({label,item,unit})=><div key={label} className="gel-key-card" data-network-metric={item?.key??label}>
+        <span className="text-sm font-medium text-slate-700">{label}</span>
+        <strong className="num text-2xl text-slate-900">{item?.value!==undefined ? formatSig(item.value,4)+' '+unit : '—'}</strong>
+        <span className="text-xs text-slate-600">{item?.value!==undefined ? item.model??'Ideal model' : 'Not available'}</span>
+      </div>)}
+    </div>
+    {(!n.strand || !n.mc || !n.junction) && <p className="mt-2 text-xs text-slate-600" data-network-unavailable>{n.reason}</p>}
+    {n.sol?.value!==undefined && <p className="mt-2 text-sm text-slate-700">Ideal sol fraction: <strong className="num">{formatSig(n.sol.value*100,4)} wt%</strong>{m.byproduct?' (precursor-weighted estimate; no correction for sol-phase byproduct loss)':''}.</p>}
+    <p className="mt-2 text-xs text-slate-600">νₑ counts active strands; μₑ counts effective junctions. Mass basis: reacting components after theoretical byproduct loss, including sol fraction; excludes added gel medium and fillers. M꜀ = 1000/νₑ (νₑ in mmol/g) is an apparent mass per active strand on that basis, not an experimentally measured gel-strand molecular weight or crosslink density.</p>
+  </section>;
+}
+
+export function Interpretation({ f, res, onReactionChange }: { f: Formulation; res: CalculationResult; onReactionChange: (id:string, patch:Partial<ReactionSystem>)=>void }) {
   const ev = res.evaluation!;
   const blocks = (res.reactions ?? []).filter((ra) => ra.model.mechanism !== 'none');
   const t = ev.totals;
@@ -45,6 +79,7 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
         const st = ev.reactions[ra.reactionId];
         const step = m.mechanism === 'step' && st?.eqA !== undefined && st?.eqB !== undefined;
         const gel = gelOf(ra, st?.limiting);
+        const scopeReason=ra.sections.flatMap(sec=>sec.items).find(x=>x.key==='network' && x.kind==='unknown')?.note;
         const labA = m.sideA?.label ?? 'A';
         const labB = m.sideB?.label ?? 'B';
         const excessPct = step && st.eqA! > 0 && st.eqB! > 0 ? (100 * Math.max(st.eqA!, st.eqB!)) / Math.min(st.eqA!, st.eqB!) - 100 : undefined;
@@ -105,7 +140,7 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
                       return <div key={model.name} className={`gel-key-card ${model.name.startsWith('Carothers') ? 'gel-carothers' : 'gel-flory'}`}>
                         <span className="text-sm font-medium text-slate-700">{model.name}</span>
                         <strong className="num text-2xl text-slate-900">{valid ? (100 * model.value!).toFixed(2) + '%' : '—'}</strong>
-                        {valid ? <><div className="h-2 rounded-full bg-slate-200" aria-hidden="true"><div className="h-2 rounded-full" style={{width: (100 * model.value!) + '%', background: model.name.startsWith('Carothers') ? '#96521b' : '#23568f'}}/></div><span className="text-xs text-slate-600">{model.name.startsWith('Carothers') ? 'Number-average mean-field criterion' : model.name === 'Flory–Stockmayer' ? 'Statistical branching model' : 'Ideal model prediction'}</span></> : <p className="text-xs text-slate-600">{model.reason ?? 'Not available for this formulation.'}</p>}
+                        {valid ? <><div className="h-2 rounded-full bg-slate-200" aria-hidden="true"><div className="h-2 rounded-full" style={{width: (100 * model.value!) + '%', background: model.name.startsWith('Carothers') ? '#96521b' : '#23568f'}}/></div><span className="text-xs text-slate-600">{model.name.startsWith('Carothers') ? 'Number-average mean-field criterion' : model.name === 'Flory–Stockmayer' ? 'Statistical branching model' : 'Ideal model prediction'}</span></> : <p className="text-xs text-slate-600">{model.reason ?? scopeReason ?? 'Not available for this formulation.'}</p>}
                       </div>;
                     })}
                   </div>
@@ -116,6 +151,7 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
                   </div></details>}
                 </>;
               })()}
+              {r && ['step','self'].includes(m.mechanism) && <NetworkHighlights ra={ra} r={r} onChange={patch=>onReactionChange(r.id,patch)}/>}
             </div>
           </div>
         );
