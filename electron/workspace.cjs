@@ -32,7 +32,7 @@ function withLock(file,fn){
   try{fd=fs.openSync(lock,'wx',0o600)}catch(e){if(e.code==='EEXIST')throw Error('Workspace write lock exists. Close other writers; after a crash, inspect the lock before manually removing it.');throw e}
   try{return fn()}finally{fs.closeSync(fd);fs.unlinkSync(lock)}
 }
-function createWorkspaceManager(userData){
+function createWorkspaceManager(userData,now=()=>new Date()){
   const config=path.join(userData,'polylab-workspace-location.json');
   let active,expected,pending;
   function location(){try{const c=JSON.parse(fs.readFileSync(config,'utf8'));if(typeof c.file!=='string'||!path.isAbsolute(c.file))throw Error('Invalid workspace location.');return c.file}catch(e){if(e.code==='ENOENT')return undefined;throw e}}
@@ -45,9 +45,9 @@ function createWorkspaceManager(userData){
     return {mode:'file',file,data,hasUndo:fs.existsSync(file+'.before-restore.json')};
   }
   function prepare(file,mode){
-    if(mode!=='open'&&mode!=='create')throw Error('Invalid workspace selection.');
+    if(!['open','create','fork'].includes(mode))throw Error('Invalid workspace selection.');
     file=path.resolve(file);
-    if(mode==='create'&&fs.existsSync(file))throw Error('This folder already contains a workspace. Use Open workspace instead.');
+    if(mode!=='open'&&fs.existsSync(file))throw Error('This folder already contains a workspace. Use Open workspace instead.');
     const data=mode==='open'?read(file):undefined;
     pending={token:randomUUID(),file,mode,original:data===undefined?undefined:hash(data)};
     return {token:pending.token,file,data};
@@ -57,9 +57,9 @@ function createWorkspaceManager(userData){
     const p=pending;pending=undefined;
     if(!p||p.token!==token)throw Error('Workspace selection expired.');
     // Preserve the current file before switching. Never switch away from a conflicted or missing file.
-    if(active && hash(read(active))!==expected)throw Error('Current workspace changed externally. Export your unsaved work before resolving the conflict.');
+    if(p.mode!=='fork' && active && hash(read(active))!==expected)throw Error('Current workspace changed externally. Export your unsaved work before resolving the conflict.');
     withLock(p.file,()=>{
-      if(p.mode==='create')atomic(p.file,data,true);
+      if(p.mode==='create'||p.mode==='fork')atomic(p.file,data,true);
       else {
         const previous=read(p.file);
         if(hash(previous)!==p.original)throw Error('Selected workspace changed while it was being opened.');
@@ -77,6 +77,11 @@ function createWorkspaceManager(userData){
       const old=read(active);
       if(hash(old)!==expected)throw Error('Workspace changed externally. Autosave stopped; export your in-memory data before resolving this conflict.');
       if(hash(data)===expected)return {file:active};
+      // First changed save of each UTC day retains the pre-change database. Never prune user backups.
+      const directory=active+'.backups';
+      fs.mkdirSync(directory,{recursive:true});
+      const daily=path.join(directory,now().toISOString().slice(0,10)+'.json');
+      if(!fs.existsSync(daily))atomic(daily,old,true);
       atomic(active+'.previous.json',old);
       atomic(active,data);expected=hash(data);
       return {file:active};
