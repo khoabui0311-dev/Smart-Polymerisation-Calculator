@@ -5,6 +5,7 @@
  */
 import type { Formulation, ReactionSystem } from '../../engine/types';
 import { useState } from 'react';
+import { useStore } from '../store';
 import { NumberField } from './ui';
 import { residualSummary, conversionForBasis } from '../../engine/residual';
 import { networkSummary } from '../networkSummary';
@@ -70,7 +71,7 @@ function ResidualHighlights({ summary, multi }: { summary: ReturnType<typeof res
   </section>;
 }
 
-function NetworkHighlights({ ra, r, ev, multi, onChange }: { ra: NonNullable<CalculationResult['reactions']>[number]; r: ReactionSystem; ev:Evaluation; multi:boolean; onChange: (patch:Partial<ReactionSystem>)=>void }) {
+function NetworkHighlights({ ra, r, ev, multi, onChange, onExplain }: { ra: NonNullable<CalculationResult['reactions']>[number]; r: ReactionSystem; ev:Evaluation; multi:boolean; onChange: (patch:Partial<ReactionSystem>)=>void; onExplain:(topic:string)=>void }) {
   const m=ra.model;
   const n=networkSummary(ra,r);
   const residual=residualSummary(ra,r,ev);
@@ -80,7 +81,7 @@ function NetworkHighlights({ ra, r, ev, multi, onChange }: { ra: NonNullable<Cal
     {label:'Effective junction density μₑ',item:n.junction,unit:'mmol/g'},
   ];
   return <section className="mt-4 border-t border-slate-200 pt-3" aria-label="Network properties at conversion" data-network-highlights>
-    <h3 className="text-sm font-semibold text-slate-900">Network properties <span className="text-xs font-normal text-slate-600">· Ideal model</span></h3>
+    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold text-slate-900">Network properties <span className="text-xs font-normal text-slate-600">· Ideal model</span></h3><button className="text-xs font-medium text-teal-800 hover:underline" onClick={()=>onExplain('macosko-miller')}>Explain network properties</button></div>
     <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-700">
       <span>Evaluate at conversion</span>
       <NumberField className="field w-24" value={r.conversion} onCommit={v=>onChange({conversion:v})} min={0} placeholder="none" ariaLabel="Stated conversion"/>
@@ -101,11 +102,12 @@ function NetworkHighlights({ ra, r, ev, multi, onChange }: { ra: NonNullable<Cal
     {(!n.strand || !n.mc || !n.junction) && <p className="mt-2 text-xs text-slate-600" data-network-unavailable>{n.reason}</p>}
     {n.sol?.value!==undefined && <p className="mt-2 text-sm text-slate-700">Ideal sol fraction: <strong className="num">{formatSig(n.sol.value*100,4)} wt%</strong>{m.byproduct?' (precursor-weighted estimate; no correction for sol-phase byproduct loss)':''}.</p>}
     <p className="mt-2 text-xs text-slate-600">νₑ counts active strands; μₑ counts effective junctions. Mass basis: reacting components after theoretical byproduct loss, including sol fraction; excludes added gel medium and fillers. M꜀ = 1000/νₑ (νₑ in mmol/g) is an apparent mass per active strand on that basis, not an experimentally measured gel-strand molecular weight or crosslink density.</p>
-    {m.mechanism==='step' && <ResidualHighlights summary={residual} multi={multi}/>}
+    {m.mechanism==='step' && <><ResidualHighlights summary={residual} multi={multi}/><button className="mt-1 text-xs font-medium text-teal-800 hover:underline" onClick={()=>onExplain('residual')}>Explain residual groups</button></>}
   </section>;
 }
 
 export function Interpretation({ f, res, onReactionChange }: { f: Formulation; res: CalculationResult; onReactionChange: (id:string, patch:Partial<ReactionSystem>)=>void }) {
+  const {navigate}=useStore();
   const ev = res.evaluation!;
   const blocks = (res.reactions ?? []).filter((ra) => ra.model.mechanism !== 'none');
   const t = ev.totals;
@@ -119,6 +121,7 @@ export function Interpretation({ f, res, onReactionChange }: { f: Formulation; r
         const m = getReactionModel(r!.config);
         const st = ev.reactions[ra.reactionId];
         const step = m.mechanism === 'step' && st?.eqA !== undefined && st?.eqB !== undefined;
+        const explain=(topic:string)=>navigate({page:'methods',topic,formulationId:f.id,reactionId:ra.reactionId});
         const gel = gelOf(ra, st?.limiting);
         const scopeReason=ra.sections.flatMap(sec=>sec.items).find(x=>x.key==='network' && x.kind==='unknown')?.note;
         const labA = m.sideA?.label ?? 'A';
@@ -182,6 +185,7 @@ export function Interpretation({ f, res, onReactionChange }: { f: Formulation; r
                         <span className="text-sm font-medium text-slate-700">{model.name}</span>
                         <strong className="num text-2xl text-slate-900">{valid ? (100 * model.value!).toFixed(2) + '%' : '—'}</strong>
                         {valid ? <><div className="h-2 rounded-full bg-slate-200" aria-hidden="true"><div className="h-2 rounded-full" style={{width: (100 * model.value!) + '%', background: model.name.startsWith('Carothers') ? '#96521b' : '#23568f'}}/></div><span className="text-xs text-slate-600">{model.name.startsWith('Carothers') ? 'Number-average mean-field criterion' : model.name === 'Flory–Stockmayer' ? 'Statistical branching model' : 'Ideal model prediction'}</span></> : <p className="text-xs text-slate-600">{model.reason ?? scopeReason ?? 'Not available for this formulation.'}</p>}
+                        {isFS && <button className="self-start text-xs font-medium text-teal-800 hover:underline" onClick={()=>explain(model.name.startsWith('Carothers')?'carothers-pinner':'flory-stockmayer')}>Explain {model.name}</button>}
                       </div>;
                     })}
                   </div>
@@ -192,7 +196,7 @@ export function Interpretation({ f, res, onReactionChange }: { f: Formulation; r
                   </div></details>}
                 </>;
               })()}
-              {r && ['step','self'].includes(m.mechanism) && <NetworkHighlights ra={ra} r={r} ev={ev} multi={blocks.length>1} onChange={patch=>onReactionChange(r.id,patch)}/>}
+              {r && ['step','self'].includes(m.mechanism) && <NetworkHighlights ra={ra} r={r} ev={ev} multi={blocks.length>1} onExplain={explain} onChange={patch=>onReactionChange(r.id,patch)}/>}
             </div>
           </div>
         );
