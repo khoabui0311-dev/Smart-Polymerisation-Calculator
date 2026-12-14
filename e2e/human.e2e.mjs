@@ -251,7 +251,12 @@ try {
     const all = await cols();
     assert.ok(all > few, `${all} > ${few}`);
     assert.equal(await page.locator('[data-series-results] thead th').first().evaluate((e) => getComputedStyle(e).position), 'sticky');
+    assert.equal(await page.locator('.series-setup').getAttribute('open'), null, 'results take priority after generation');
     await shot('series-results');
+    await page.locator('.series-setup summary').click();
+    await page.getByLabel('To', { exact: true }).fill('1.3');
+    await page.getByLabel('To', { exact: true }).press('Tab');
+    assert.equal(await page.locator('[data-series-results]').count(), 0, 'changed inputs invalidate old results');
   });
 
   await step('reduced motion: animations are disabled when the user asks for it', async () => {
