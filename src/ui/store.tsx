@@ -137,7 +137,7 @@ export function StoreProvider({ children, fileInitial }: { children: ReactNode; 
   useEffect(() => {
     // Closing the window/tab or reloading: commit the cell being edited (blur) and write synchronously,
     // so a value typed but not yet confirmed with Enter/Tab is not lost.
-    const flush = () => {
+    const flush = (event:Event) => {
       const el = document.activeElement as HTMLElement | null;
       if (el && el !== document.body && typeof el.blur === 'function') {
         try {
@@ -147,7 +147,9 @@ export function StoreProvider({ children, fileInitial }: { children: ReactNode; 
         }
       }
       const saved=saveCurrent(dbRef.current);
-      if(!saved.ok)console.error('PolyLab close-time save failed: '+saved.error);
+      if(!saved.ok && workspaceRef.current && event.type==='beforeunload'){
+        event.preventDefault();(event as BeforeUnloadEvent).returnValue='Unsaved workspace changes';
+      }
     };
     window.addEventListener('pagehide', flush);
     window.addEventListener('beforeunload', flush);
