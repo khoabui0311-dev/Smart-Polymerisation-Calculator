@@ -1008,6 +1008,9 @@ function AnalysisView({
       <section aria-labelledby="interpretation-heading">
         <h2 id="interpretation-heading" className="text-xl font-semibold tracking-tight text-slate-900">Key formulation parameters</h2>
         <p className="mb-3 mt-1 text-sm text-slate-600">Calculated from your formulation. Ideal-model results are not experimental measurements.</p>
+        <div className="mb-4">
+          <Interpretation f={f} res={res} onReactionChange={setR} />
+        </div>
         <KeyResults f={f} res={res} />
         {((res.reactions ?? []).some(ra => ra.warnings.length > 0) || assum.some(a => a.warn)) && (
           <details className="analysis-warning mt-3" open>
@@ -1016,9 +1019,7 @@ function AnalysisView({
             {assum.filter(a => a.warn).map((a,i) => <p key={i} className="mt-1 text-sm">{a.text}</p>)}
           </details>
         )}
-        <div className="mt-5">
-          <Interpretation f={f} res={res} />
-        </div>
+
         <details className="mt-3 text-xs text-slate-600">
           <summary className="cursor-pointer font-medium">How to read these results</summary>
           <p className="mt-2"><span className="text-indigo-700">Model</span> = idealised theoretical prediction under stated assumptions · <span className="text-amber-800">empirical</span> = uses your empirical parameters · <span className="text-rose-700">needs experiment</span> = cannot be predicted from the formulation. Unmarked values are arithmetic from the supplied recipe. A balanced recipe does not guarantee experimental success or safety.</p>
@@ -1049,24 +1050,19 @@ function AnalysisView({
               <h3 className="text-base font-semibold text-slate-900">{m.name}</h3>
               <span className="text-xs text-slate-500">model status: {m.status}</span>
             </div>
-            {isPredictive(m) && (
+            {isPredictive(m) && (!['step','self'].includes(m.mechanism) || m.byproduct) && (
               <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-slate-600">
+                {!['step','self'].includes(m.mechanism) && <>
                 <span>Evaluate at a stated conversion</span>
                 <NumberField className="field w-24" value={r.conversion} onCommit={(v) => setR(r.id, { conversion: v })} placeholder="none" ariaLabel="Stated conversion" />
-                {m.mechanism === 'step' && (
-                  <select className="field w-auto" value={r.conversionOf ?? 'limiting'} onChange={(e) => setR(r.id, { conversionOf: e.target.value as 'limiting' })} aria-label="Conversion of">
-                    <option value="limiting">of the limiting groups</option>
-                    <option value="A">of {m.sideA?.label} groups</option>
-                    <option value="B">of {m.sideB?.label} groups</option>
-                  </select>
-                )}
+                <span className="text-xs text-slate-500">(0–1; without it, limits at complete conversion are shown)</span>
+                </>}
                 {m.byproduct && (
                   <>
                     <span>· extent for retained mass</span>
                     <NumberField className="field w-24" value={r.byproductExtent} onCommit={(v) => setR(r.id, { byproductExtent: v })} placeholder="none" ariaLabel="Byproduct extent" />
                   </>
                 )}
-                <span className="text-xs text-slate-500">(0–1; without it, limits at complete conversion are shown)</span>
               </div>
             )}
             {ra.warnings.length > 0 && (
