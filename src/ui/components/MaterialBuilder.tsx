@@ -4,6 +4,7 @@ import type { Chemical, Formulation, FormulationLine, Role } from '../../engine/
 import { defaultRoleFor, getReactionModel, groupRegistry, newLine, type CalculationResult } from '../../engine';
 import { CATEGORIES, catLabel, groupSummary } from '../pages/Library';
 import { useStore } from '../store';
+import { materialMatches } from '../materialSearch';
 import { Modal } from './ui';
 
 type Bucket = 'A' | 'B' | 'both' | 'reactive' | 'catalyst' | 'initiator' | 'control_agent' | 'other';
@@ -94,10 +95,10 @@ function ChemicalBrowser({ initial, a, b, onPick, onClose }: { initial: Pick; a:
   const eligible = db.library.filter(c => filter === 'all' || bucket(c, defaultRoleFor(c), a, b) === filter || ((filter === 'A' || filter === 'B') && bucket(c, defaultRoleFor(c), a, b) === 'both'));
   const categories = CATEGORIES.filter(x => eligible.some(c => c.category === x.id));
   const groupIds = [...new Set(eligible.flatMap(c => c.groups.map(g => g.group)))].sort((a,b) => (reg.get(a)?.name ?? a).localeCompare(reg.get(b)?.name ?? b));
-  const list = eligible.filter(c => (cat === 'all' || (cat === 'favorites' ? favorites.includes(c.id) : cat.startsWith('group:') ? c.groups.some(g => g.group === cat.slice(6)) : c.category === cat)) && (!query || [c.name,c.abbreviation,c.cas,c.formula,catLabel(c.category),c.supplier,c.lot].some(v => v?.toLowerCase().includes(query)))).sort((x,y) => Number(favorites.includes(y.id))-Number(favorites.includes(x.id)) || (x.abbreviation || x.name).localeCompare(y.abbreviation || y.name));
+  const list = eligible.filter(c => (cat === 'all' || (cat === 'favorites' ? favorites.includes(c.id) : cat.startsWith('group:') ? c.groups.some(g => g.group === cat.slice(6)) : c.category === cat)) && materialMatches(c,query,reg,catLabel(c.category))).sort((x,y) => Number(favorites.includes(y.id))-Number(favorites.includes(x.id)) || (x.abbreviation || x.name).localeCompare(y.abbreviation || y.name));
   return <Modal title="Choose a chemical" onClose={onClose} wide footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={!selected.length} onClick={() => onPick(selected)}>Add {selected.length || ''} {selected.length === 1 ? 'material' : 'materials'}</button></>}>
     <div className="builder-browser">
-      <div className="builder-browser-top"><div className="relative"><Search className="absolute left-3 top-3 text-slate-500" size={17}/><input className="field pl-10" aria-label="Filter chemicals" placeholder="Search name, abbreviation or CAS (optional)" value={q} onChange={e => setQ(e.target.value)}/></div>
+      <div className="builder-browser-top"><div className="relative"><Search className="absolute left-3 top-3 text-slate-500" size={17}/><input className="field pl-10" aria-label="Filter chemicals" placeholder="Search name, CAS, group, supplier or lot" value={q} onChange={e => setQ(e.target.value)}/></div>
       {filter !== 'all' && <button className="btn" onClick={() => {setFilter('all');setCat('all')}}>Show all chemicals</button>}</div>
       <div className="builder-browser-body">
         <nav className="builder-categories" aria-label="Chemical categories">
