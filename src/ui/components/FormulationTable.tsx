@@ -441,7 +441,7 @@ export function FormulationTable({
     const a = ev?.lines[i];
     const l = f.lines[i];
     const meq = a ? Object.values(a.eq).reduce((s2, e) => s2 + (e.A ?? 0) + (e.B ?? 0) + (e.poly ?? 0) + (e.cta ?? 0), 0) * 1000 : undefined;
-    return [l.chemical.abbreviation || l.chemical.name, masses ? fromBase(masses[i], massUnit).toFixed(massDec) : '', a ? a.wtPercentTotal.toFixed(3) : '', a?.moles !== undefined ? formatSig(a.moles * 1000, 6) : '', meq ? formatSig(meq, 6) : ''];
+    return [(l.chemical.abbreviation || l.chemical.name) + (l.chemical.lot ? ' · Lot '+l.chemical.lot : ''), masses ? fromBase(masses[i], massUnit).toFixed(massDec) : '', a ? a.wtPercentTotal.toFixed(3) : '', a?.moles !== undefined ? formatSig(a.moles * 1000, 6) : '', meq ? formatSig(meq, 6) : ''];
   };
   const cellText = (i: number, col: EditCol): string => {
     const a = ev?.lines[i];
@@ -627,7 +627,7 @@ export function FormulationTable({
                   <td className="recipe-cell-name border-b border-slate-100 px-2 py-1">
                     <div className="recipe-material-name flex min-w-0 max-w-[26rem] items-baseline gap-2">
                       <button className="shrink-0 text-left font-medium text-slate-900 hover:text-teal-700" onClick={() => onProperties(l.id)} title={`${l.chemical.name} — material properties, stock solution and role`}>
-                        {l.chemical.abbreviation || l.chemical.name}
+                        {l.chemical.abbreviation || l.chemical.name}{l.chemical.lot && <span className="block text-xs font-normal text-slate-600">Lot {l.chemical.lot}</span>}
                       </button>
                       <span className="min-w-0 truncate text-xs text-slate-500" title={[l.chemical.abbreviation ? l.chemical.name : '', sub].filter(Boolean).join(' · ')}>
                         {l.chemical.abbreviation ? l.chemical.name : ''}
@@ -897,7 +897,7 @@ function AddMaterial({
       return [...fav.map((chem, k) => ({ chem, section: k === 0 ? 'Favourites' : undefined })), ...rec.map((chem, k) => ({ chem, section: k === 0 ? 'Recently used' : undefined }))];
     }
     const score = (c: Chemical) => {
-      const fields = [c.abbreviation, c.name, c.cas, c.formula, catLabel(c.category)].map((x) => x?.toLowerCase() ?? '');
+      const fields = [c.abbreviation, c.name, c.cas, c.formula, catLabel(c.category),c.supplier,c.lot].map((x) => x?.toLowerCase() ?? '');
       if (fields.slice(0, 3).some((x) => x === s)) return 0;
       if (fields.slice(0, 2).some((x) => x.startsWith(s))) return 1;
       if (fields.some((x) => x.includes(s))) return 2;
