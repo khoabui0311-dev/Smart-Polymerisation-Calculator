@@ -141,6 +141,7 @@ const syncWorkspace=(channel,fn)=>ipcMain.on(channel,(event,...args)=>{
 syncWorkspace('polylab:workspace-bootstrap',()=>workspace.bootstrap());
 syncWorkspace('polylab:workspace-activate',(token,data)=>workspace.activate(token,data));
 syncWorkspace('polylab:workspace-save',data=>workspace.save(data));
+syncWorkspace('polylab:workspace-detach',()=>workspace.detach());
 syncWorkspace('polylab:workspace-keep-undo',data=>workspace.keepUndo(data));
 syncWorkspace('polylab:workspace-read-undo',()=>workspace.readUndo());
 ipcMain.handle('polylab:workspace-select',async(event,mode)=>{
