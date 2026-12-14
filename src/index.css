@@ -423,3 +423,34 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .analysis-detail > summary { font-size:14px; }
 .analysis-warning { background:#fff7e8; color:#783c16; border:1px solid #e8c89c; border-radius:8px; padding:10px 12px; }
 @media screen and (max-width:639px) { .analysis-reaction-summary { padding:10px; gap:14px; } .gel-key-card { padding:9px; } .gel-key-card strong { font-size:20px; } [data-composition-bars] [role="listitem"] > div { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:6px; } }
+
+
+/* Match the original workbench's navy identity and the approved analysis preview. */
+.app-header { background:#17283c; border-color:#17283c; }
+.app-header > div > button, .app-header > div > button span { color:#fff; }
+.app-header > div > button svg { color:#a5d6c6; }
+.app-header .app-save-state > span { color:#d5e0eb; }
+.app-header .app-save-state svg { color:#a5d6c6; }
+.app-header .app-save-state > span.text-red-700 { color:#ffd0d0; }
+@media screen and (min-width:640px) {
+  .app-header .app-nav-item { color:#d5e0eb; border-bottom-color:transparent; }
+  .app-header .app-nav-item[aria-current="page"] { color:#fff; background:#293d54; border-bottom-color:#a5d6c6; }
+  .app-header .app-nav-item:hover { color:#fff; background:#293d54; }
+}
+.builder-batch-field { display:flex; flex-direction:column; gap:4px; padding:4px 0 8px; align-self:stretch; }
+.builder-batch-number { font-size:23px; font-weight:650; color:#17283c; background:#fff; height:42px; }
+.builder-section-heading h2 { font-size:18px; }
+.builder-group-title { padding:5px 10px; }
+.builder-material-row { padding:7px 10px; }
+.builder-bom-heading { margin-top:10px !important; }
+.analysis-primary-parameters { order:-1; }
+.analysis-group-balance { border-top:1px solid #e6eaef; padding-top:12px; }
+.gel-key-card { background:#fff; padding:16px; }
+.gel-key-card strong { font-size:30px; letter-spacing:-.03em; }
+.gel-flory strong,.gel-flory > span:first-child { color:#23568f; }
+.gel-carothers strong,.gel-carothers > span:first-child { color:#96521b; }
+.analysis-key-result { background:#fff; }
+@media screen and (max-width:639px) {
+  .gel-key-card { padding:10px; }
+  .gel-key-card strong { font-size:23px; }
+}
