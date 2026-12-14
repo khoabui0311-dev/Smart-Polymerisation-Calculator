@@ -253,7 +253,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .app-nav-icon { display: none; }
 @media screen and (max-width: 639px) {
   .app-shell { padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
-  .app-header { backdrop-filter: none; }
+  .app-header { backdrop-filter: none; padding-top: env(safe-area-inset-top, 0px); }
   .app-header > div { gap: 8px; }
   .app-save-state { font-size: 11px; }
   .app-nav {
