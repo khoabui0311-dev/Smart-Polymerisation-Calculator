@@ -120,8 +120,8 @@ export function buildSpec(kind: SpecKind, lineId: string, p: SpecParams): { c?: 
 export const BASIS_OPTIONS: { id: Basis; label: string }[] = [
   { id: 'total', label: 'Total formulation' },
   { id: 'reactive', label: 'Reactive components' },
-  { id: 'solids', label: 'Dry solids (non-volatile)' },
+  { id: 'solids', label: 'Dry matrix / solids (excl. designated liquid)' },
   { id: 'resin', label: 'Resin / rubber (phr basis)' },
-  { id: 'retained', label: 'Theoretical retained dry mass' },
+  { id: 'retained', label: 'Theoretical final retained mass (incl. designated liquid)' },
   { id: 'solvent', label: 'Solvent / volatiles' },
 ];
