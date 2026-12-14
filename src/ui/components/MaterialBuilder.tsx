@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Search, FlaskConical, ChevronRight } from 'lucide-react';
+import { Plus, Search, FlaskConical, ChevronRight, Check, X } from 'lucide-react';
 import type { Chemical, Formulation, FormulationLine, Role } from '../../engine/types';
 import { defaultRoleFor, getReactionModel, groupRegistry, newLine, type CalculationResult } from '../../engine';
 import { CATEGORIES, catLabel, groupSummary } from '../pages/Library';
@@ -43,11 +43,16 @@ export function MaterialBuilder({ f, res, apply, onProperties, subsystem, onNoti
     { id: 'other', name: 'Additives, polymers & solvents', tone: 'd' },
   ];
   const visible = groups.filter(g => ['A','B','catalyst','other'].includes(g.id) || (g.id === 'reactive' && !a && !b) || (g.id === 'initiator' && ['chain','living'].includes(model?.mechanism ?? '')) || (g.id === 'control_agent' && model?.mechanism === 'living') || lines.some(l => classOf(l) === g.id));
-  const add = (c: Chemical) => {
-    const l = newLine(c);
-    if (subsystem && (l.role === 'reactive' || l.role === 'control_agent')) l.reactionIds = [subsystem];
-    apply({ ...f, lines: [...f.lines, l] });
-    if (f.lines.some(x => x.libraryId === c.id)) onNotice(c.name + ' is already in this formulation. A second addition was made.');
+  const add = (chemicals: Chemical[]) => {
+    if (!chemicals.length) return;
+    const added = chemicals.map(c => {
+      const l = newLine(c);
+      if (subsystem && (l.role === 'reactive' || l.role === 'control_agent')) l.reactionIds = [subsystem];
+      return l;
+    });
+    apply({ ...f, lines: [...f.lines, ...added] });
+    const duplicates = chemicals.filter(c => f.lines.some(x => x.libraryId === c.id));
+    if (duplicates.length) onNotice('Added separate lines for existing materials: ' + duplicates.map(c => c.abbreviation || c.name).join(', ') + '.');
     setPick(null);
   };
   return <section className="builder-materials" aria-label="Formulation builder">
@@ -76,34 +81,42 @@ export function MaterialBuilder({ f, res, apply, onProperties, subsystem, onNoti
   </section>;
 }
 
-function ChemicalBrowser({ initial, a, b, onPick, onClose }: { initial: Pick; a: Side; b: Side; onPick: (c: Chemical) => void; onClose: () => void }) {
+function ChemicalBrowser({ initial, a, b, onPick, onClose }: { initial: Pick; a: Side; b: Side; onPick: (c: Chemical[]) => void; onClose: () => void }) {
   const { db } = useStore();
   const [q,setQ] = useState('');
   const [cat,setCat] = useState('all');
   const [filter,setFilter] = useState<Pick>(initial);
+  const [selected,setSelected] = useState<Chemical[]>([]);
+  const toggle = (c: Chemical) => setSelected(old => old.some(x => x.id === c.id) ? old.filter(x => x.id !== c.id) : [...old,c]);
   const reg = useMemo(() => groupRegistry(db.customGroups), [db.customGroups]);
   const favorites = db.settings.favorites ?? [];
   const query = q.trim().toLowerCase();
   const eligible = db.library.filter(c => filter === 'all' || bucket(c, defaultRoleFor(c), a, b) === filter || ((filter === 'A' || filter === 'B') && bucket(c, defaultRoleFor(c), a, b) === 'both'));
   const categories = CATEGORIES.filter(x => eligible.some(c => c.category === x.id));
-  const list = eligible.filter(c => (cat === 'all' || c.category === cat) && (!query || [c.name,c.abbreviation,c.cas,c.formula,catLabel(c.category)].some(v => v?.toLowerCase().includes(query)))).sort((x,y) => Number(favorites.includes(y.id))-Number(favorites.includes(x.id)) || (x.abbreviation || x.name).localeCompare(y.abbreviation || y.name));
-  return <Modal title="Choose a chemical" onClose={onClose} wide>
+  const groupIds = [...new Set(eligible.flatMap(c => c.groups.map(g => g.group)))].sort((a,b) => (reg.get(a)?.name ?? a).localeCompare(reg.get(b)?.name ?? b));
+  const list = eligible.filter(c => (cat === 'all' || (cat === 'favorites' ? favorites.includes(c.id) : cat.startsWith('group:') ? c.groups.some(g => g.group === cat.slice(6)) : c.category === cat)) && (!query || [c.name,c.abbreviation,c.cas,c.formula,catLabel(c.category)].some(v => v?.toLowerCase().includes(query)))).sort((x,y) => Number(favorites.includes(y.id))-Number(favorites.includes(x.id)) || (x.abbreviation || x.name).localeCompare(y.abbreviation || y.name));
+  return <Modal title="Choose a chemical" onClose={onClose} wide footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={!selected.length} onClick={() => onPick(selected)}>Add {selected.length || ''} {selected.length === 1 ? 'material' : 'materials'}</button></>}>
     <div className="builder-browser">
       <div className="builder-browser-top"><div className="relative"><Search className="absolute left-3 top-3 text-slate-500" size={17}/><input className="field pl-10" aria-label="Filter chemicals" placeholder="Search name, abbreviation or CAS (optional)" value={q} onChange={e => setQ(e.target.value)}/></div>
       {filter !== 'all' && <button className="btn" onClick={() => {setFilter('all');setCat('all')}}>Show all chemicals</button>}</div>
       <div className="builder-browser-body">
         <nav className="builder-categories" aria-label="Chemical categories">
           <button aria-pressed={cat === 'all'} onClick={() => setCat('all')}>All chemicals <span>{eligible.length}</span></button>
+          {eligible.some(c => favorites.includes(c.id)) && <button aria-pressed={cat === 'favorites'} onClick={() => setCat('favorites')}>Favourites</button>}
+          <span className="builder-category-label">Material type</span>
           {categories.map(c => <button key={c.id} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>{c.label}<span>{eligible.filter(x => x.category === c.id).length}</span></button>)}
+          {groupIds.length > 0 && <span className="builder-category-label">Functional groups</span>}
+          {groupIds.map(id => <button key={id} aria-pressed={cat === 'group:'+id} onClick={() => setCat('group:'+id)}>{reg.get(id)?.name ?? id}</button>)}
         </nav>
         <div className="builder-browser-list" aria-label="Available chemicals">
-          <p className="text-xs text-slate-600">{list.length} materials · select to add</p>
-          {list.map(c => <button key={c.id} className="builder-browser-item" onClick={() => onPick(c)} aria-label={'Choose ' + c.name}>
-            <FlaskConical size={18} className="shrink-0 text-teal-700"/><span className="min-w-0 flex-1"><strong>{c.abbreviation || c.name}{favorites.includes(c.id) ? ' ★' : ''}</strong><small>{[c.abbreviation ? c.name : '', catLabel(c.category), groupSummary(c,reg)].filter(Boolean).join(' · ')}</small></span><Plus size={17} className="shrink-0 text-teal-700"/>
+          <p className="text-xs text-slate-600">{list.length} materials · select one or more</p>
+          {list.map(c => <button key={c.id} className="builder-browser-item" onClick={() => toggle(c)} aria-pressed={selected.some(x => x.id === c.id)} aria-label={'Choose ' + c.name}>
+            <FlaskConical size={18} className="shrink-0 text-teal-700"/><span className="min-w-0 flex-1"><strong>{c.abbreviation || c.name}{favorites.includes(c.id) ? ' ★' : ''}</strong><small>{[c.abbreviation ? c.name : '', catLabel(c.category), groupSummary(c,reg)].filter(Boolean).join(' · ')}</small></span>{selected.some(x => x.id === c.id) ? <Check size={17} className="shrink-0 text-teal-700"/> : <Plus size={17} className="shrink-0 text-teal-700"/>}
           </button>)}
           {!list.length && <p className="p-3 text-sm text-slate-600">No matching materials. Change the category or show all chemicals.</p>}
         </div>
       </div>
+      <div className="builder-selected"><span className="text-sm font-medium">{selected.length} selected</span>{selected.map(c => <button key={c.id} onClick={() => toggle(c)} aria-label={'Remove selection ' + c.name}>{c.abbreviation || c.name}<X size={12}/></button>)}</div>
       <p className="mt-2 text-xs text-slate-600">Grouping uses library metadata and the selected reaction's declared groups. It is not a compatibility or safety assessment.</p>
     </div>
   </Modal>;
