@@ -12,6 +12,7 @@ import { ChemicalEditor, blankChemical } from './Library';
 import { Details, GelTab, LedgerTab, ModelTab, HistoryTab } from '../components/BottomTabs';
 import { FormulationSettings, LineEditor } from '../components/WorkspaceParts';
 import { FormulationTable } from '../components/FormulationTable';
+import { MaterialBuilder } from '../components/MaterialBuilder';
 import { TargetsSection } from '../components/Targets';
 import { SeriesView } from '../components/SeriesView';
 import { WeighView } from '../components/WeighView';
@@ -96,6 +97,8 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
   const [msg, setMsg] = useState<Msg>();
   const [focusTarget, setFocusTarget] = useState<string>();
   const [subsystem, setSubsystem] = useState<string>('all');
+  const [builderView, setBuilderView] = useState(() => { try { return sessionStorage.getItem('polylab.recipe.view') !== 'spreadsheet'; } catch { return true; } });
+  const changeRecipeView = (builder: boolean) => { setBuilderView(builder); try { sessionStorage.setItem('polylab.recipe.view', builder ? 'builder' : 'spreadsheet'); } catch { /* optional preference */ } };
   const addRef = useRef<HTMLInputElement>(null);
   const dec = db.settings.massDecimals;
   const sig = db.settings.sigFigs;
@@ -398,7 +401,7 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
       <div className="mx-auto max-w-[1400px] px-2 pt-1.5 sm:px-4">
       <div id="workspace-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className={`surface recipe-surface px-3 pb-4 sm:px-5 ${tab === 'recipe' ? 'recipe-editor' : ''}`}>
         {tab === 'recipe' && (
-          <div className="space-y-2 pt-2.5" data-recipe-editor>
+          <div className={`space-y-2 pt-2.5 ${builderView ? "builder-view" : ""}`} data-recipe-editor>
             {stale.length > 0 && (
               <div className="msg msg-info">
                 <Info size={16} className="mt-0.5 shrink-0" />
@@ -421,7 +424,10 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
                 </span>
               </div>
             )}
+            <div className="builder-view-switch"><div role="group" aria-label="Recipe layout"><button aria-pressed={builderView} onClick={() => changeRecipeView(true)}>Builder</button><button aria-pressed={!builderView} onClick={() => changeRecipeView(false)}>Spreadsheet</button></div></div>
+            <div className={builderView ? 'builder-workbench' : ''}>
             <div className="recipe-setup grid items-start gap-x-4 gap-y-1 md:grid-cols-[5.5rem_minmax(0,1fr)]">
+              {builderView && <h2 className="builder-system-heading">System &amp; targets</h2>}
               <div className="pt-1.5 text-sm font-medium text-slate-500" title="Choose the chemistry to get equivalents, ratios and network predictions. Leave as a physical mixture for dilutions and blends.">
                 {multi ? 'Networks' : 'Reaction'}
               </div>
@@ -445,6 +451,9 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
                 />
               </div>
             </div>
+            {builderView && <MaterialBuilder f={f} res={res} apply={apply} onProperties={setPropsLine} subsystem={sub} onNotice={setNotice} />}
+            </div>
+            {builderView && <div className="builder-bom-heading"><h2>Bill of materials</h2><span>Live calculation · {f.lines.length} materials</span></div>}
             <FormulationTable
               f={f}
               res={res}
