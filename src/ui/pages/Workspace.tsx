@@ -585,11 +585,6 @@ function SubsystemBar({ f, res, value, onChange, onAdd }: { f: Formulation; res:
         );
       })()}
       {value === 'all' && (<>
-      {ev && <div className="network-mass-summary">
-        <div><span className="text-xs text-slate-600">Total as weighed</span><strong className="num block text-base text-slate-900">{ev.totals.total.toFixed(4)} g</strong></div>
-        <div><span className="text-xs text-slate-600">Reactive components</span><strong className="num block text-base text-slate-900">{ev.totals.reactive.toFixed(4)} g</strong></div>
-        <div><span className="text-xs text-slate-600">Theoretical retained dry mass</span><strong className="num block text-base text-teal-800">{ev.totals.retained.toFixed(4)} g</strong></div>
-      </div>}
       <div className="relative overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -647,7 +642,7 @@ function SubsystemBar({ f, res, value, onChange, onAdd }: { f: Formulation; res:
       </div>
       <p className="text-xs text-slate-500">
         {stages.size > 1 ? 'Different stage numbers are cured sequentially. ' : 'All networks are formulated in the same stage. '}
-        Shares refer to mass as weighed, not dry composition. Shared materials are counted in each assigned network; shares may overlap. See Analysis for dry composition. Composition does not establish morphology.
+        Shares refer to mass as weighed, not dry composition. Shared materials may be counted in more than one network. {ev && <>Weighed: <b className="num">{ev.totals.total.toFixed(4)} g</b> · reactive: <b className="num">{ev.totals.reactive.toFixed(4)} g</b> · theoretical dry: <b className="num">{ev.totals.retained.toFixed(4)} g</b>. </>}See Analysis for details. Composition does not establish morphology.
       </p>
       </>)}
     </div>
