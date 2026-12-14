@@ -114,6 +114,8 @@ try {
   await page.goto(APP_URL);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  // Preserve the established spreadsheet regression contract. Builder is tested separately.
+  await page.evaluate(() => sessionStorage.setItem('polylab.recipe.view','spreadsheet'));
 
   await step('P1 first-year student: personal greeting, plain-language target, guidance says what, why and what next', async () => {
     await nav('Settings');
@@ -299,6 +301,31 @@ try {
     await shot('mobile-weigh-390');
     await page.setViewportSize({ width: 1366, height: 768 });
     assert.equal(await first.locator('.weigh-actual-input').inputValue(), '10.01', 'same recorded value on desktop');
+  });
+
+  await step('builder: browse by category without typing, group by chemistry and preserve BOM', async () => {
+    await home();
+    await page.getByRole('button', {name:'Quick calculation',exact:true}).click();
+    await page.getByRole('button',{name:'Builder',exact:true}).click();
+    await page.getByRole('button',{name:'Browse chemicals',exact:true}).click();
+    const dialog = page.getByRole('dialog',{name:'Choose a chemical'});
+    await dialog.getByRole('navigation',{name:'Chemical categories'}).getByRole('button',{name:/^Solvent/}).click();
+    assert.equal(await dialog.getByLabel('Filter chemicals').inputValue(),'');
+    await shot('builder-chemical-browser');
+    await dialog.getByRole('button',{name:/^Choose /}).first().click();
+    assert.equal(await cell('0:mass').count(),1);
+    await openExample('Epoxy–amine, off-stoichiometric');
+    await page.getByRole('region',{name:/Side A/}).waitFor();
+    await page.getByRole('region',{name:/Side B/}).waitFor();
+    const original = await total();
+    await shot('builder-epoxy');
+    await page.getByRole('button',{name:'Spreadsheet',exact:true}).click();
+    assert.equal(await total(),original);
+    await page.getByRole('button',{name:'Builder',exact:true}).click();
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth-document.documentElement.clientWidth),0);
+    await shot('builder-mobile');
+    await page.setViewportSize({width:1366,height:768});
   });
 
   await step('reduced motion: animations are disabled when the user asks for it', async () => {
