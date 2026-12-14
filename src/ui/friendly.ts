@@ -56,7 +56,8 @@ export function targetInfo(c: Constraint, f: Formulation): TargetInfo {
   if (c.type === 'value' && c.target.type === 'basis' && c.quantity === 'mass') {
     const unit = c.displayUnit ?? 'g';
     const value = +fromBase(c.value, unit).toPrecision(10);
-    const label = BATCH_LABEL[c.target.basis];
+    const gel = f.lines.some(l=>l.processingFate==='retained_liquid');
+    const label = gel && c.target.basis==='retained' ? 'Final material mass' : gel && c.target.basis==='solids' ? 'Matrix precursor mass' : BATCH_LABEL[c.target.basis];
     return { kind: 'batch', label, value, unit, basis: c.target.basis, text: `${label}: ${String(+value.toPrecision(6))} ${unit}` };
   }
   if (c.type === 'ratio' && c.num.type === 'side' && c.den.type === 'side' && c.numQuantity === 'eq' && c.denQuantity === 'eq') {
@@ -79,7 +80,7 @@ export function targetInfo(c: Constraint, f: Formulation): TargetInfo {
   // Share of one network (IPN subsystem) in a basis, e.g. 80 wt% of the retained dry material
   if (c.type === 'ratio' && c.scale === 'percent' && c.num.type === 'reaction' && c.den.type === 'basis' && c.numQuantity === c.denQuantity && !c.label) {
     const r = f.reactions.find((x) => x.id === (c.num as { reactionId: string }).reactionId);
-    const of = c.numQuantity === 'retainedMass' || c.den.basis === 'retained' ? 'final dry material' : c.numQuantity === 'solidsMass' ? 'dry solids' : BASIS_NOUN[c.den.basis];
+    const of = c.numQuantity === 'retainedMass' || c.den.basis === 'retained' ? (f.lines.some(l=>l.processingFate==='retained_liquid') ? 'final retained material' : 'final dry material') : c.numQuantity === 'solidsMass' ? 'dry solids' : BASIS_NOUN[c.den.basis];
     const label = `${r?.name ?? 'Network'} share of the ${of}`;
     return { kind: 'share', label, value: c.value, unit: 'wt%', text: `${label}: ${String(+c.value.toPrecision(6))} wt%` };
   }
