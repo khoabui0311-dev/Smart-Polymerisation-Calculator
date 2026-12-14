@@ -21,7 +21,7 @@ const BASIS_LABEL: Record<Basis, string> = { g: 'Mass (g)', wt: 'wt % of total',
 /** Properties that change the amounts calculated for a material. */
 function gradeSignature(l: FormulationLine): string {
   const c = l.chemical;
-  return JSON.stringify([c.mn ?? c.mw, c.purity, c.solidsContent, c.ahew, c.groups.map((g) => [g.group, g.count, g.ew])]);
+  return JSON.stringify([c.supplier,c.lot,c.mn ?? c.mw, c.purity, c.solidsContent, c.ahew, c.groups.map((g) => [g.group, g.count, g.countKind, g.ew, g.ewBasis])]);
 }
 const identityOf = (l: FormulationLine) => l.libraryId ?? `name:${l.chemical.name.trim().toLowerCase()}`;
 
@@ -38,7 +38,7 @@ export function compareRows(fs: Formulation[], basis: Basis) {
       const gs = grades.get(id)!;
       if (!gs.includes(sig)) {
         gs.push(sig);
-        order.push({ key: `${id}|${sig}`, label: l.chemical.abbreviation || l.chemical.name });
+        order.push({ key: `${id}|${sig}`, label: (l.chemical.abbreviation || l.chemical.name) + (l.chemical.lot ? ' · Lot ' + l.chemical.lot : '') });
       }
     }
   const labelled = order.map((o) => {
