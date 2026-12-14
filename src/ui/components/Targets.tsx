@@ -100,7 +100,7 @@ export function TargetsSection({
 
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-      {globals.length === 0 && <p className="py-1 text-sm text-slate-500">No targets yet. Amounts you type in the table are used as they are. Add a target (how much to prepare, a reaction ratio, a loading) to have the other amounts calculated.</p>}
+      {globals.length === 0 && materialTargets.length === 0 && <p className="py-1 text-sm text-slate-500">No targets yet. Amounts you type in the table are used as they are. Add a target (how much to prepare, a reaction ratio, a loading) to have the other amounts calculated.</p>}
       <div className="contents">
         {globals.map((c) => {
           const t = targetInfo(c, f);
@@ -172,14 +172,16 @@ export function TargetsSection({
           );
         })}
       </div>
-      {materialTargets.length > 0 && <div className="w-full space-y-1">
-        <p className="text-xs font-medium text-slate-600">Material targets</p>
+      {materialTargets.length > 0 && <details className="w-full">
+        <summary className="cursor-pointer py-1 text-sm font-medium text-slate-700">Material targets ({materialTargets.length})</summary>
+        <div className="space-y-1">
         {materialTargets.map(c=><div key={c.id} className={'flex items-center gap-2 text-sm '+(conflictIds.includes(c.id)?'rounded bg-red-50 px-2':'')}>
           <span className="min-w-0 flex-1">{describeConstraint(c,f)}</span>
           <button className="btn-ghost" aria-label={'Edit material target '+lineName(f,c.ownerLineId!)} onClick={()=>editTarget(c)}><Pencil size={14}/></button>
           <button className="btn-ghost" aria-label={'Remove material target '+lineName(f,c.ownerLineId!)} onClick={()=>remove(c.id)}><X size={15}/></button>
         </div>)}
-      </div>}
+        </div>
+      </details>}
       <div>
         <Popover
           button={
