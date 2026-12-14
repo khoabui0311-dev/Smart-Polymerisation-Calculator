@@ -494,7 +494,7 @@ export function FormulationTable({
 
   return (
     <div>
-      <div className="relative overflow-x-auto">
+      <div className="recipe-grid-wrap relative overflow-x-auto">
         <table ref={tableRef} className="recipe-grid w-full border-separate border-spacing-0 text-sm">
           <thead>
             <tr className="recipe-grid-heading text-left text-xs font-medium text-slate-500">
@@ -504,7 +504,7 @@ export function FormulationTable({
               {cols.M && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">M (g/mol)</th>}
               {cols.f && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">f</th>}
               {cols.target && <th className="border-b border-slate-200 px-2 py-2 font-medium">Target</th>}
-              <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">
+              <th className="recipe-head-mass border-b border-slate-200 px-2 py-2 text-right font-medium">
                 Mass{' '}
                 <select
                   className="ml-0.5 rounded border-0 bg-transparent py-0 pr-5 pl-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
@@ -523,7 +523,7 @@ export function FormulationTable({
               {cols.volume && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">Volume</th>}
               {cols.wtSolids && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">wt% solids</th>}
               {cols.molpct && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">mol% reactive</th>}
-              <th className="w-16 whitespace-nowrap border-b border-slate-200 text-right font-normal">
+              <th className="recipe-head-actions w-16 whitespace-nowrap border-b border-slate-200 text-right font-normal">
                 <span className="sr-only">Actions</span>
                 <Popover button={<Columns3 size={15} />} className="icon-btn" align="right" panelClass="w-72" panelRole="dialog" label="Show columns">
                   <div className="px-2 py-1 text-xs font-semibold text-slate-500">Show columns</div>
@@ -612,7 +612,7 @@ export function FormulationTable({
                   data-subsystem-member={subsystem ? (l.reactionIds ?? [f.reactions[0]?.id]).includes(subsystem) || undefined : undefined}
                 >
                   <td
-                    className="cursor-default select-none border-b border-slate-100 py-1 pl-2 text-xs text-slate-500"
+                    className="recipe-cell-index cursor-default select-none border-b border-slate-100 py-1 pl-2 text-xs text-slate-500"
                     title="Shift+click to select rows for copying (Ctrl+C)"
                     onMouseDown={(e) => {
                       if (!e.shiftKey) return setSel({ a: i, b: i });
@@ -624,8 +624,8 @@ export function FormulationTable({
                   >
                     {i + 1}
                   </td>
-                  <td className="border-b border-slate-100 px-2 py-1">
-                    <div className="flex min-w-0 max-w-[26rem] items-baseline gap-2">
+                  <td className="recipe-cell-name border-b border-slate-100 px-2 py-1">
+                    <div className="recipe-material-name flex min-w-0 max-w-[26rem] items-baseline gap-2">
                       <button className="shrink-0 text-left font-medium text-slate-900 hover:text-teal-700" onClick={() => onProperties(l.id)} title={`${l.chemical.name} — material properties, stock solution and role`}>
                         {l.chemical.abbreviation || l.chemical.name}
                       </button>
@@ -637,7 +637,7 @@ export function FormulationTable({
                     </div>
                   </td>
                   {cols.role && (
-                    <td className="border-b border-slate-100 px-2 py-1">
+                    <td data-mobile-label="Role" className="border-b border-slate-100 px-2 py-1">
                       <select className="rounded-md border-0 bg-transparent py-0.5 text-sm hover:bg-slate-100" value={l.role} onChange={(e) => apply({ ...f, lines: f.lines.map((x) => (x.id === l.id ? { ...x, role: e.target.value as Role } : x)) })} aria-label="Role">
                         {ROLES.map((r) => (
                           <option key={r} value={r}>
@@ -648,13 +648,13 @@ export function FormulationTable({
                     </td>
                   )}
                   {cols.M && (
-                    <td className="num border-b border-slate-100 px-2 py-1 text-right text-slate-600">
+                    <td data-mobile-label="M (g/mol)" className="num border-b border-slate-100 px-2 py-1 text-right text-slate-600">
                       {lc?.molarMass !== undefined ? formatSig(lc.molarMass, 5) : <span className="text-slate-500" title="Molar mass not entered">—</span>}
                     </td>
                   )}
-                  {cols.f && <td className="num border-b border-slate-100 px-2 py-1 text-right text-slate-600">{fs.length ? fs.map((x) => formatSig(x, 3)).join(' + ') : '—'}</td>}
+                  {cols.f && <td data-mobile-label="Functionality" className="num border-b border-slate-100 px-2 py-1 text-right text-slate-600">{fs.length ? fs.map((x) => formatSig(x, 3)).join(' + ') : '—'}</td>}
                   {cols.target && (
-                    <td className="border-b border-slate-100 px-2 py-1">
+                    <td data-mobile-label="Target" className="recipe-cell-target border-b border-slate-100 px-2 py-1">
                       {tgt && !ent ? (
                         <button className={`max-w-[15rem] truncate text-left text-sm ${conflict ? 'text-red-700' : 'text-teal-800'} hover:underline`} onClick={() => onTarget(l.id)} title={tgt.text}>
                           {tgt.text}
@@ -666,7 +666,7 @@ export function FormulationTable({
                       )}
                     </td>
                   )}
-                  <td className="border-b border-slate-100 px-1 py-0.5">
+                  <td data-mobile-label={`Mass (${massUnit})`} className="recipe-cell-mass border-b border-slate-100 px-1 py-0.5">
                     <div className="flex items-center">
                       {cell('mass', massVal !== undefined ? massVal.toFixed(massDec) : missing ? '' : '—', massVal)}
                       {own?.type === 'value' && ent ? (
@@ -696,25 +696,25 @@ export function FormulationTable({
                       )}
                     </div>
                   </td>
-                  {cols.wt && <td className="border-b border-slate-100 px-1 py-0.5">{cell('wt', a ? a.wtPercentTotal.toFixed(2) : ownVal('wt') !== undefined ? ownVal('wt')!.toFixed(2) : '—', a ? a.wtPercentTotal : ownVal('wt'))}</td>}
+                  {cols.wt && <td data-mobile-label="wt% of total" className="border-b border-slate-100 px-1 py-0.5">{cell('wt', a ? a.wtPercentTotal.toFixed(2) : ownVal('wt') !== undefined ? ownVal('wt')!.toFixed(2) : '—', a ? a.wtPercentTotal : ownVal('wt'))}</td>}
                   {cols.mmol && (
-                    <td className="border-b border-slate-100 px-1 py-0.5">
+                    <td data-mobile-label="Amount (mmol)" className="border-b border-slate-100 px-1 py-0.5">
                       {lc?.molPerGram === undefined
                         ? cell('mmol', '—', undefined, { readOnly: true, title: 'Molar mass unknown — add it in the material properties to use moles' })
                         : cell('mmol', a?.moles !== undefined ? formatSig(a.moles * 1000, sig) : ownVal('mmol') !== undefined ? formatSig(ownVal('mmol')!, sig) : '—', a?.moles !== undefined ? a.moles * 1000 : ownVal('mmol'))}
                     </td>
                   )}
-                  {cols.meq && <td className="num border-b border-slate-100 px-2 py-1 text-right text-slate-600">{meq ? formatSig(meq, sig) : '—'}</td>}
+                  {cols.meq && <td data-mobile-label="Reactive meq" className="num border-b border-slate-100 px-2 py-1 text-right text-slate-600">{meq ? formatSig(meq, sig) : '—'}</td>}
                   {cols.volume && (
-                    <td className="border-b border-slate-100 px-1 py-0.5">
+                    <td data-mobile-label="Volume" className="border-b border-slate-100 px-1 py-0.5">
                       {lc?.mLPerGram === undefined
                         ? cell('volume', '—', undefined, { readOnly: true, title: 'Density unknown — add it in the material properties to use volumes' })
                         : cell('volume', a?.volume !== undefined ? fmtVol(a.volume) : '—', a?.volume ?? ownVal('volume'))}
                     </td>
                   )}
-                  {cols.wtSolids && <td className="num border-b border-slate-100 px-2 py-1 text-right text-slate-600">{a?.wtPercentSolids !== undefined ? a.wtPercentSolids.toFixed(2) : '—'}</td>}
-                  {cols.molpct && <td className="num border-b border-slate-100 px-2 py-1 text-right text-slate-600">{a?.molPercentReactive !== undefined ? a.molPercentReactive.toFixed(2) : '—'}</td>}
-                  <td className="border-b border-slate-100 py-1 pr-1 text-right">
+                  {cols.wtSolids && <td data-mobile-label="wt% solids" className="num border-b border-slate-100 px-2 py-1 text-right text-slate-600">{a?.wtPercentSolids !== undefined ? a.wtPercentSolids.toFixed(2) : '—'}</td>}
+                  {cols.molpct && <td data-mobile-label="mol% reactive" className="num border-b border-slate-100 px-2 py-1 text-right text-slate-600">{a?.molPercentReactive !== undefined ? a.molPercentReactive.toFixed(2) : '—'}</td>}
+                  <td className="recipe-cell-actions border-b border-slate-100 py-1 pr-1 text-right">
                     <Popover button={<MoreHorizontal size={16} />} label={`Actions for ${l.chemical.name}`} align="right" className="rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700" panelClass="w-60">
                       {(close) => (
                         <>
@@ -752,8 +752,8 @@ export function FormulationTable({
                 </tr>
               );
             })}
-            <tr>
-              <td className="py-1.5 pl-2 text-slate-300">
+            <tr className="recipe-add-row">
+              <td className="recipe-cell-index py-1.5 pl-2 text-slate-300">
                 <Plus size={14} />
               </td>
               <td className="py-1.5 px-1" colSpan={20}>
@@ -773,12 +773,12 @@ export function FormulationTable({
           <tfoot>
             <tr className="recipe-grid-total text-sm">
               <td className="border-t border-slate-300 py-2" />
-              <td className="border-t border-slate-300 px-2 py-2 font-semibold text-slate-900">Total</td>
+              <td className="recipe-total-label border-t border-slate-300 px-2 py-2 font-semibold text-slate-900">Total</td>
               {cols.role && <td className="border-t border-slate-300" />}
               {cols.M && <td className="border-t border-slate-300" />}
               {cols.f && <td className="border-t border-slate-300" />}
               {cols.target && <td className="border-t border-slate-300" />}
-              <td className="border-t border-slate-300 px-1 py-1">
+              <td data-mobile-label={`Mass (${massUnit})`} className="recipe-total-mass border-t border-slate-300 px-1 py-1">
                 <div className="flex items-center">
                   <GridCell
                     id="total:mass"
@@ -794,10 +794,10 @@ export function FormulationTable({
                   <span className="w-[17px]" />
                 </div>
               </td>
-              {cols.wt && <td className="num border-t border-slate-300 px-2 py-2 text-right font-semibold">{ev ? '100.00' : ''}</td>}
+              {cols.wt && <td data-mobile-label="wt% of total" className="recipe-total-extra num border-t border-slate-300 px-2 py-2 text-right font-semibold">{ev ? '100.00' : ''}</td>}
               {cols.mmol && <td className="border-t border-slate-300" />}
               {cols.meq && <td className="border-t border-slate-300" />}
-              {cols.volume && <td className="num border-t border-slate-300 px-2 py-2 text-right">{ev?.totals.volume !== undefined ? fmtVol(ev.totals.volume) : ''}</td>}
+              {cols.volume && <td data-mobile-label="Volume" className="recipe-total-extra num border-t border-slate-300 px-2 py-2 text-right">{ev?.totals.volume !== undefined ? fmtVol(ev.totals.volume) : ''}</td>}
               {cols.wtSolids && <td className="border-t border-slate-300" />}
               {cols.molpct && <td className="border-t border-slate-300" />}
               <td className="border-t border-slate-300" />
