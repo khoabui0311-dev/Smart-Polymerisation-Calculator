@@ -33,7 +33,7 @@ export function selectorLabel(sel: Selector, f: Formulation): string {
     case 'lines':
       return sel.lineIds.length === 1 ? nameOf(sel.lineIds[0]) : `{${sel.lineIds.map(nameOf).join(' + ')}}`;
     case 'basis':
-      return BASIS_SHORT[sel.basis];
+      return f.lines.some(l=>l.processingFate==='retained_liquid') && sel.basis==='retained' ? 'final retained material (including gel medium)' : f.lines.some(l=>l.processingFate==='retained_liquid') && sel.basis==='solids' ? 'matrix precursors (excluding designated liquid)' : BASIS_SHORT[sel.basis];
     case 'side': {
       const r = f.reactions.find((x) => x.id === sel.reactionId);
       const m = r ? getReactionModel(r.config) : undefined;
@@ -65,8 +65,9 @@ function selectorContains(outer: Selector, inner: Selector, f: Formulation): boo
     if (outer.basis === 'total') return true;
     if (outer.basis === 'reactive') return line.role === 'reactive';
     if (outer.basis === 'resin') return f.resinLineIds ? f.resinLineIds.includes(line.id) : line.role === 'reactive' || line.role === 'polymer';
-    if (outer.basis === 'solvent') return line.role === 'solvent';
-    if (outer.basis === 'solids' || outer.basis === 'retained') return line.role !== 'solvent';
+    if (outer.basis === 'solvent') return line.processingFate==='removed' || (line.processingFate!=='retained_liquid' && line.role==='solvent');
+    if (outer.basis === 'retained' && line.processingFate==='retained_liquid') return true;
+    if (outer.basis === 'solids' || outer.basis === 'retained') return line.processingFate===undefined && line.role !== 'solvent';
   }
   return false;
 }
