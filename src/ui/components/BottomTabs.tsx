@@ -160,7 +160,7 @@ export function LedgerTab({ res, reg }: { res: CalculationResult; reg: ReturnTyp
           <tr>
             <th className="th">Group</th>
             <th className="th text-right">Initial (mmol)</th>
-            <th className="th text-right">Remaining fraction</th>
+            <th className="th text-right">Intact group fraction</th>
             <th className="th text-right">Remaining (mmol)</th>
             <th className="th text-right">Produced (mmol)</th>
             <th className="th">Type</th>
@@ -197,7 +197,7 @@ export function LedgerTab({ res, reg }: { res: CalculationResult; reg: ReturnTyp
           // (explained in the notes below); other mechanisms are left unreacted.
           !s.conversionStated && s.bonds > 0 ? null : (
             <div key={i}>
-              {s.reaction}: {s.conversionStated ? `stated conversion applied (${formatSig(s.bonds * 1000, 4)} mmol bonds)` : 'no conversion stated → treated as unreacted in this ledger'}
+              {s.reaction}: {s.conversionStated ? `stated conversion applied (${formatSig(s.bonds * 1000, 4)} mmol reaction events)` : 'no conversion stated → treated as unreacted in this ledger'}
             </div>
           ),
         )}
