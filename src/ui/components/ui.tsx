@@ -241,7 +241,7 @@ export function Popover({
   useEffect(() => {
     if (!open) return;
     const items = () => [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled]), [role="menu"] input, [role="dialog"] input') ?? [])];
-    requestAnimationFrame(() => items()[0]?.focus());
+    const frame = requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true }));
     const down = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -260,6 +260,7 @@ export function Popover({
     document.addEventListener('mousedown', down);
     document.addEventListener('keydown', key, true);
     return () => {
+      cancelAnimationFrame(frame);
       document.removeEventListener('mousedown', down);
       document.removeEventListener('keydown', key, true);
     };
@@ -272,13 +273,13 @@ export function Popover({
   useLayoutEffect(() => {
     if (!open || !btn.current) return setPos(null);
     const r = btn.current.getBoundingClientRect();
-    const h = panel.current?.offsetHeight ?? 0;
+    const h = panel.current?.scrollHeight ?? 0;
     const below = window.innerHeight - r.bottom - 8;
     const up = h > below && r.top - 8 > below;
-    const top = up ? Math.max(8, r.top - 4 - h) : r.bottom + 4;
+    const top = up ? Math.max(8, r.top - 4 - Math.min(h, r.top - 12)) : r.bottom + 4;
     // never taller than the space on the chosen side: the panel scrolls inside instead
-    const maxHeight = Math.max(120, up ? r.top - 12 : below - 4);
-    setPos(align === 'right' ? { top, maxHeight, right: Math.max(8, window.innerWidth - r.right) } : { top, maxHeight, left: Math.max(8, Math.min(r.left, window.innerWidth - (panel.current?.offsetWidth ?? 0) - 8)) });
+    const maxHeight = Math.max(40, up ? r.top - 12 : below - 4);
+    setPos(align === 'right' ? { top, maxHeight, right: Math.max(8, Math.min(window.innerWidth - r.right, window.innerWidth - Math.min(panel.current?.offsetWidth ?? 0, window.innerWidth - 16) - 8)) } : { top, maxHeight, left: Math.max(8, Math.min(r.left, window.innerWidth - (panel.current?.offsetWidth ?? 0) - 8)) });
   }, [open, align]);
   useEffect(() => {
     if (!open) return;
@@ -304,7 +305,7 @@ export function Popover({
           role={panelRole}
           aria-label={label}
           style={pos ? { position: 'fixed', top: pos.top, left: pos.left, right: pos.right, maxHeight: pos.maxHeight } : { position: 'fixed', visibility: 'hidden', top: 0, left: 0 }}
-          className={`z-50 max-h-[80vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg ${panelClass}`}
+          className={`z-50 max-h-[80vh] max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg ${panelClass}`}
         >
           {typeof children === 'function' ? children(close) : children}
         </div>
