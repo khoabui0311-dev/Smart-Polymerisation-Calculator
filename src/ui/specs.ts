@@ -1,12 +1,13 @@
 import type { Basis, Constraint, Formulation, Quantity } from '../engine/types';
 import { C, toBase, fromBase, dimensionOf } from '../engine';
 
-export type SpecKind = 'free' | 'amount' | 'wt' | 'phr' | 'molratio' | 'molpct' | 'molrel' | 'eqpct' | 'loading' | 'volpct' | 'conc' | 'custom';
+export type SpecKind = 'free' | 'amount' | 'wt' | 'retainedwt' | 'phr' | 'molratio' | 'molpct' | 'molrel' | 'eqpct' | 'loading' | 'volpct' | 'conc' | 'custom';
 
 export const SPEC_OPTIONS: { kind: SpecKind; label: string; help: string }[] = [
   { kind: 'free', label: 'Calculated', help: 'The amount follows from the other entries and targets.' },
   { kind: 'amount', label: 'Fixed amount', help: 'A mass, volume, amount of substance or equivalents you choose.' },
-  { kind: 'wt', label: 'Weight %', help: 'Percentage of a stated basis (total, reactive components, dry solids…).' },
+  { kind: 'wt', label: 'Weight %', help: 'Mass as weighed relative to a stated basis (total, reactive components, dry matrix…).'},
+  { kind: 'retainedwt', label: 'Weight % of final retained material', help: 'Retained portion of this material divided by theoretical final mass, after stated removal.' },
   { kind: 'phr', label: 'phr', help: 'Parts per hundred parts of resin or rubber.' },
   { kind: 'molratio', label: 'Molar ratio to another material', help: 'e.g. dithiol : trithiol = 6 : 1.' },
   { kind: 'molpct', label: 'Mole % within a group of materials (substitution)', help: 'e.g. 20 mol% of the diacrylates is BDDA.' },
@@ -44,6 +45,7 @@ export function detectSpec(f: Formulation, lineId: string): { kind: SpecKind; c?
   if (!own) return { kind: 'custom', c, params: {} };
   if (c.scale === 'phr') return { kind: 'phr', c, params: { value: c.value } };
   if (c.scale === 'per_L') return { kind: 'conc', c, params: { value: c.value } };
+  if (c.numQuantity === 'retainedMass' && c.denQuantity === 'mass' && c.den.type === 'basis' && c.den.basis === 'retained' && c.scale === 'percent') return {kind:'retainedwt',c,params:{value:c.value}};
   if (c.numQuantity === 'mass' && c.denQuantity === 'mass' && c.den.type === 'basis' && c.scale === 'percent') return { kind: 'wt', c, params: { value: c.value, basis: c.den.basis } };
   if (c.numQuantity === 'volume' && c.denQuantity === 'volume' && c.den.type === 'basis' && c.den.basis === 'total') return { kind: 'volpct', c, params: { value: c.value } };
   if (c.numQuantity === 'moles' && c.denQuantity === 'moles' && c.den.type === 'line' && c.pair) return { kind: 'molratio', c, params: { a: c.pair[0], b: c.pair[1], refLineId: c.den.lineId } };
@@ -82,6 +84,9 @@ export function buildSpec(kind: SpecKind, lineId: string, p: SpecParams): { c?: 
     }
     case 'wt':
       return need(p.value) ? { error: need(p.value) } : { c: C.ratio(C.line(lineId), 'mass', C.basis(p.basis ?? 'total'), 'mass', p.value!, 'percent', extra) };
+    case 'retainedwt':
+      if (p.value===undefined || !Number.isFinite(p.value) || p.value<0 || p.value>100) return {error:'Enter a percentage between 0 and 100.'};
+      return {c:C.ratio(C.line(lineId),'retainedMass',C.basis('retained'),'mass',p.value,'percent',extra)};
     case 'phr':
       return need(p.value) ? { error: need(p.value) } : { c: C.phr(lineId, p.value!) };
     case 'molratio':
