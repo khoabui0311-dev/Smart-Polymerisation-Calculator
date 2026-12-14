@@ -32,7 +32,7 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
   const changed = rec ? recipeChangedSince(f, rec) : false;
 
   useEffect(() => {
-    if (!final) inputs.current.find((el) => el && !el.value)?.focus();
+    if (!final && !window.matchMedia('(max-width: 639px)').matches) inputs.current.find((el) => el && !el.value)?.focus();
     setReview(false);
     setNote(rec?.deviationNote ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -79,7 +79,7 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
   const nextIdx = actual.findIndex((a) => a === undefined);
   const focusedOnce = useRef(false);
   useEffect(() => {
-    if (focusedOnce.current || final || nextIdx < 0) return;
+    if (focusedOnce.current || final || nextIdx < 0 || window.matchMedia('(max-width: 639px)').matches) return;
     focusedOnce.current = true;
     inputs.current[nextIdx]?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -96,8 +96,8 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
   };
 
   return (
-    <div className="space-y-4 pt-3">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-600">
+    <div className="weigh-view space-y-4 pt-3">
+      <div className="weigh-record-controls flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-600">
         <label className="flex items-center gap-1.5">
           Record
           <select className="field w-auto" value={recId ?? ''} onChange={(e) => (e.target.value === '+' ? newRecord() : setRecId(e.target.value || undefined))} aria-label="Lab record">
@@ -168,8 +168,8 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
         )}
       </div>
 
-      <div className="relative overflow-x-auto">
-        <table className="w-full text-[16px]">
+      <div className="weigh-table-wrap relative overflow-x-auto">
+        <table className="weigh-table w-full text-[16px]">
           <thead className="text-left text-xs font-medium text-slate-500">
             <tr>
               <th className="w-9 py-2">
@@ -191,23 +191,23 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
               const isNext = !final && i === nextIdx;
               return (
                 <tr key={l.id} className={`border-t border-slate-100 transition-colors ${isNext ? 'bg-teal-50/70 shadow-[inset_3px_0_0_var(--color-primary)]' : ''}`} data-next={isNext ? '1' : undefined} aria-current={isNext ? 'step' : undefined}>
-                  <td className="py-1.5">
+                  <td className="weigh-cell-status py-1.5">
                     {a === undefined ? <Circle size={20} className="text-slate-300" aria-label="not weighed" /> : ok ? <CheckCircle2 size={20} className="text-emerald-600" aria-label="within tolerance" /> : <AlertTriangle size={20} className="text-amber-600" aria-label="outside tolerance" />}
                   </td>
-                  <td className="py-1.5">
-                    <div className="flex items-center gap-2 font-medium text-slate-900">
+                  <td className="weigh-cell-material py-1.5">
+                    <div className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
                       {l.chemical.abbreviation || l.chemical.name}
                       {isNext && <span className="rounded bg-teal-700 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">Next</span>}
                     </div>
                     {l.chemical.abbreviation && <div className="text-xs text-slate-500">{l.chemical.name}</div>}
                   </td>
-                  <td className={`num py-1.5 text-right font-semibold ${isNext ? 'text-[20px] text-slate-900' : ''}`}>{fromBase(theo[i], unit).toFixed(dec)}</td>
-                  <td className="py-1.5 pl-6">
+                  <td data-mobile-label={`Target (${unit})`} className={`weigh-cell-target num py-1.5 text-right font-semibold ${isNext ? 'text-[20px] text-slate-900' : ''}`}>{fromBase(theo[i], unit).toFixed(dec)}</td>
+                  <td data-mobile-label={`Actual (${unit})`} className="weigh-cell-actual py-1.5 pl-6">
                     <input
                       ref={(el) => {
                         inputs.current[i] = el;
                       }}
-                      className="field num h-11 w-44 text-right text-[18px]"
+                      className="weigh-actual-input field num h-11 w-44 text-right text-[18px]"
                       inputMode="decimal"
                       readOnly={final}
                       aria-label={`Actual mass of ${l.chemical.name} in ${unit}`}
@@ -230,21 +230,21 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
                       }}
                     />
                   </td>
-                  <td className={`num py-1.5 text-right ${ok === false ? 'text-amber-800' : 'text-slate-600'}`}>{d?.abs !== undefined ? `${d.abs >= 0 ? '+' : ''}${fromBase(d.abs, unit).toFixed(dec)}` : ''}</td>
-                  <td className={`num py-1.5 text-right ${ok === false ? 'font-semibold text-amber-800' : 'text-slate-600'}`}>{d?.rel !== undefined ? `${d.rel >= 0 ? '+' : ''}${(d.rel * 100).toFixed(2)}` : ''}</td>
-                  <td className={`py-1.5 pl-4 text-sm ${ok === false ? 'text-amber-800' : 'text-slate-600'}`}>{ok === undefined ? '' : ok ? 'within' : 'outside'}</td>
+                  <td data-mobile-label={`Deviation (${unit})`} className={`weigh-cell-abs num py-1.5 text-right ${ok === false ? 'text-amber-800' : 'text-slate-600'}`}>{d?.abs !== undefined ? `${d.abs >= 0 ? '+' : ''}${fromBase(d.abs, unit).toFixed(dec)}` : ''}</td>
+                  <td data-mobile-label="Deviation (%)" className={`weigh-cell-rel num py-1.5 text-right ${ok === false ? 'font-semibold text-amber-800' : 'text-slate-600'}`}>{d?.rel !== undefined ? `${d.rel >= 0 ? '+' : ''}${(d.rel * 100).toFixed(2)}` : ''}</td>
+                  <td className={`weigh-cell-tolerance py-1.5 pl-4 text-sm ${ok === false ? 'text-amber-800' : 'text-slate-600'}`}>{ok === undefined ? '' : ok ? 'within' : 'outside'}</td>
                 </tr>
               );
             })}
           </tbody>
           <tfoot>
-            <tr className="border-t-2 border-slate-200 font-semibold">
+            <tr className="weigh-total border-t-2 border-slate-200 font-semibold">
               <td />
               <td className="py-2">Total</td>
-              <td className="num py-2 text-right">{fromBase(totalTarget, unit).toFixed(dec)}</td>
-              <td className="num py-2 pl-6">{sum.weighed ? fromBase(totalActual, unit).toFixed(dec) : ''}</td>
-              <td className="num py-2 text-right text-slate-600">{sum.complete ? `${totalActual - totalTarget >= 0 ? '+' : ''}${fromBase(totalActual - totalTarget, unit).toFixed(dec)}` : ''}</td>
-              <td className="num py-2 text-right text-slate-600">{sum.complete && totalTarget > 0 ? `${totalActual >= totalTarget ? '+' : ''}${((100 * (totalActual - totalTarget)) / totalTarget).toFixed(2)}` : ''}</td>
+              <td data-mobile-label={`Target (${unit})`} className="num py-2 text-right">{fromBase(totalTarget, unit).toFixed(dec)}</td>
+              <td data-mobile-label={`Actual (${unit})`} className="num py-2 pl-6">{sum.weighed ? fromBase(totalActual, unit).toFixed(dec) : ''}</td>
+              <td data-mobile-label={`Deviation (${unit})`} className="num py-2 text-right text-slate-600">{sum.complete ? `${totalActual - totalTarget >= 0 ? '+' : ''}${fromBase(totalActual - totalTarget, unit).toFixed(dec)}` : ''}</td>
+              <td data-mobile-label="Deviation (%)" className="num py-2 text-right text-slate-600">{sum.complete && totalTarget > 0 ? `${totalActual >= totalTarget ? '+' : ''}${((100 * (totalActual - totalTarget)) / totalTarget).toFixed(2)}` : ''}</td>
               <td />
             </tr>
           </tfoot>
