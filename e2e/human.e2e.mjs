@@ -259,6 +259,27 @@ try {
     assert.equal(await page.locator('[data-series-results]').count(), 0, 'changed inputs invalidate old results');
   });
 
+  await step('phone recipe: editable material cards, batch scaling, no page overflow', async () => {
+    await openExample('Epoxy–amine, off-stoichiometric');
+    const before = num(await massOf(1));
+    for (const width of [375, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      const first = page.locator('.recipe-grid tbody tr.group').first();
+      assert.equal(await first.evaluate(el => getComputedStyle(el).display), 'grid');
+      assert.equal(await cell('0:mass').count(), 1);
+      assert.ok((await cell('0:mass').boundingBox()).height >= 44, 'touch-sized mass input');
+      assert.ok((await first.boundingBox()).width <= width, 'material fits screen');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, 'recipe has no page overflow');
+      await shot('mobile-recipe-' + width);
+    }
+    await setTotal(25);
+    await page.getByText('Ready to weigh.').waitFor();
+    assert.equal(await total(), '25.0000');
+    assert.ok(num(await massOf(1)) > before, 'dependent mass recalculated');
+    await page.setViewportSize({ width: 1366, height: 768 });
+    assert.equal(await total(), '25.0000', 'same recipe on desktop');
+  });
+
   await step('phone weighing: one editable record, readable target and touch navigation', async () => {
     await openExample('Epoxy–amine, off-stoichiometric');
     await page.setViewportSize({ width: 390, height: 844 });
