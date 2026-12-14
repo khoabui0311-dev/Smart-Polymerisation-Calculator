@@ -24,11 +24,15 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+        id: build
       - run: npm install --no-save playwright@1
       - run: npx playwright install --with-deps chromium
+        id: browser
       - run: npm run e2e
       - run: npm run e2e:walkthroughs
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
       - run: npm run e2e:human
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
