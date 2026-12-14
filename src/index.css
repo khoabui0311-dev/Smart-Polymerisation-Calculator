@@ -216,3 +216,45 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   .recipe-tabs .tab { min-height: 42px; }
   .recipe-setup { padding: 8px; }
 }
+
+
+/* UI-04/05: clear scientific bases and a results-first screening workspace. */
+.network-mass-summary {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 6px 12px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #e7f1ee;
+}
+.network-mass-summary > div { min-width: 0; }
+.series-setup {
+  padding: 12px 14px;
+  background: #f7faf9;
+  border: 1px solid #e3ebe7;
+  border-radius: 9px;
+}
+.series-result-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 36px;
+  padding: 10px 14px;
+  background: #eef5f3;
+  border-radius: 8px;
+}
+.compare-toolbar {
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid var(--color-line);
+  border-radius: 9px;
+}
+.compare-sheet thead th { background: #e7f1ee; }
+.compare-sheet tr[data-compare-group] th { background: #f2f6f4; }
+.compare-sheet .compare-total > th, .compare-sheet .compare-total > td { border-top: 1px solid #aebfb7; }
+@media (max-width: 639px) {
+  .network-mass-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .network-mass-summary > div:last-child { grid-column: 1 / -1; }
+  .compare-sheet { max-height: 65vh; }
+  .series-result-summary { gap: 8px 18px; }
+}
