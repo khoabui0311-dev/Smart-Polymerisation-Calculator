@@ -165,7 +165,7 @@ export function compileConstraints(
   const lineIds = new Set(f.lines.map((l) => l.id));
   for (const c of f.constraints) {
     const refsLines = (s: Selector) =>
-      s.type === 'line' ? [s.lineId] : s.type === 'lines' ? s.lineIds : [];
+      s.type === 'line' ? [s.lineId] : s.type === 'lines' ? s.lineIds : s.type === 'group' ? s.lineIds ?? [] : [];
     const refs = c.type === 'value' ? refsLines(c.target) : [...refsLines(c.num), ...refsLines(c.den)];
     const dangling = refs.filter((id) => !lineIds.has(id));
     if (dangling.length) {
