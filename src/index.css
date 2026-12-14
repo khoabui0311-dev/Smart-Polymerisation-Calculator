@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+/*
+ * PolyLab AI design tokens (architecture v2). See docs/UX_SPEC_v2.md §6.
+ * Brand colours are mapped onto the Tailwind palette so every existing utility follows them:
+ * primary = teal-700, ink = slate-900, border = slate-200, surface = slate-50.
+ */
+@theme {
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* v3 identity (docs/HUMAN_CENTERED_DESIGN.md §5) */
+  --color-primary: #174e46;
+  --color-ink: #142b30;
+  --color-surface: #ffffff;
+  --color-line: #e3e7ec;
+  --color-canvas: #f6f7f9;
+  --color-sage: #84b5a7;
+  --color-sage-soft: #e7f1ee;
+  --color-warm: #d9ad70;
+  --color-warm-soft: #faf3e7;
+  --color-warm-ink: #7a5318;
+
+  /* Forest-teal scale: every teal utility follows the primary. */
+  --color-teal-50: #eef5f3;
+  --color-teal-100: #d7e8e3;
+  --color-teal-200: #b2d3ca;
+  --color-teal-300: #84b5a7;
+  --color-teal-400: #5b9787;
+  --color-teal-500: #3c7b6c;
+  --color-teal-600: #276356;
+  --color-teal-700: #174e46;
+  --color-teal-800: #123e38;
+  --color-teal-900: #0d2f2b;
+  --color-slate-900: #142b30;
+  --color-slate-200: #e3e7ec;
+  --color-slate-50: #f6f7f9;
+  /* slightly darker secondary text so it keeps AA contrast on the canvas */
+  --color-slate-500: #5a6678;
+}
+
+:root {
+  /* spacing scale 4 / 8 / 12 / 16 / 24 */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  /* table density (Settings → Display) */
+  --cell-h: 30px;
+  --row-py: 3px;
+}
+:root.density-comfortable {
+  --cell-h: 36px;
+  --row-py: 4px;
+}
+
+html, body, #root { height: 100%; }
+body { @apply text-slate-800 antialiased; background: var(--color-canvas); font-size: 14px; }
+
+/* Work surface: white, one hairline, generous radius. */
+.surface { background: #fff; border: 1px solid var(--color-line); border-radius: 12px; }
+
+/* Motion: only for meaningful state changes; none for users who ask for reduced motion. */
+@keyframes cell-flash { from { background-color: var(--color-sage-soft); } to { background-color: transparent; } }
+.cell-flash { animation: cell-flash 900ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+}
+.num { font-variant-numeric: tabular-nums; }
+input[type=number]::-webkit-inner-spin-button { opacity: 0.4; }
+:focus-visible { outline: 2px solid var(--color-teal-600); outline-offset: 1px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
+
+@layer components {
+/* Typography */
+.page-title { @apply text-[22px] font-semibold tracking-tight text-slate-900; }
+.section-title { @apply text-[15px] font-semibold text-slate-900; }
+.eyebrow { @apply text-xs font-semibold uppercase tracking-wide text-slate-500; }
+
+/* Inputs: one consistent look everywhere; visible focus ring for keyboard users. */
+.field { @apply w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm transition-colors placeholder:text-slate-400 hover:border-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none; }
+.field-sm { @apply rounded-md border border-slate-300 bg-white px-1.5 py-1 text-sm placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none; }
+.field-quiet { @apply rounded-md border border-transparent bg-transparent px-1.5 py-0.5 hover:border-slate-200 focus:border-teal-600 focus:bg-white focus:outline-none; }
+.label { @apply mb-1 block text-xs font-medium text-slate-600; }
+
+/* Buttons: primary (one per view), secondary, ghost, danger. */
+.btn { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:border-slate-400 hover:text-slate-900 disabled:opacity-50 disabled:hover:bg-white; }
+.btn-primary { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-teal-700 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-teal-800 disabled:opacity-50 disabled:hover:bg-teal-700; }
+.btn-ghost { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-sm text-slate-600 transition-colors hover:bg-slate-100; }
+.btn-danger { @apply inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50; }
+.icon-btn { @apply inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30; }
+
+/* Tabs (views of one formulation) */
+.tab { @apply -mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm text-slate-500 hover:text-slate-900; }
+.tab[aria-selected="true"] { @apply border-teal-700 font-medium text-slate-900; }
+
+/* Chips: subsystem / filter selectors */
+.chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2.5 py-1 text-sm text-slate-600 hover:border-slate-400; }
+.chip[aria-pressed="true"], .chip[aria-selected="true"], .chip[aria-checked="true"] { @apply border-teal-700 bg-teal-50 font-medium text-teal-900; }
+
+/* Inline messages (never overlay content) */
+.msg { @apply flex items-start gap-2 rounded-md px-3 py-1.5 text-sm; }
+.msg-info { @apply bg-white text-slate-700 ring-1 ring-slate-200; }
+.msg-ok { @apply bg-emerald-50 text-emerald-900; }
+.msg-warn { @apply bg-amber-50 text-amber-900; }
+.msg-error { @apply bg-red-50 text-red-800; }
+
+/* Surfaces and tables */
+.card { @apply rounded-xl border border-slate-200 bg-white; }
+.panel { @apply rounded-xl border border-slate-200 bg-slate-50; }
+.sidebar-item { @apply flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-slate-700 transition-colors hover:bg-white; }
+.sidebar-item[aria-current="true"] { @apply bg-white font-medium text-slate-900 shadow-[inset_3px_0_0_var(--color-primary)]; }
+.th { @apply px-2 py-2 text-left text-xs font-medium text-slate-600; }
+.td { @apply px-2 py-1.5 align-middle; }
+.sticky-th th { @apply sticky top-0 z-10 bg-white; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+}

@@ -1,0 +1,270 @@
+import { flushSync } from 'react-dom';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { WHERE } from './platform';
+import type { Chemical, CustomGroupDef, Formulation } from '../engine/types';
+import {
+  duplicateFormulation,
+  loadDatabase,
+  saveDatabase,
+  keepBeforeRestore,
+  BEFORE_RESTORE_KEY,
+  readBeforeRestore,
+  storageUsage,
+  upsertFormulation,
+  type Database,
+  type Settings,
+} from '../storage/db';
+import { nowIso } from '../engine';
+
+/** Views of one formulation (architecture v2). */
+export type WorkspaceTab = 'recipe' | 'analysis' | 'weigh' | 'series';
+const TABS: WorkspaceTab[] = ['recipe', 'analysis', 'weigh', 'series'];
+
+export type Route =
+  | { page: 'home' }
+  | { page: 'workspace'; id: string; tab?: WorkspaceTab }
+  | { page: 'compare'; ids: string[] }
+  | { page: 'library' }
+  | { page: 'methods' }
+  | { page: 'settings' };
+
+/** Parses the URL hash. Links from earlier versions (#/saved, #/weigh/<id>, #/screening/<id>) still resolve. */
+export function parseHash(hash: string): Route {
+  const p = hash.replace(/^#\/?/, '').split('/');
+  const id = p[1] ? decodeURIComponent(p[1]) : undefined;
+  switch (p[0]) {
+    case 'workspace':
+    case 'f': {
+      if (!id) return { page: 'home' };
+      const tab = TABS.find((t) => t === p[2]);
+      return tab && tab !== 'recipe' ? { page: 'workspace', id, tab } : { page: 'workspace', id };
+    }
+    case 'weigh':
+      return id ? { page: 'workspace', id, tab: 'weigh' } : { page: 'home' };
+    case 'screening':
+      // Screening lives inside each formulation (Series view); keep old links working.
+      return id ? { page: 'workspace', id, tab: 'series' } : { page: 'home' };
+    case 'compare':
+      return { page: 'compare', ids: (id ?? '').split(',').filter(Boolean) };
+    case 'library':
+    case 'materials':
+      return { page: 'library' };
+    case 'methods':
+      return { page: 'methods' };
+    case 'settings':
+      return { page: 'settings' };
+    default:
+      // '', 'home', 'saved' (Saved Projects merged into the Workspace landing page)
+      return { page: 'home' };
+  }
+}
+
+export function routeHash(r: Route): string {
+  switch (r.page) {
+    case 'workspace':
+      return `#/workspace/${encodeURIComponent(r.id)}${r.tab && r.tab !== 'recipe' ? `/${r.tab}` : ''}`;
+    case 'compare':
+      return `#/compare/${r.ids.map(encodeURIComponent).join(',')}`;
+    case 'home':
+      return '#/';
+    default:
+      return `#/${r.page}`;
+  }
+}
+
+interface StoreValue {
+  db: Database;
+  notices: string[];
+  dismissNotice: (i: number) => void;
+  saveError?: string;
+  /** When the database was last written to storage (ISO). */
+  savedAt?: string;
+  /** Fraction of the local-storage budget in use (0–1). */
+  storageFraction: number;
+  /** Is there a copy from before the last restore/reset that can be put back? */
+  canUndoRestore: boolean;
+  undoRestore: () => boolean;
+  route: Route;
+  navigate: (r: Route) => void;
+  // library
+  upsertChemical: (c: Chemical) => void;
+  deleteChemical: (id: string) => void;
+  setCustomGroups: (g: CustomGroupDef[]) => void;
+  // formulations
+  getFormulation: (id: string) => Formulation | undefined;
+  /** Autosave the working state (no revision snapshot). */
+  updateFormulation: (f: Formulation) => void;
+  /** Explicit "save version": creates a revision snapshot of the previous state. */
+  commitVersion: (f: Formulation, note?: string) => void;
+  createFormulation: (f: Formulation) => void;
+  addFormulations: (fs: Formulation[]) => void;
+  duplicate: (id: string) => string | undefined;
+  deleteFormulation: (id: string) => void;
+  setSettings: (s: Partial<Settings>) => void;
+  /** Replace everything (restore/reset). The previous database is kept so the step can be undone. */
+  replaceDatabase: (db: Database) => { kept: boolean };
+}
+
+const Ctx = createContext<StoreValue | null>(null);
+
+const kv = typeof window !== 'undefined' ? window.localStorage : undefined;
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const initial = useMemo(() => (kv ? loadDatabase(kv) : { db: undefined as unknown as Database, notices: [] }), []);
+  const [db, setDb] = useState<Database>(initial.db);
+  const [notices, setNotices] = useState<string[]>(initial.notices);
+  const [saveError, setSaveError] = useState<string>();
+  const [route, setRoute] = useState<Route>(() => parseHash(typeof window !== 'undefined' ? window.location.hash : ''));
+  const first = useRef(true);
+  const [savedAt, setSavedAt] = useState<string>();
+  const [storageFraction, setStorageFraction] = useState(0);
+  const [canUndoRestore, setCanUndoRestore] = useState(() => (kv ? !!kv.getItem(BEFORE_RESTORE_KEY) : false));
+  // Latest database, for the save-on-close handler below.
+  const dbRef = useRef(db);
+  dbRef.current = db;
+
+  useEffect(() => {
+    // Closing the window/tab or reloading: commit the cell being edited (blur) and write synchronously,
+    // so a value typed but not yet confirmed with Enter/Tab is not lost.
+    const flush = () => {
+      const el = document.activeElement as HTMLElement | null;
+      if (el && el !== document.body && typeof el.blur === 'function') {
+        try {
+          flushSync(() => el.blur());
+        } catch {
+          /* ignore */
+        }
+      }
+      if (kv) saveDatabase(kv, dbRef.current);
+    };
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('beforeunload', flush);
+    };
+  }, []);
+
+  useEffect(() => {
+    // Ask the browser not to evict our storage (best effort).
+    navigator.storage?.persist?.().catch(() => undefined);
+    const onHash = () => setRoute(parseHash(window.location.hash));
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      // still write once so migrated legacy data is persisted
+    }
+    if (!kv) return;
+    const r = saveDatabase(kv, db);
+    setSaveError(r.ok ? undefined : `Could not save ${WHERE}: ${r.error}. Your latest changes are NOT stored — export a backup now (Settings → Backup), then free space by deleting old formulations.`);
+    if (r.ok) setSavedAt(nowIso());
+    setStorageFraction(storageUsage(kv).fraction);
+  }, [db]);
+
+  const navigate = useCallback((r: Route) => {
+    const h = routeHash(r);
+    if (window.location.hash !== h) window.location.hash = h;
+    setRoute(r);
+  }, []);
+
+  const value: StoreValue = {
+    db,
+    notices,
+    dismissNotice: (i) => setNotices((n) => n.filter((_, k) => k !== i)),
+    saveError,
+    savedAt,
+    storageFraction,
+    canUndoRestore,
+    undoRestore: () => {
+      const prev = kv ? readBeforeRestore(kv) : undefined;
+      if (!prev || !kv) return false;
+      // Swap: the current database becomes the undo copy, so "undo" can itself be undone.
+      keepBeforeRestore(kv, dbRef.current);
+      setDb(prev.db);
+      return true;
+    },
+    route,
+    navigate,
+    upsertChemical: (c) =>
+      setDb((d) => {
+        const idx = d.library.findIndex((x) => x.id === c.id);
+        const lib = [...d.library];
+        if (idx >= 0) lib[idx] = { ...c, revision: (d.library[idx].revision ?? 0) + 1, updatedAt: nowIso() };
+        else lib.unshift(c);
+        return { ...d, library: lib };
+      }),
+    deleteChemical: (id) => setDb((d) => ({ ...d, library: d.library.filter((c) => c.id !== id) })),
+    setCustomGroups: (g) => setDb((d) => ({ ...d, customGroups: g })),
+    getFormulation: (id) => db.formulations.find((f) => f.id === id),
+    updateFormulation: (f) =>
+      setDb((d) => {
+        const idx = d.formulations.findIndex((x) => x.id === f.id);
+        const fs = [...d.formulations];
+        const g = { ...f, updatedAt: nowIso() };
+        if (idx >= 0) fs[idx] = g;
+        else fs.unshift(g);
+        return { ...d, formulations: fs };
+      }),
+    commitVersion: (f, note) => setDb((d) => upsertFormulation(d, f, note)),
+    createFormulation: (f) => setDb((d) => upsertFormulation(d, f)),
+    addFormulations: (fs) => setDb((d) => fs.reduce((acc, f) => upsertFormulation(acc, f), d)),
+    duplicate: (id) => {
+      const f = db.formulations.find((x) => x.id === id);
+      if (!f) return undefined;
+      const g = duplicateFormulation(f);
+      setDb((d) => upsertFormulation(d, g));
+      return g.id;
+    },
+    deleteFormulation: (id) => setDb((d) => ({ ...d, formulations: d.formulations.filter((f) => f.id !== id) })),
+    setSettings: (s) => setDb((d) => ({ ...d, settings: { ...d.settings, ...s } })),
+    replaceDatabase: (nd) => {
+      const kept = kv ? keepBeforeRestore(kv, dbRef.current) : false;
+      setCanUndoRestore(kept);
+      setDb(nd);
+      return { kept };
+    },
+  };
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useStore(): StoreValue {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('StoreProvider missing');
+  return v;
+}
+
+export function download(filename: string, data: string | Uint8Array, mime: string) {
+  const blob = new Blob([data as BlobPart], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export const safeFileName = (s: string) => s.replace(/[^\w\-. ]+/g, '_').trim().slice(0, 80) || 'polylab';
+
+export function openPrint(html: string) {
+  const w = window.open('', '_blank');
+  if (!w) {
+    download('recipe.html', html, 'text/html');
+    return;
+  }
+  w.document.write(html);
+  w.document.close();
+  setTimeout(() => w.print(), 300);
+}
+
+/** Download a full backup of the database and record the time of the backup. */
+export function exportBackup(db: Database, setSettings: (s: Partial<Settings>) => void) {
+  const t = nowIso();
+  download(`polylab-backup-${t.slice(0, 10)}.json`, JSON.stringify({ ...db, savedAt: t }, null, 2), 'application/json');
+  setSettings({ lastBackupAt: t, backupReminderSnoozedUntil: undefined });
+}

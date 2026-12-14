@@ -1,0 +1,425 @@
+import { useMemo, useState } from 'react';
+import type { Basis, Constraint, Formulation, Quantity, RatioConstraint, Selector } from '../../engine/types';
+import { C, describeConstraint, groupRegistry, getReactionModel, unitsFor, toBase, fromBase } from '../../engine';
+import { BASIS_OPTIONS, SPEC_OPTIONS, buildSpec, detectSpec, type SpecKind, type SpecParams } from '../specs';
+import { Modal, NumberField, Hint } from './ui';
+import { useStore } from '../store';
+
+const lname = (f: Formulation, id: string) => {
+  const l = f.lines.find((x) => x.id === id);
+  return l ? l.chemical.abbreviation || l.chemical.name : '?';
+};
+
+function SidePicker({ f, reactionId, side, onChange, allowAB }: { f: Formulation; reactionId?: string; side?: 'A' | 'B' | 'AB'; onChange: (r: string, s: 'A' | 'B' | 'AB') => void; allowAB?: boolean }) {
+  const opts = f.reactions.flatMap((r) => {
+    const m = getReactionModel(r.config);
+    const o: { r: string; s: 'A' | 'B' | 'AB'; label: string }[] = [];
+    const sfx = f.reactions.length > 1 ? ` — ${r.name}` : '';
+    if (m.sideA) o.push({ r: r.id, s: 'A', label: `${m.sideA.label} groups${sfx}` });
+    else if (m.polymerizable) o.push({ r: r.id, s: 'A', label: `Monomer C=C / ring groups${sfx}` });
+    if (m.sideB) o.push({ r: r.id, s: 'B', label: `${m.sideB.label} groups${sfx}` });
+    else if (m.mechanism === 'living') o.push({ r: r.id, s: 'B', label: `Initiating / control sites${sfx}` });
+    if (allowAB && m.sideA && m.sideB) o.push({ r: r.id, s: 'AB', label: `All reactive groups${sfx}` });
+    return o;
+  });
+  if (!opts.length) return <p className="text-xs text-amber-700">Select a reaction model first (left panel).</p>;
+  const cur = `${reactionId ?? ''}|${side ?? ''}`;
+  return (
+    <select className="field" value={cur} onChange={(e) => {
+      const [r, s] = e.target.value.split('|');
+      onChange(r, s as 'A' | 'B' | 'AB');
+    }}>
+      <option value="|">— choose —</option>
+      {opts.map((o) => (
+        <option key={`${o.r}|${o.s}`} value={`${o.r}|${o.s}`}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function LinesMulti({ f, selected, exclude, onChange }: { f: Formulation; selected: string[]; exclude?: string; onChange: (ids: string[]) => void }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {f.lines
+        .filter((l) => l.id !== exclude)
+        .map((l) => (
+          <label key={l.id} className={`flex cursor-pointer items-center gap-1 rounded border px-2 py-0.5 text-sm ${selected.includes(l.id) ? 'border-teal-600 bg-teal-50' : 'border-slate-300'}`}>
+            <input type="checkbox" checked={selected.includes(l.id)} onChange={(e) => onChange(e.target.checked ? [...selected, l.id] : selected.filter((x) => x !== l.id))} />
+            {l.chemical.abbreviation || l.chemical.name}
+          </label>
+        ))}
+    </div>
+  );
+}
+
+export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f: Formulation; lineId: string; onApply: (c: Constraint | null) => void; onClose: () => void; initialKind?: SpecKind }) {
+  const { db } = useStore();
+  const det = useMemo(() => detectSpec(f, lineId), [f, lineId]);
+  const [kind, setKind] = useState<SpecKind>(initialKind ?? (det.kind === 'custom' ? 'free' : det.kind));
+  const [p, setP] = useState<SpecParams>({ unit: 'g', basis: 'total', a: 1, b: 1, side: 'A', reactionId: f.reactions[0]?.id, ...det.params });
+  const [error, setError] = useState<string>();
+  const [showAll, setShowAll] = useState(false);
+  const hasReaction = f.reactions.some((r) => r.config.modelId !== 'none');
+  const relevant = (k: SpecKind) =>
+    k === 'free' || k === 'amount' || k === 'wt' || k === 'molratio' || k === 'molpct' || k === 'molrel' || ((k === 'eqpct' || k === 'loading') && hasReaction);
+  const set = (x: Partial<SpecParams>) => setP((o) => ({ ...o, ...x }));
+  const reg = groupRegistry(db.customGroups);
+  const presentGroups = [...new Set(f.lines.flatMap((l) => l.chemical.groups.map((g) => g.group)))];
+  const apply = () => {
+    if (kind === 'free') return onApply(null);
+    const r = buildSpec(kind, lineId, p);
+    if (r.error) return setError(r.error);
+    onApply(r.c!);
+  };
+  return (
+    <Modal
+      title={`How is the amount of ${lname(f, lineId)} set?`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn-primary" onClick={apply}>
+            Apply
+          </button>
+        </>
+      }
+    >
+      {det.kind === 'custom' && det.c && (
+        <div className="mb-2 rounded bg-amber-50 p-2 text-xs text-amber-800">Current: {describeConstraint(det.c, f)} (advanced constraint). Choosing an option below replaces it.</div>
+      )}
+      <div className="space-y-1">
+        {SPEC_OPTIONS.filter((o) => showAll || o.kind === kind || relevant(o.kind)).map((o) => (
+          <label key={o.kind} className={`flex cursor-pointer gap-2 rounded px-2 py-1 ${kind === o.kind ? 'bg-teal-50' : 'hover:bg-slate-50'}`}>
+            <input type="radio" name="spec" checked={kind === o.kind} onChange={() => (setKind(o.kind), setError(undefined))} className="mt-1" />
+            <span>
+              <span className="text-sm font-medium">{o.label}</span>
+              <span className="block text-xs text-slate-500">{o.help}</span>
+            </span>
+          </label>
+        ))}
+        {!showAll && (
+          <button className="btn-ghost ml-6 text-xs text-teal-800" onClick={() => setShowAll(true)}>
+            More options (phr, loading, volume %, concentration)…
+          </button>
+        )}
+      </div>
+      <div className="mt-3 rounded-md border border-slate-200 bg-slate-50 p-3">
+        {kind === 'free' && <p className="text-sm text-slate-600">No target for this material: its amount follows from the other entries and targets.</p>}
+        {kind === 'amount' && (
+          <div className="flex gap-2">
+            <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="Amount" />
+            <select className="field w-28" value={p.unit} onChange={(e) => set({ unit: e.target.value })} aria-label="Unit">
+              {(['mass', 'volume', 'amount', 'equivalents'] as const).map((d) => (
+                <optgroup key={d} label={d}>
+                  {unitsFor(d).map((u) => (
+                    <option key={u}>{u}</option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+        )}
+        {kind === 'wt' && (
+          <div className="flex items-center gap-2">
+            <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="Weight percent" />
+            <span className="text-sm">wt% of</span>
+            <select className="field" value={p.basis} onChange={(e) => set({ basis: e.target.value as Basis })}>
+              {BASIS_OPTIONS.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        {kind === 'phr' && (
+          <div className="flex items-center gap-2">
+            <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="phr" />
+            <span className="text-sm">phr</span>
+          </div>
+        )}
+        {kind === 'molratio' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm">n({lname(f, lineId)}) : n(</span>
+            <select className="field w-40" value={p.refLineId ?? ''} onChange={(e) => set({ refLineId: e.target.value })}>
+              <option value="">— component —</option>
+              {f.lines
+                .filter((l) => l.id !== lineId)
+                .map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.chemical.abbreviation || l.chemical.name}
+                  </option>
+                ))}
+            </select>
+            <span className="text-sm">) =</span>
+            <NumberField className="field w-20" value={p.a} onCommit={(v) => set({ a: v })} ariaLabel="Ratio numerator" />
+            <span>:</span>
+            <NumberField className="field w-20" value={p.b} onCommit={(v) => set({ b: v })} ariaLabel="Ratio denominator" />
+          </div>
+        )}
+        {(kind === 'molpct' || kind === 'molrel') && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="mol percent" />
+              <span className="text-sm">{kind === 'molpct' ? `mol % of the group {${lname(f, lineId)} + selected}` : 'mol % relative to the selected component(s)'}</span>
+            </div>
+            <LinesMulti f={f} selected={(p.setLineIds ?? []).filter((x) => x !== lineId)} exclude={lineId} onChange={(ids) => set({ setLineIds: ids })} />
+          </div>
+        )}
+        {kind === 'eqpct' && (
+          <div className="flex items-center gap-2">
+            <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="eq percent" />
+            <span className="whitespace-nowrap text-sm">eq % of</span>
+            <SidePicker f={f} reactionId={p.reactionId} side={p.side} onChange={(r, s) => set({ reactionId: r, side: s })} />
+          </div>
+        )}
+        {kind === 'loading' && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="mol percent loading" />
+              <span className="whitespace-nowrap text-sm">mol per 100 mol of</span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div>
+                <label className="label">a reaction side…</label>
+                <SidePicker f={f} reactionId={p.refGroup ? undefined : p.reactionId} side={p.refGroup ? undefined : p.side} allowAB onChange={(r, s) => set({ reactionId: r, side: s, refGroup: '' })} />
+              </div>
+              <div>
+                <label className="label">…or any functional group present</label>
+                <select className="field" value={p.refGroup ?? ''} onChange={(e) => set({ refGroup: e.target.value })}>
+                  <option value="">—</option>
+                  {presentGroups.map((g) => (
+                    <option key={g} value={g}>
+                      {reg.get(g)?.name ?? g}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <Hint>Group loading counts 1 eq per group (reaction-independent), e.g. catalyst per ester group for transesterification.</Hint>
+          </div>
+        )}
+        {kind === 'volpct' && (
+          <div className="flex items-center gap-2">
+            <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="Volume percent" />
+            <span className="text-sm">vol % of total (additive volumes)</span>
+          </div>
+        )}
+        {kind === 'conc' && (
+          <div className="flex items-center gap-2">
+            <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="Concentration" />
+            <span className="text-sm">mol/L of total volume</span>
+          </div>
+        )}
+        {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+      </div>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------------------------------
+// Generic constraint builder (advanced) — exposes the full selector/quantity algebra
+
+const QUANTITIES: { id: Quantity; label: string }[] = [
+  { id: 'mass', label: 'mass' },
+  { id: 'volume', label: 'volume' },
+  { id: 'moles', label: 'moles' },
+  { id: 'eq', label: 'equivalents' },
+  { id: 'activeMass', label: 'active mass' },
+  { id: 'solidsMass', label: 'solids mass' },
+  { id: 'retainedMass', label: 'retained dry mass' },
+];
+
+type SelKind = 'basis' | 'lines' | 'side' | 'reaction' | 'group';
+
+function SelectorEditor({ f, sel, onChange }: { f: Formulation; sel: Selector; onChange: (s: Selector) => void }) {
+  const { db } = useStore();
+  const reg = groupRegistry(db.customGroups);
+  const kind: SelKind = sel.type === 'line' ? 'lines' : sel.type;
+  const presentGroups = [...new Set(f.lines.flatMap((l) => l.chemical.groups.map((g) => g.group)))];
+  return (
+    <div className="space-y-1.5">
+      <select
+        className="field"
+        value={kind}
+        onChange={(e) => {
+          const k = e.target.value as SelKind;
+          if (k === 'basis') onChange(C.basis('total'));
+          else if (k === 'lines') onChange(C.lines([]));
+          else if (k === 'side') onChange(C.side(f.reactions[0]?.id ?? '', 'A'));
+          else if (k === 'reaction') onChange(C.reaction(f.reactions[0]?.id ?? ''));
+          else onChange(C.group(presentGroups[0] ?? 'hydroxyl'));
+        }}
+      >
+        <option value="basis">Calculation basis</option>
+        <option value="lines">Component(s)</option>
+        <option value="side">Reaction side</option>
+        <option value="reaction">Reaction subsystem (network)</option>
+        <option value="group">Functional group</option>
+      </select>
+      {sel.type === 'basis' && (
+        <select className="field" value={sel.basis} onChange={(e) => onChange(C.basis(e.target.value as Basis))}>
+          {BASIS_OPTIONS.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.label}
+            </option>
+          ))}
+        </select>
+      )}
+      {(sel.type === 'lines' || sel.type === 'line') && (
+        <LinesMulti f={f} selected={sel.type === 'line' ? [sel.lineId] : sel.lineIds} onChange={(ids) => onChange(ids.length === 1 ? C.line(ids[0]) : C.lines(ids))} />
+      )}
+      {sel.type === 'side' && <SidePicker f={f} reactionId={sel.reactionId} side={sel.side} allowAB onChange={(r, s) => onChange(C.side(r, s))} />}
+      {sel.type === 'reaction' && (
+        <select className="field" value={sel.reactionId} onChange={(e) => onChange(C.reaction(e.target.value))}>
+          {f.reactions.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+      )}
+      {sel.type === 'group' && (
+        <select className="field" value={sel.group} onChange={(e) => onChange(C.group(e.target.value))}>
+          {presentGroups.map((g) => (
+            <option key={g} value={g}>
+              {reg.get(g)?.name ?? g}
+            </option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+}
+
+export function AdvancedConstraintEditor({ f, initial, onApply, onClose }: { f: Formulation; initial?: Constraint; onApply: (c: Constraint) => void; onClose: () => void }) {
+  const [mode, setMode] = useState<'value' | 'ratio'>(initial?.type ?? 'ratio');
+  const [target, setTarget] = useState<Selector>(initial?.type === 'value' ? initial.target : C.basis('total'));
+  const [qty, setQty] = useState<Quantity>(initial?.type === 'value' ? initial.quantity : 'mass');
+  const [unit, setUnit] = useState<string>(initial?.type === 'value' ? initial.displayUnit ?? 'g' : 'g');
+  const [val, setVal] = useState<number | undefined>(initial ? (initial.type === 'value' && initial.displayUnit ? fromBase(initial.value, initial.displayUnit) : initial.value) : undefined);
+  const [num, setNum] = useState<Selector>(initial?.type === 'ratio' ? initial.num : C.basis('solids'));
+  const [numQ, setNumQ] = useState<Quantity>(initial?.type === 'ratio' ? initial.numQuantity : 'mass');
+  const [den, setDen] = useState<Selector>(initial?.type === 'ratio' ? initial.den : C.basis('total'));
+  const [denQ, setDenQ] = useState<Quantity>(initial?.type === 'ratio' ? initial.denQuantity : 'mass');
+  const [scale, setScale] = useState<RatioConstraint['scale']>(initial?.type === 'ratio' ? initial.scale : 'percent');
+  const [err, setErr] = useState<string>();
+  const dimFor: Record<Quantity, 'mass' | 'volume' | 'amount' | 'equivalents'> = { mass: 'mass', activeMass: 'mass', solidsMass: 'mass', retainedMass: 'mass', volume: 'volume', moles: 'amount', eq: 'equivalents' };
+  const preview: Constraint | undefined =
+    val === undefined
+      ? undefined
+      : mode === 'value'
+        ? C.value(target, qty, toBase(val, unit), { displayUnit: unit, id: initial?.id })
+        : C.ratio(num, numQ, den, denQ, val, scale, { id: initial?.id });
+  return (
+    <Modal
+      wide
+      title={initial ? 'Edit constraint' : 'Add constraint'}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            className="btn-primary"
+            onClick={() => {
+              if (!preview) return setErr('Enter a value.');
+              if ((preview.type === 'value' && preview.target.type === 'lines' && preview.target.lineIds.length === 0) || (preview.type === 'ratio' && ((num.type === 'lines' && !num.lineIds.length) || (den.type === 'lines' && !den.lineIds.length))))
+                return setErr('Select at least one component.');
+              onApply({ ...preview, ownerLineId: initial?.ownerLineId });
+            }}
+          >
+            Apply
+          </button>
+        </>
+      }
+    >
+      <div className="mb-3 flex gap-2">
+        <label className="flex items-center gap-1 text-sm">
+          <input type="radio" checked={mode === 'value'} onChange={() => setMode('value')} /> Fixed value (Σ quantity = value)
+        </label>
+        <label className="flex items-center gap-1 text-sm">
+          <input type="radio" checked={mode === 'ratio'} onChange={() => setMode('ratio')} /> Ratio (Σ numerator = k × Σ denominator)
+        </label>
+      </div>
+      {mode === 'value' ? (
+        <div className="grid gap-3 md:grid-cols-3">
+          <div>
+            <label className="label">Of</label>
+            <SelectorEditor f={f} sel={target} onChange={setTarget} />
+          </div>
+          <div>
+            <label className="label">Quantity</label>
+            <select className="field" value={qty} onChange={(e) => {
+              const q = e.target.value as Quantity;
+              setQty(q);
+              setUnit(unitsFor(dimFor[q])[1] ?? unitsFor(dimFor[q])[0]);
+            }}>
+              {QUANTITIES.map((q) => (
+                <option key={q.id} value={q.id}>
+                  {q.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label">Value</label>
+            <div className="flex gap-1">
+              <NumberField value={val} onCommit={setVal} min={0} />
+              <select className="field w-24" value={unit} onChange={(e) => setUnit(e.target.value)}>
+                {unitsFor(dimFor[qty]).map((u) => (
+                  <option key={u}>{u}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="rounded border border-slate-200 p-2">
+            <label className="label">Numerator</label>
+            <SelectorEditor f={f} sel={num} onChange={setNum} />
+            <select className="field mt-1.5" value={numQ} onChange={(e) => setNumQ(e.target.value as Quantity)}>
+              {QUANTITIES.map((q) => (
+                <option key={q.id} value={q.id}>
+                  {q.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="rounded border border-slate-200 p-2">
+            <label className="label">Denominator</label>
+            <SelectorEditor f={f} sel={den} onChange={setDen} />
+            <select className="field mt-1.5" value={denQ} onChange={(e) => setDenQ(e.target.value as Quantity)}>
+              {QUANTITIES.map((q) => (
+                <option key={q.id} value={q.id}>
+                  {q.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center gap-2 md:col-span-2">
+            <label className="label mb-0">Value</label>
+            <NumberField className="field w-32" value={val} onCommit={setVal} min={0} />
+            <select className="field w-56" value={scale} onChange={(e) => setScale(e.target.value as RatioConstraint['scale'])}>
+              <option value="percent">% (k = value/100)</option>
+              <option value="ratio">ratio (k = value)</option>
+              <option value="phr">phr (per 100)</option>
+              <option value="per_L">mol/L (moles per volume)</option>
+            </select>
+          </div>
+        </div>
+      )}
+      {preview && <p className="mt-3 rounded bg-slate-100 p-2 text-sm">Constraint: <b>{describeConstraint(preview, f)}</b></p>}
+      {err && <p className="mt-2 text-sm text-red-700">{err}</p>}
+      <Hint>
+        Equivalents of a component count the reactive sites in the selected reaction(s). Retained dry mass needs a stated reaction extent on condensation subsystems. Volumes assume additive mixing.
+      </Hint>
+    </Modal>
+  );
+}

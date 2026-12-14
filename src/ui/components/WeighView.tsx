@@ -1,0 +1,343 @@
+/**
+ * Weigh view (a tab of the formulation workspace). It writes lab records (ActualRecord) and never
+ * changes the theoretical recipe. Each record keeps a snapshot of the recipe it was weighed from,
+ * so later edits to the formulation do not reinterpret it. Completion ("weighed") and acceptance
+ * ("within tolerance") are counted separately; a record with deviations outside the tolerance can
+ * only be finalized after a review in which the deviations are explicitly kept.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Circle, Lock, Plus, RotateCcw } from 'lucide-react';
+import type { ActualRecord, Formulation } from '../../engine/types';
+import { analyzeMasses, calculate, formatSig, fromBase, nowIso, toBase, uid, type CalculationResult } from '../../engine';
+import { actualMasses, formulationWithActualStocks, recipeChangedSince, recipeSnapshot, recordBasis, weighingSummary } from '../../engine/series';
+import { useStore } from '../store';
+import { ActualTab } from './BottomTabs';
+
+export function WeighView({ f, res, save }: { f: Formulation; res: CalculationResult; save: (g: Formulation) => void }) {
+  const { db, setSettings } = useStore();
+  const [recId, setRecId] = useState<string | undefined>(() => [...f.actuals].reverse().find((a) => a.status !== 'final')?.id ?? f.actuals[f.actuals.length - 1]?.id);
+  const [review, setReview] = useState(false);
+  const [note, setNote] = useState('');
+  const unit: 'mg' | 'g' | 'kg' = db.settings.massUnit === 'auto' ? 'g' : db.settings.massUnit;
+  const dec = unit === 'mg' ? Math.max(db.settings.massDecimals - 3, 1) : unit === 'kg' ? db.settings.massDecimals + 3 : db.settings.massDecimals;
+  const inputs = useRef<(HTMLInputElement | null)[]>([]);
+
+  const rec = f.actuals.find((a) => a.id === recId);
+  const final = rec?.status === 'final';
+  const tol = rec?.tolerancePct ?? db.settings.weighTolerancePct ?? 1;
+  // Targets: the record's recipe snapshot, or the current recipe for a new record.
+  const basisF = useMemo(() => (rec ? recordBasis(f, rec) : f), [f, rec]);
+  const basisRes = useMemo(() => (basisF === f ? res : calculate(basisF)), [basisF, f, res]);
+  const theo = basisRes.solve.masses;
+  const changed = rec ? recipeChangedSince(f, rec) : false;
+
+  useEffect(() => {
+    if (!final) inputs.current.find((el) => el && !el.value)?.focus();
+    setReview(false);
+    setNote(rec?.deviationNote ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recId]);
+
+  if (!theo || basisRes.solve.status !== 'solved')
+    return (
+      <div className="msg msg-info mt-4" role="status">
+        The recipe is not complete yet, so there is nothing to weigh. Finish it in the Recipe tab (every amount must be determined).
+      </div>
+    );
+
+  const newRecord = (): ActualRecord => {
+    const n = f.actuals.length + 1;
+    const r: ActualRecord = {
+      id: uid('act'),
+      sampleId: `${f.sampleId ?? 'S'}-${String(n).padStart(2, '0')}`,
+      date: nowIso().slice(0, 10),
+      entries: f.lines.map((l) => ({ lineId: l.id })),
+      createdAt: nowIso(),
+      status: 'draft',
+      recipe: recipeSnapshot(f),
+    };
+    save({ ...f, actuals: [...f.actuals, r] });
+    setRecId(r.id);
+    return r;
+  };
+  const setRecord = (id: string, p: Partial<ActualRecord>) => save({ ...f, actuals: f.actuals.map((a) => (a.id === id ? { ...a, ...p } : a)) });
+  const setActual = (lineId: string, grams: number | undefined) => {
+    if (final) return;
+    const r = rec ?? newRecord();
+    const base = rec ? f : { ...f, actuals: [...f.actuals, r] };
+    const entries = basisF.lines.map((l) => {
+      const e = r.entries.find((x) => x.lineId === l.id) ?? { lineId: l.id };
+      return l.id === lineId ? { ...e, mass: grams } : e;
+    });
+    save({ ...base, actuals: base.actuals.map((a) => (a.id === r.id ? { ...a, entries } : a)) });
+  };
+
+  const am = rec ? actualMasses(basisF, rec, theo) : undefined;
+  const actual = basisF.lines.map((_, i) => am?.deviations[i]?.actual);
+  const sum = weighingSummary(theo, actual, tol);
+  // The next material to weigh: first one without an actual amount (bench focus).
+  const nextIdx = actual.findIndex((a) => a === undefined);
+  const focusedOnce = useRef(false);
+  useEffect(() => {
+    if (focusedOnce.current || final || nextIdx < 0) return;
+    focusedOnce.current = true;
+    inputs.current[nextIdx]?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const actualAnalysis = sum.complete && rec && am && !am.missing.length ? analyzeMasses(formulationWithActualStocks(basisF, rec), am.masses) : undefined;
+  const totalActual = actual.reduce<number>((s, a) => s + (a ?? 0), 0);
+  const totalTarget = theo.reduce((s, m) => s + m, 0);
+  const lineName = (i: number) => basisF.lines[i].chemical.abbreviation || basisF.lines[i].chemical.name;
+
+  const finalize = (withNote?: string) => {
+    if (!rec) return;
+    setRecord(rec.id, { status: 'final', finalizedAt: nowIso(), tolerancePct: tol, deviationNote: withNote || undefined });
+    setReview(false);
+  };
+
+  return (
+    <div className="space-y-4 pt-3">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-600">
+        <label className="flex items-center gap-1.5">
+          Record
+          <select className="field w-auto" value={recId ?? ''} onChange={(e) => (e.target.value === '+' ? newRecord() : setRecId(e.target.value || undefined))} aria-label="Lab record">
+            {!rec && <option value="">new (starts on first entry)</option>}
+            {f.actuals.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.sampleId} · {a.date}
+                {a.status === 'final' ? ' · finalized' : ''}
+              </option>
+            ))}
+            <option value="+">+ New record</option>
+          </select>
+        </label>
+        {rec && (
+          <label className="flex items-center gap-1.5">
+            Sample
+            <input className="field w-36" defaultValue={rec.sampleId} key={rec.id} disabled={final} onBlur={(e) => e.target.value.trim() && setRecord(rec.id, { sampleId: e.target.value.trim() })} aria-label="Sample ID of this record" />
+          </label>
+        )}
+        <label className="flex items-center gap-1.5" title="A weighed amount counts as within tolerance when |actual − target| ≤ tolerance × target">
+          Tolerance ±
+          <input
+            className="field w-16 text-right"
+            type="number"
+            min={0}
+            step={0.1}
+            defaultValue={tol}
+            key={`${rec?.id}-${tol}`}
+            disabled={final}
+            onBlur={(e) => {
+              const v = Math.max(0, Number(e.target.value) || 0);
+              setSettings({ weighTolerancePct: v });
+              if (rec) setRecord(rec.id, { tolerancePct: v });
+            }}
+            aria-label="Tolerance in percent"
+          />
+          %
+        </label>
+        {rec?.recipe && <span className="text-xs text-slate-500">Targets from the recipe as of {rec.recipe.capturedAt.slice(0, 16).replace('T', ' ')}</span>}
+      </div>
+
+      {changed && (
+        <div className="msg msg-info" role="note">
+          The recipe was edited after this record was started. This record keeps the targets and material properties it was weighed against.{' '}
+          <button className="font-medium underline" onClick={newRecord}>
+            Start a new record for the current recipe
+          </button>
+        </div>
+      )}
+
+      {/* Summary: completion and acceptance are separate */}
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-2" data-weigh-summary>
+        <div className="min-w-[14rem] flex-1">
+          <div className="h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={sum.total} aria-valuenow={sum.weighed} aria-label="Materials weighed">
+            <div className="h-full bg-[var(--color-sage)] transition-all" style={{ width: `${(100 * sum.weighed) / Math.max(1, sum.total)}%` }} />
+          </div>
+        </div>
+        <div className="text-sm">
+          <span className="font-semibold text-slate-900">{sum.weighed}</span> of {sum.total} weighed
+        </div>
+        <div className={`text-sm ${sum.weighed && sum.within < sum.weighed ? 'text-amber-800' : 'text-slate-700'}`}>
+          <span className="font-semibold">{sum.within}</span> of {sum.weighed} within ±{tol} %
+        </div>
+        {final && (
+          <span className="flex items-center gap-1 text-sm font-medium text-slate-700">
+            <Lock size={14} /> Finalized {rec?.finalizedAt?.slice(0, 10)}
+          </span>
+        )}
+      </div>
+
+      <div className="relative overflow-x-auto">
+        <table className="w-full text-[16px]">
+          <thead className="text-left text-xs font-medium text-slate-500">
+            <tr>
+              <th className="w-9 py-2">
+                <span className="sr-only">Status</span>
+              </th>
+              <th className="py-2">Material</th>
+              <th className="py-2 text-right">Target ({unit})</th>
+              <th className="py-2 pl-6">Actual ({unit})</th>
+              <th className="py-2 text-right">Deviation ({unit})</th>
+              <th className="py-2 text-right">Deviation (%)</th>
+              <th className="py-2 pl-4">Tolerance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {basisF.lines.map((l, i) => {
+              const d = am?.deviations[i];
+              const a = d?.actual;
+              const ok = a === undefined ? undefined : !sum.outOfTolerance.includes(i);
+              const isNext = !final && i === nextIdx;
+              return (
+                <tr key={l.id} className={`border-t border-slate-100 transition-colors ${isNext ? 'bg-teal-50/70 shadow-[inset_3px_0_0_var(--color-primary)]' : ''}`} data-next={isNext ? '1' : undefined} aria-current={isNext ? 'step' : undefined}>
+                  <td className="py-1.5">
+                    {a === undefined ? <Circle size={20} className="text-slate-300" aria-label="not weighed" /> : ok ? <CheckCircle2 size={20} className="text-emerald-600" aria-label="within tolerance" /> : <AlertTriangle size={20} className="text-amber-600" aria-label="outside tolerance" />}
+                  </td>
+                  <td className="py-1.5">
+                    <div className="flex items-center gap-2 font-medium text-slate-900">
+                      {l.chemical.abbreviation || l.chemical.name}
+                      {isNext && <span className="rounded bg-teal-700 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">Next</span>}
+                    </div>
+                    {l.chemical.abbreviation && <div className="text-xs text-slate-500">{l.chemical.name}</div>}
+                  </td>
+                  <td className={`num py-1.5 text-right font-semibold ${isNext ? 'text-[20px] text-slate-900' : ''}`}>{fromBase(theo[i], unit).toFixed(dec)}</td>
+                  <td className="py-1.5 pl-6">
+                    <input
+                      ref={(el) => {
+                        inputs.current[i] = el;
+                      }}
+                      className="field num h-11 w-44 text-right text-[18px]"
+                      inputMode="decimal"
+                      readOnly={final}
+                      aria-label={`Actual mass of ${l.chemical.name} in ${unit}`}
+                      defaultValue={a !== undefined ? String(+fromBase(a, unit).toPrecision(10)) : ''}
+                      key={`${rec?.id}-${l.id}-${a}`}
+                      onBlur={(e) => {
+                        const t = e.target.value.trim().replace(',', '.');
+                        const v = t === '' ? undefined : Number(t);
+                        if (v !== undefined && (!Number.isFinite(v) || v < 0)) return;
+                        const g = v === undefined ? undefined : toBase(v, unit);
+                        if (g !== a) setActual(l.id, g);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const next = inputs.current[i + 1];
+                          if (next) next.focus();
+                          else e.currentTarget.blur();
+                        }
+                      }}
+                    />
+                  </td>
+                  <td className={`num py-1.5 text-right ${ok === false ? 'text-amber-800' : 'text-slate-600'}`}>{d?.abs !== undefined ? `${d.abs >= 0 ? '+' : ''}${fromBase(d.abs, unit).toFixed(dec)}` : ''}</td>
+                  <td className={`num py-1.5 text-right ${ok === false ? 'font-semibold text-amber-800' : 'text-slate-600'}`}>{d?.rel !== undefined ? `${d.rel >= 0 ? '+' : ''}${(d.rel * 100).toFixed(2)}` : ''}</td>
+                  <td className={`py-1.5 pl-4 text-sm ${ok === false ? 'text-amber-800' : 'text-slate-600'}`}>{ok === undefined ? '' : ok ? 'within' : 'outside'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr className="border-t-2 border-slate-200 font-semibold">
+              <td />
+              <td className="py-2">Total</td>
+              <td className="num py-2 text-right">{fromBase(totalTarget, unit).toFixed(dec)}</td>
+              <td className="num py-2 pl-6">{sum.weighed ? fromBase(totalActual, unit).toFixed(dec) : ''}</td>
+              <td className="num py-2 text-right text-slate-600">{sum.complete ? `${totalActual - totalTarget >= 0 ? '+' : ''}${fromBase(totalActual - totalTarget, unit).toFixed(dec)}` : ''}</td>
+              <td className="num py-2 text-right text-slate-600">{sum.complete && totalTarget > 0 ? `${totalActual >= totalTarget ? '+' : ''}${((100 * (totalActual - totalTarget)) / totalTarget).toFixed(2)}` : ''}</td>
+              <td />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      {/* Actual ratios */}
+      {actualAnalysis && (
+        <div className="text-sm text-slate-700" data-actual-ratios>
+          {basisF.reactions.map((r) => {
+            const a = actualAnalysis.evaluation.reactions[r.id];
+            const t = basisRes.evaluation?.reactions[r.id];
+            if (a?.ratio === undefined) return null;
+            return (
+              <div key={r.id}>
+                {basisF.reactions.length > 1 ? `${r.name}: ` : ''}
+                {a.ratioName} from the actual amounts <b className="num">{formatSig(a.ratio, 5)}</b> (recipe {t?.ratio !== undefined ? formatSig(t.ratio, 5) : '—'})
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Completion / review / finalize */}
+      {!final && !sum.complete && <p className="text-sm text-slate-500">Enter moves to the next material. Values are saved as you go{rec ? ` in record ${rec.sampleId}` : ''}.</p>}
+      {!final && sum.complete && sum.accepted && (
+        <div className="msg msg-ok flex flex-wrap items-center justify-between gap-3" role="status">
+          <span>All {sum.total} materials weighed, all within ±{tol} %.</span>
+          <button className="btn-primary" onClick={() => finalize()}>
+            Finalize record
+          </button>
+        </div>
+      )}
+      {!final && sum.complete && !sum.accepted && !review && (
+        <div className="msg msg-warn flex flex-wrap items-center justify-between gap-3" role="status">
+          <span>
+            All {sum.total} materials weighed, but {sum.outOfTolerance.length} {sum.outOfTolerance.length > 1 ? 'are' : 'is'} outside ±{tol} %: {sum.outOfTolerance.map(lineName).join(', ')}. Correct the amounts, or review and keep the deviations.
+          </span>
+          <button className="btn" onClick={() => setReview(true)}>
+            Review deviations…
+          </button>
+        </div>
+      )}
+      {!final && review && (
+        <div className="panel space-y-3 p-4" role="group" aria-label="Review deviations before finalizing">
+          <h2 className="section-title">Review before finalizing</h2>
+          <ul className="space-y-1 text-sm">
+            {sum.outOfTolerance.map((i) => {
+              const d = am!.deviations[i];
+              return (
+                <li key={i} className="text-amber-900">
+                  {lineName(i)}: target {fromBase(theo[i], unit).toFixed(dec)} {unit}, weighed {fromBase(d.actual!, unit).toFixed(dec)} {unit} ({d.rel !== undefined ? `${d.rel >= 0 ? '+' : ''}${(d.rel * 100).toFixed(2)} %` : '—'})
+                </li>
+              );
+            })}
+          </ul>
+          <p className="text-sm text-slate-600">Finalizing keeps the recorded amounts as weighed. The recipe is not changed. Results from the actual amounts are in Record details below.</p>
+          <label className="label" htmlFor="dev-note">
+            Reason (optional, e.g. intentional deviation, balance limit)
+          </label>
+          <input id="dev-note" className="field" value={note} onChange={(e) => setNote(e.target.value)} />
+          <div className="flex gap-2">
+            <button className="btn-primary" onClick={() => finalize(note.trim())}>
+              Finalize with these deviations
+            </button>
+            <button className="btn" onClick={() => setReview(false)}>
+              Back to weighing
+            </button>
+          </div>
+        </div>
+      )}
+      {final && rec && (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
+          <span>
+            Finalized with tolerance ±{rec.tolerancePct ?? tol} %{rec.deviationNote ? ` — note: ${rec.deviationNote}` : ''}.
+          </span>
+          <button className="btn-ghost" onClick={() => setRecord(rec.id, { status: 'draft', finalizedAt: undefined })}>
+            <RotateCcw size={14} /> Reopen for correction
+          </button>
+          <button className="btn" onClick={newRecord}>
+            <Plus size={14} /> New record
+          </button>
+        </div>
+      )}
+
+      {rec && (
+        <details className="border-t border-slate-200 pt-3">
+          <summary className="cursor-pointer text-sm font-semibold text-slate-800">Record details and results from the actual amounts</summary>
+          <div className="mt-3">
+            <ActualTab f={f} res={res} set={(p) => save({ ...f, ...p })} recId={rec.id} embedded />
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,167 @@
+/**
+ * PolyLab AI desktop shell (Electron).
+ *
+ * Loads the unchanged production web build (dist/) from a private `app://` origin, fully offline.
+ * Data stay in the browser storage of that origin, which Electron keeps in the per-user
+ * application-data folder (on Windows: %APPDATA%\PolyLab AI). Exports and backups go through the
+ * normal "Save as" dialog. No network access, no Node.js in the page, no telemetry.
+ */
+'use strict';
+const { app, BrowserWindow, Menu, dialog, net, protocol, screen, session, shell } = require('electron');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const DIST = path.join(__dirname, '..', 'dist');
+const DIST_URL = pathToFileURL(DIST).toString() + '/';
+const ORIGIN = 'app://polylab';
+const PRODUCT = 'PolyLab AI';
+
+// Automated tests only: isolated profile and save folder (never set in normal use).
+if (process.env.POLYLAB_TEST_USER_DATA) app.setPath('userData', process.env.POLYLAB_TEST_USER_DATA);
+const TEST_SAVE_DIR = process.env.POLYLAB_TEST_SAVE_DIR;
+
+// One window, one instance: a second launch focuses the running app (avoids two writers to one store).
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  process.exit(0);
+}
+
+// No background network traffic from Chromium itself (component updates, etc.).
+app.commandLine.appendSwitch('disable-component-update');
+app.commandLine.appendSwitch('disable-background-networking');
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+
+let win = null;
+
+function serveDist() {
+  protocol.handle('app', (req) => {
+    const url = new URL(req.url);
+    const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
+    const file = path.normalize(path.join(DIST, rel));
+    if (!file.startsWith(DIST + path.sep) && file !== DIST) return new Response('Not found', { status: 404 });
+    return net.fetch(pathToFileURL(file).toString());
+  });
+}
+
+function createWindow() {
+  // Fit the screen: 1440 × 900 where possible, smaller on laptops and remote-desktop sessions.
+  const area = screen.getPrimaryDisplay().workAreaSize;
+  win = new BrowserWindow({
+    width: Math.min(1440, area.width),
+    height: Math.min(900, area.height),
+    minWidth: Math.min(800, area.width),
+    minHeight: Math.min(600, area.height),
+    show: false,
+    title: `${PRODUCT} ${app.getVersion()}`,
+    icon: path.join(__dirname, '..', 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    backgroundColor: '#ffffff',
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
+  });
+  win.once('ready-to-show', () => {
+    if (area.width < 1280 || area.height < 800) win.maximize();
+    win.show();
+  });
+  // Keep the version in the window title (the page sets its own document title).
+  win.on('page-title-updated', (e) => {
+    e.preventDefault();
+    win.setTitle(`${PRODUCT} ${app.getVersion()}`);
+  });
+  // Only the app itself may be shown inside the window; web links open in the default browser.
+  win.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith(ORIGIN + '/')) {
+      e.preventDefault();
+      if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    }
+  });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    // The printable recipe / lab record opens in a blank child window and calls print().
+    if (url === '' || url === 'about:blank') return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, title: `${PRODUCT} — print` } };
+    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.loadURL(`${ORIGIN}/index.html`);
+}
+
+function buildMenu() {
+  const about = () =>
+    dialog.showMessageBox(win, {
+      type: 'info',
+      title: `About ${PRODUCT}`,
+      message: `${PRODUCT} ${app.getVersion()}`,
+      detail:
+        'Polymer formulation & reaction design studio.\n\n' +
+        'Works offline. Your formulations and chemicals are stored on this computer in:\n' +
+        app.getPath('userData') +
+        '\n\nUse Settings → Backup to export a backup file regularly.\n\n' +
+        `Electron ${process.versions.electron} · Chromium ${process.versions.chrome}`,
+    });
+  const template = [
+    {
+      label: 'File',
+      submenu: [
+        { label: 'Open data folder', click: () => shell.openPath(app.getPath('userData')) },
+        { type: 'separator' },
+        { role: 'quit' },
+      ],
+    },
+    { role: 'editMenu' },
+    {
+      label: 'View',
+      submenu: [{ role: 'reload' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' }],
+    },
+    { label: 'Help', submenu: [{ label: `About ${PRODUCT}`, click: about }] },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+app.on('second-instance', () => {
+  if (win) {
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  }
+});
+
+app.whenReady().then(() => {
+  // Offline by design: refuse any request that is not the app's own files.
+  // No spell-check: it would download dictionaries from the internet (the app is offline by design).
+  try {
+    session.defaultSession.setSpellCheckerEnabled(false);
+  } catch {
+    /* ignore */
+  }
+  session.defaultSession.webRequest.onBeforeRequest((details, cb) => {
+    const ok =
+      /^(app|blob|data|devtools|chrome-extension):/.test(details.url) ||
+      details.url === 'about:blank' ||
+      details.url.startsWith(DIST_URL); // the app's own files, read by the app:// handler
+    cb({ cancel: !ok });
+  });
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'clipboard-sanitized-write' || permission === 'clipboard-read'));
+  // Downloads (exports, backups): always ask where to save, starting in Documents.
+  session.defaultSession.on('will-download', (_e, item) => {
+    if (TEST_SAVE_DIR) return item.setSavePath(path.join(TEST_SAVE_DIR, item.getFilename()));
+    item.setSaveDialogOptions({ defaultPath: path.join(app.getPath('documents'), item.getFilename()) });
+  });
+  serveDist();
+  buildMenu();
+  createWindow();
+});
+
+// Local storage is written to disk lazily; make sure the last edits reach the disk before quitting
+// (the page itself commits the cell being edited on 'pagehide'/'beforeunload').
+app.on('before-quit', () => {
+  try {
+    session.defaultSession.flushStorageData();
+  } catch {
+    /* ignore */
+  }
+});
+app.on('window-all-closed', () => {
+  try {
+    session.defaultSession.flushStorageData();
+  } catch {
+    /* ignore */
+  }
+  app.quit();
+});
