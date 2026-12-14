@@ -235,6 +235,13 @@ try {
     await win.getByRole('navigation',{name:'Main'}).waitFor();
     await win.getByRole('navigation',{name:'Main'}).getByRole('button',{name:'Settings'}).click();
     assert.equal(await win.locator('#display-name').inputValue(),'File workspace A');
+    await win.getByRole('button',{name:'Return to local storage',exact:true}).click();
+    await win.getByText(/^Returned to local application storage/).waitFor();
+    assert.equal(await win.locator('#display-name').inputValue(),local.settings.displayName??'');
+    assert.equal(JSON.parse(readFileSync(firstFile,'utf8')).settings.displayName,'File workspace A');
+    await app.close();({app,win}=await launch());
+    await win.getByRole('navigation',{name:'Main'}).getByRole('button',{name:'Settings'}).click();
+    await win.getByText('Current database: local application storage',{exact:true}).waitFor();
   });
 
   assert.deepEqual(errors, [], 'renderer errors:\n' + errors.join('\n'));
