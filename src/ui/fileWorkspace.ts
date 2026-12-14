@@ -8,6 +8,7 @@ interface NativeFiles {
   workspaceSelect(mode:'open'|'create'):Promise<{token:string;file:string;data?:string}|null>;
   workspaceActivate(token:string,data:string):{mode:'file'}&FileWorkspace;
   workspaceSave(data:string):{file:string};
+  workspaceDetach():{mode:'local'};
   workspaceKeepUndo(data:string):boolean;
   workspaceReadUndo():string|null;
 }
