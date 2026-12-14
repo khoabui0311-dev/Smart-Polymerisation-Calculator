@@ -716,6 +716,8 @@ export function groupLedger(f: Formulation, ev: Evaluation): Ledger {
   const stages=[...f.reactions].sort((a,b)=>a.stage-b.stage);
   function sidePool(r:ReactionSystem,side:{sites:{group:string;sites:number;byproductPerSite?:number}[];useAhew?:boolean}|undefined,key:'A'|'B'|'poly'):Site[]{
     const result:Site[]=[];
+    if(side?.sites.some(st=>(produced.get(st.group)??0)>0))throw Error('A later reaction may consume previously generated groups; allocation to molecules is not modeled.');
+    if(side&&new Set(side.sites.map(st=>st.group)).size!==side.sites.length)throw Error('Duplicate group entries on one reaction side are not supported in staged inventory.');
     for(let j=0;j<f.lines.length;j++){
       const l=f.lines[j],amount=ev.lines[j],eq=amount.eq[r.id]?.[key];
       if(amount.mass<=0||eq===0||!amount.eq[r.id])continue;
@@ -733,7 +735,6 @@ export function groupLedger(f: Formulation, ev: Evaluation): Ledger {
       }
       for(const st of side?.sites??[]){
         if(hasAhew&&amine.has(st.group))continue;
-        if((produced.get(st.group)??0)>0)throw Error('A later reaction may consume previously generated '+st.group+' groups; allocation to molecules is not modeled.');
         const p=inventories[j].get(st.group);
         if(!p||p.initial===0)continue;
         if(!Number.isFinite(p.initial)||p.unknown)throw Error(`"${r.name}": unresolved ${st.group} population in "${l.chemical.name}".`);
