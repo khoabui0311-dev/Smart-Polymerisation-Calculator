@@ -388,6 +388,38 @@ try {
     await group.waitFor();
   });
 
+  await step('WP3: use the same water record as retained medium and calculate final-material wt%', async () => {
+    await home();
+    await page.locator('button[title="Materials and amounts only — no reaction needed (mixtures, dilutions)"]').click();
+    await page.getByRole('button',{name:'Builder',exact:true}).click();
+    await addMaterial('DGEBA');
+    await addMaterial('Water');
+    await addMaterial('DMF');
+    await typeCell('0:mass',10);
+    await typeCell('2:mass',50);
+    await page.getByRole('button',{name:'Edit properties of Water',exact:true}).click();
+    const props=page.getByRole('dialog',{name:'Water',exact:true});
+    await props.getByLabel('Material fate after processing').selectOption('retained_liquid');
+    await shot('wp3-retained-medium-setting');
+    await props.getByRole('button',{name:'Done',exact:true}).click();
+    await page.getByRole('button',{name:'Add target',exact:true}).click();
+    await page.getByRole('menuitem',{name:'Weight % of final retained material',exact:true}).click();
+    await page.getByRole('menuitem',{name:'Water',exact:true}).click();
+    const d=page.getByRole('dialog');
+    await d.getByLabel('Weight percent of final retained material',{exact:true}).fill('40');
+    await d.getByLabel('Weight percent of final retained material',{exact:true}).press('Tab');
+    await d.getByRole('button',{name:'Apply',exact:true}).click();
+    await page.getByText('Ready to weigh.').waitFor();
+    assert.ok(Math.abs(num(await massOf(1))-20/3)<0.0001);
+    assert.ok(Math.abs(num(await total())-200/3)<0.0001);
+    await shot('wp3-retained-medium-formulation');
+    await tab('Analysis');
+    const flow=page.locator('[data-mass-flow]');
+    assert.match(await flow.innerText(),/designated retained liquid/);
+    assert.match(await flow.innerText(),/16\.6667 g/);
+    await shot('wp3-gel-mass-balance');
+  });
+
   await step('WP2: one grade, multiple group filters, exact lot properties and lot search', async () => {
     // Fixture is inserted in the test profile only; never in the distributed library.
     await page.goto('about:blank');
