@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { FlaskConical, AlertTriangle, X, Check, Download, FolderOpen, Database, Settings } from 'lucide-react';
+import { FlaskConical, AlertTriangle, X, Check, Download, FolderOpen, Database, Settings, BookOpen } from 'lucide-react';
 import { backupReminder } from '../storage/db';
 import { WHERE } from './platform';
 import { useStore, exportBackup, type Route } from './store';
@@ -28,7 +28,8 @@ export function App() {
   const nav: { label: string; r: Route; active: boolean; icon: typeof FlaskConical }[] = [
     { label: 'Workspace', icon: FolderOpen, r: { page: 'home' }, active: route.page === 'home' || route.page === 'workspace' || route.page === 'compare' },
     { label: 'Materials', icon: Database, r: { page: 'library' }, active: route.page === 'library' },
-    { label: 'Settings', icon: Settings, r: { page: 'settings' }, active: route.page === 'settings' || route.page === 'methods' },
+    { label: 'Theory', icon: BookOpen, r: { page: 'methods' }, active: route.page === 'methods' },
+    { label: 'Settings', icon: Settings, r: { page: 'settings' }, active: route.page === 'settings' },
   ];
   return (
     <div className="app-shell min-h-full">
@@ -107,7 +108,7 @@ export function App() {
         {route.page === 'library' && <LibraryPage />}
         {route.page === 'workspace' && <WorkspacePage key={route.id} id={route.id} tab={route.tab ?? 'recipe'} />}
         {route.page === 'compare' && <ComparePage ids={route.ids} />}
-        {route.page === 'methods' && <MethodsPage />}
+        {route.page === 'methods' && <MethodsPage key={route.topic??'all'} />}
         {route.page === 'settings' && <SettingsPage />}
       </main>
     </div>
