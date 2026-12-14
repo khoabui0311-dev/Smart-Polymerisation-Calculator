@@ -93,7 +93,7 @@ export function describeConstraint(c: Constraint, f: Formulation): string {
     return `${num.replace(/ (groups|sites)/, '')} : ${den.replace(/ (groups|sites)/, '')} = ${val}`;
   }
   if (c.scale === 'per_L') return `[${num}] = ${val} mol/L (${QTY_NOUN[c.numQuantity]} per volume of ${den})`;
-  if (c.pair) return `${num} : ${den} = ${formatSig(c.pair[0], 5)} : ${formatSig(c.pair[1], 5)} (${c.numQuantity === 'moles' ? 'molar' : c.numQuantity === 'eq' ? 'equivalent' : c.numQuantity === 'mass' ? 'mass' : c.numQuantity} ratio)`;
+  if (c.pair) return `${num} : ${den} = ${formatSig(c.pair[0], 5)} : ${formatSig(c.pair[1], 5)} (${c.numQuantity === 'moles' ? 'molecular molar' : c.numQuantity === 'eq' ? (c.num.type === 'group' && c.den.type === 'group' ? 'functional-group molar' : 'equivalent') : c.numQuantity === 'mass' ? 'mass' : c.numQuantity} ratio)`;
   if (c.scale === 'phr') return `${num}: ${val} phr (per 100 g ${den})`;
   const sameQ = c.numQuantity === c.denQuantity;
   if (c.scale === 'percent') {
