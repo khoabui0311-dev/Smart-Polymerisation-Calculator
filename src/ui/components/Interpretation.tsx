@@ -56,15 +56,15 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
               </h3>
               {step ? (
                 <>
-                  <div className="space-y-1.5" role="list" aria-label="Reactive equivalents">
+                  <details className="mb-1 text-sm"><summary className="cursor-pointer text-slate-600">View reactive equivalents (meq)</summary><div className="mt-2 space-y-1.5" role="list" aria-label="Reactive equivalents">
                     <div role="listitem">
                       <Bar value={st.eqA!} max={Math.max(st.eqA!, st.eqB!)} label={`${labA} groups`} sub={`${formatSig(st.eqA! * 1000, 4)} meq`} />
                     </div>
                     <div role="listitem">
                       <Bar value={st.eqB!} max={Math.max(st.eqA!, st.eqB!)} label={`${labB} groups`} sub={`${formatSig(st.eqB! * 1000, 4)} meq`} tone="sage" />
                     </div>
-                  </div>
-                  <p className="mt-2 text-sm text-slate-700" data-balance-text>
+                  </div></details>
+                  <p className="mt-1 text-sm text-slate-700" data-balance-text>
                     {st.ratioName ?? 'Ratio'} = <strong className="num">{st.ratio !== undefined ? formatSig(st.ratio, 4) : '—'}</strong>
                     {' · '}
                     {st.limiting === 'balanced' || (excessPct !== undefined && excessPct < 0.05) ? (
@@ -121,7 +121,9 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
         );
       })}
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <details className="analysis-detail" open={blocks.length !== 1}>
+      <summary className="cursor-pointer font-semibold text-slate-900">Recipe composition &amp; mass flow</summary>
+      <div className="mt-3 grid gap-5 lg:grid-cols-2">
         <div data-composition-bars>
           <h3 className="mb-0.5 text-sm font-semibold text-slate-900">Composition</h3>
           <p className="mb-2 text-xs text-slate-500">Basis: wt% of total mass as weighed (including solvent). Each bar uses a 0–100% scale.</p>
@@ -166,7 +168,7 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
           </ol>
           <p className="mt-2 text-xs text-slate-500">These are predictions from the recipe; measured yields or masses belong in the Weigh records.</p>
         </div>
-      </div>
+      </div></details>
     </div>
   );
 }
