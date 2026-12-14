@@ -324,9 +324,16 @@ try {
     const dialog = page.getByRole('dialog',{name:'Choose a chemical'});
     await dialog.getByRole('navigation',{name:'Chemical categories'}).getByRole('button',{name:/^Solvent/}).click();
     assert.equal(await dialog.getByLabel('Filter chemicals').inputValue(),'');
-    await shot('builder-chemical-browser');
     await dialog.getByRole('button',{name:/^Choose /}).first().click();
+    await dialog.getByRole('navigation',{name:'Chemical categories'}).getByRole('button',{name:/^Monomer/}).click();
+    await dialog.getByRole('button',{name:/^Choose /}).first().click();
+    assert.equal(await dialog.getByText('2 selected',{exact:true}).count(),1);
+    await shot('builder-chemical-browser');
+    await dialog.getByRole('button',{name:'Add 2 materials',exact:true}).click();
     assert.equal(await cell('0:mass').count(),1);
+    assert.equal(await cell('1:mass').count(),1);
+    await page.getByRole('button',{name:'Undo',exact:true}).click();
+    assert.equal(await cell('0:mass').count(),0,'multi-material addition is one undo step');
     await openExample('Epoxy–amine, off-stoichiometric');
     await page.getByRole('region',{name:/Side A/}).waitFor();
     await page.getByRole('region',{name:/Side B/}).waitFor();
