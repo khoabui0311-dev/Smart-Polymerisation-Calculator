@@ -99,6 +99,8 @@ export function lineTargetText(f: Formulation, lineId: string): { text: string; 
       return { text: `${v(p.value)} ${p.unit}`, isAmount: true };
     case 'wt':
       return { text: `${v(p.value)} wt% of ${BASIS_NOUN[p.basis ?? 'total']}`, isAmount: false };
+    case 'retainedwt':
+      return {text:`${v(p.value)} wt% of final retained material (retained fraction)`,isAmount:false};
     case 'phr':
       return { text: `${v(p.value)} phr`, isAmount: false };
     case 'molratio':
