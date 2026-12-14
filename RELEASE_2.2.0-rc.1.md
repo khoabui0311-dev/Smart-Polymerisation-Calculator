@@ -25,6 +25,14 @@ Settings → Backup & restore → Live research workspace:
 
 Scope: single user, local disk, maximum 100 MB per workspace. Exclusive initial file creation needs local filesystem hard-link support (e.g. NTFS). Do not use shared network/cloud-synced folders for concurrent editing; no distributed locking or merge engine. A stale write lock after a crash requires manual inspection/removal. Atomic replacement and one rolling previous revision are not a substitute for independent dated backups or protection against disk failure. File-mode saves are synchronous and may slow very large datasets. The installer remains unsigned.
 
+## Final hardening
+
+- A dated snapshot of the pre-change database is created on the first changed save of each UTC day, in `<workspace>.backups/YYYY-MM-DD.json`. Earlier dated snapshots are not automatically deleted.
+- If the live file is externally modified or inaccessible, Settings shows **Save recovery copy…** after a failed save. Select a new empty local folder and explicitly confirm; the in-memory edits are saved as a new exclusive workspace, the original is not written, and PolyLab switches to the new copy.
+- The ideal critical gel threshold is not treated as a finite post-gel network. At exactly full conversion of a balanced linear A2+B2 feed, no finite Mn is asserted. For branched molecules carrying A and B on the same line, the pre-gel molecule-counting prediction is withheld when the pre-gel assumption cannot be established.
+- The nominal crosslinker count uses total functionality per molecule, not separate A/B counts. Stoichiometry-only models suppress tagged gel-state items as well as network-property values.
+- Daily snapshots and rolling backups on the same disk do not protect against disk loss. Periodically export a dated full backup to a separate physical storage location. No automatic deletion of dated snapshots: monitor available disk space.
+
 ## Release gate
 
 Verify the exact final commit with the browser and Windows workflow. Unit tests include real filesystem cases; Electron tests exercise migration, autosave, reopen, switch, restore/undo, missing-file recovery and return to preserved local data. Do not publish an unverified installer or infer experimental validation from analytical tests.
