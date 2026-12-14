@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const {createWorkspaceManager}=createRequire(import.meta.url)('../electron/workspace.cjs') as {
-  createWorkspaceManager:(dir:string)=>any
+  createWorkspaceManager:(dir:string,now?:()=>Date)=>any
 };
 const data=(name:string)=>JSON.stringify({app:'PolyLab AI',schemaVersion:1,library:[],formulations:[],customGroups:[],settings:{displayName:name}});
 let root:string,profile:string,folder:string,file:string;
@@ -66,6 +66,29 @@ describe('Native file workspace — actual filesystem',()=>{
     const w=create();w.save(data('kept'));w.detach();
     expect(createWorkspaceManager(profile).bootstrap().mode).toBe('local');
     expect(readFileSync(file,'utf8')).toBe(data('kept'));
+  });
+  it('keeps the first pre-change snapshot of each UTC day, without overwriting it',()=>{
+    let day='2026-12-14';
+    const w=createWorkspaceManager(profile,()=>new Date(day+'T12:00:00Z'));
+    const p=w.prepare(file,'create');w.activate(p.token,data('original'));
+    w.save(data('morning'));w.save(data('evening'));
+    const backup=join(file+'.backups','2026-12-14.json');
+    expect(readFileSync(backup,'utf8')).toBe(data('original'));
+    day='2026-12-15';w.save(data('next day'));
+    expect(readFileSync(join(file+'.backups','2026-12-15.json'),'utf8')).toBe(data('evening'));
+    expect(readFileSync(backup,'utf8')).toBe(data('original'));
+  });
+  it('recovers unsaved edits into a new workspace without touching the externally modified original',()=>{
+    const w=create();writeFileSync(file,data('external'));
+    expect(()=>w.save(data('unsaved'))).toThrow(/externally/);
+    const recovery=join(folder,'recovery.json');
+    const p=w.prepare(recovery,'fork');w.activate(p.token,data('unsaved'));
+    expect(readFileSync(file,'utf8')).toBe(data('external'));
+    expect(readFileSync(recovery,'utf8')).toBe(data('unsaved'));
+    expect(createWorkspaceManager(profile).bootstrap().file).toBe(recovery);
+    w.save(data('recovered'));
+    expect(readFileSync(recovery,'utf8')).toBe(data('recovered'));
+    expect(()=>w.prepare(file,'fork')).toThrow(/already contains/);
   });
   it('rejects invalid data and creation races without replacing existing files',()=>{
     const w=createWorkspaceManager(profile),p=w.prepare(file,'create');
