@@ -82,8 +82,16 @@ function createWorkspaceManager(userData){
       return {file:active};
     });
   }
+  function detach(){
+    if(!active)throw Error('No active workspace.');
+    return withLock(active,()=>{
+      if(hash(read(active))!==expected)throw Error('Workspace changed externally; cannot switch without resolving the conflict.');
+      fs.unlinkSync(config);active=undefined;expected=undefined;pending=undefined;
+      return {mode:'local'};
+    });
+  }
   function keepUndo(data){checked(data);if(!active)throw Error('No active workspace.');return withLock(active,()=>{if(hash(read(active))!==expected)throw Error('Workspace changed externally.');atomic(active+'.before-restore.json',data);return true})}
   function readUndo(){if(!active)return null;try{return read(active+'.before-restore.json')}catch(e){if(e.code==='ENOENT')return null;throw e}}
-  return {bootstrap,prepare,activate,save,keepUndo,readUndo,currentFile:()=>active};
+  return {bootstrap,prepare,activate,save,detach,keepUndo,readUndo,currentFile:()=>active};
 }
 module.exports={createWorkspaceManager};
