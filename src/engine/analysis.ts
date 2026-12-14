@@ -125,7 +125,7 @@ function mixedThiolEneScope(f: Formulation, ev: Evaluation, r: ReactionSystem, m
   const ambiguous = ev.lines.filter((l, j) => l.mass > 0 && l.eq[r.id] && f.lines[j].chemical.groups.some(g =>
     ['acrylate', 'methacrylate', 'vinyl'].includes(g.group) && (g.count !== 0 || g.ew !== undefined)));
   if (!ambiguous.length) return undefined;
-  return `${ambiguous.map(l => '"' + l.name + '"').join(', ')}: these (meth)acrylate or generic vinyl/styrenic groups may undergo competing radical chain growth. The pure step-growth model cannot resolve group consumption, gelation or network structure for this formulation. Initial feed equivalents remain calculable; use a model justified for the actual mechanism.`;
+  return `${ambiguous.map(l => '"' + l.name + '"').join(', ')}: these (meth)acrylate or generic vinyl/styrenic groups may undergo competing radical homopolymerization (mixed-mode step/chain growth). The pure step-growth model cannot resolve group consumption, gelation or network structure for this formulation. Initial feed equivalents remain calculable; use a model justified for the actual mechanism.`;
 }
 
 function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: ReactionModel): ReactionAnalysis {
