@@ -413,3 +413,13 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   .builder-add { min-width:36px; min-height:36px; }
   .builder-section-heading .btn-primary { min-height:44px; }
 }
+
+
+/* Analysis v2: key chemistry first, details remain available without clutter. */
+.analysis-reaction-summary { padding:14px; border:1px solid #dfe5e9; border-radius:10px; background:#fff; }
+.gel-key-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.gel-key-card { display:flex; flex-direction:column; gap:7px; padding:12px; min-width:0; border:1px solid #dfe5e9; border-radius:8px; background:#f8fafc; overflow-wrap:anywhere; }
+.analysis-detail { padding:12px 14px; border:1px solid #dfe5e9; border-radius:8px; background:#fff; }
+.analysis-detail > summary { font-size:14px; }
+.analysis-warning { background:#fff7e8; color:#783c16; border:1px solid #e8c89c; border-radius:8px; padding:10px 12px; }
+@media screen and (max-width:639px) { .analysis-reaction-summary { padding:10px; gap:14px; } .gel-key-card { padding:9px; } .gel-key-card strong { font-size:20px; } [data-composition-bars] [role="listitem"] > div { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:6px; } }
