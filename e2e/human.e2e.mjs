@@ -390,14 +390,17 @@ try {
 
   await step('WP2: one grade, multiple group filters, exact lot properties and lot search', async () => {
     // Fixture is inserted in the test profile only; never in the distributed library.
-    await page.evaluate(()=>{
+    await page.goto('about:blank');
+    await page.addInitScript(()=>{
+      if(location.protocol !== 'http:') return;
       const key=Object.keys(localStorage).find(k=>k.startsWith('polylab') && localStorage.getItem(k)?.includes('"formulations"'));
       const db=JSON.parse(localStorage.getItem(key));
       const base={name:'WP2 glycidyl methacrylate',abbreviation:'WP2 GMA',kind:'small_molecule',category:'monomer',mw:142.15,groups:[{group:'epoxide',count:1},{group:'methacrylate',count:1}],createdAt:'2026-01-01',updatedAt:'2026-01-01',revision:1,supplier:'WP2 supplier'};
+      if(db.library.some(c=>c.id==='wp2-lot-a')) return;
       db.library.push({...base,id:'wp2-lot-a',lot:'WP2-A',purity:99},{...base,id:'wp2-lot-b',gradeId:'wp2-lot-a',lot:'WP2-B',purity:95});
       localStorage.setItem(key,JSON.stringify(db));
     });
-    await page.reload();
+    await page.goto(APP_URL);
     await nav('Materials');
     await page.getByLabel('Search library').fill('WP2 GMA');
     assert.equal(await page.locator('[data-material-grade]').count(),1);
