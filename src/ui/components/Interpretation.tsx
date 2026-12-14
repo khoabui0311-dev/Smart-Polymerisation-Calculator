@@ -49,7 +49,7 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
         const labB = m.sideB?.label ?? 'B';
         const excessPct = step && st.eqA! > 0 && st.eqB! > 0 ? (100 * Math.max(st.eqA!, st.eqB!)) / Math.min(st.eqA!, st.eqB!) - 100 : undefined;
         return (
-          <div key={ra.reactionId} className="grid gap-5 lg:grid-cols-2" data-interpret-reaction>
+          <div key={ra.reactionId} className="analysis-reaction-summary grid gap-5 lg:grid-cols-2" data-interpret-reaction>
             <div>
               <h3 className="mb-2 text-sm font-semibold text-slate-900">
                 {blocks.length > 1 ? `${r!.name} — ` : ''}Functional-group balance
@@ -82,29 +82,35 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
               )}
             </div>
             <div>
-              <h3 className="mb-2 text-sm font-semibold text-slate-900">
-                Ideal gel conversion <span className="ml-1 rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">ideal theory</span>
-              </h3>
-              {gel.value !== undefined && gel.value <= 1 ? (
-                <>
-                  <div className="relative mt-3 h-2.5 rounded-full bg-slate-100" title={`${gel.label}: ${formatSig(gel.value, 4)}`} aria-hidden>
-                    <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${100 * gel.value}%`, background: 'var(--color-sage)' }} />
-                    <span className="absolute -top-1 h-4.5 w-0.5 rounded bg-slate-900" style={{ left: `calc(${100 * gel.value}% - 1px)`, height: 18 }} />
+              <h3 className="mb-2 text-base font-semibold text-slate-900">Critical gel conversion <span className="ml-1 text-xs font-normal text-slate-600">Ideal theory</span></h3>
+              {(() => {
+                const items = ra.sections.flatMap(section => section.items);
+                const car = items.find(x => x.key === 'carGel');
+                const isFS = m.mechanism === 'step';
+                const limit = st?.limiting === 'B' ? labB : labA;
+                const models = [
+                  { name: isFS ? 'Flory–Stockmayer' : gel.model ?? 'Model prediction', value: gel.value, reason: gel.text },
+                  ...(isFS ? [{ name: 'Carothers / Pinner', value: car?.value, reason: car?.text }] : []),
+                ];
+                return <>
+                  {isFS && <p className="mb-2 text-xs text-slate-600">Basis: conversion of {st?.limiting === 'balanced' ? 'either balanced group population' : st?.limiting ? 'limiting ' + limit + ' sites' : 'limiting sites when defined'}.</p>}
+                  <div className="gel-key-grid" data-gel-models>
+                    {models.map(model => {
+                      const valid = model.value !== undefined && Number.isFinite(model.value) && model.value >= 0 && model.value <= 1;
+                      return <div key={model.name} className="gel-key-card">
+                        <span className="text-sm font-medium text-slate-700">{model.name}</span>
+                        <strong className="num text-2xl text-slate-900">{valid ? (100 * model.value!).toFixed(2) + '%' : '—'}</strong>
+                        {valid ? <div className="h-2 rounded-full bg-slate-200" aria-hidden="true"><div className="h-2 rounded-full" style={{width: (100 * model.value!) + '%', background: model.name.startsWith('Carothers') ? '#96521b' : '#23568f'}}/></div> : <p className="text-xs text-slate-600">{model.reason ?? 'Not available for this formulation.'}</p>}
+                      </div>;
+                    })}
                   </div>
-                  <div className="mt-1 flex justify-between text-[11px] text-slate-500" aria-hidden>
-                    <span>0</span>
-                    <span>conversion of the {st?.limiting === 'B' ? labB : labA} groups</span>
-                    <span>1</span>
-                  </div>
-                  <p className="mt-1.5 text-sm text-slate-700" data-gel-text>
-                    Gelation predicted at <strong className="num">{formatSig(gel.value, 3)}</strong> conversion ({gel.model}; no cyclization, equal reactivity). Experimental gel points may differ in either direction from this ideal reference.
-                  </p>
-                </>
-              ) : (
-                <p className="text-sm text-slate-700" data-gel-text>
-                  {gel.text ?? 'No ideal gel point is defined for this model.'}
-                </p>
-              )}
+                  <p className="mt-2 text-xs text-slate-600" data-gel-text>{gel.value !== undefined && gel.value <= 1 ? <>Gelation predicted at {formatSig(gel.value, 3)} conversion ({gel.model}). </> : null}Experimental gel points may differ in either direction from this ideal reference. Gelation is not vitrification or full cure.</p>
+                  {isFS && <details className="mt-2 text-xs text-slate-600"><summary className="cursor-pointer">Side-specific conversions &amp; model assumptions</summary><div className="mt-2 space-y-1">
+                    {items.filter(x => ['pAc','pBc','carGel','fsGel'].includes(x.key)).map(x => <p key={x.key}>{x.label}: {x.value !== undefined ? (x.value * 100).toFixed(2) + '%' : x.text ?? 'Unavailable'}</p>)}
+                    <p>Flory–Stockmayer: ideal branching, equal reactivity and no cyclization. Carothers/Pinner: number-average mean-field criterion.</p>
+                  </div></details>}
+                </>;
+              })()}
             </div>
           </div>
         );
