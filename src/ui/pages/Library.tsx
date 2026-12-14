@@ -251,7 +251,8 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot =
     setIndustrialValue('');
   };
 
-  const valid = c.name.trim().length > 0 && (!requireLot || !!c.lot?.trim()) && (c.purity === undefined || (c.purity > 0 && c.purity <= 100)) && (c.solidsContent === undefined || (c.solidsContent > 0 && c.solidsContent <= 100));
+  const duplicateLot = !!c.lot?.trim() && db.library.some(x => x.id !== c.id && materialGradeId(x) === materialGradeId(c) && x.lot?.trim().toLowerCase() === c.lot?.trim().toLowerCase());
+  const valid = !duplicateLot && c.name.trim().length > 0 && (!requireLot || !!c.lot?.trim()) && (c.purity === undefined || (c.purity > 0 && c.purity <= 100)) && (c.solidsContent === undefined || (c.solidsContent > 0 && c.solidsContent <= 100));
   const stepModels = REACTION_MODELS.filter((m) => m.mechanism === 'step' && !m.custom);
   const funcPreview = stepModels
     .map((m) => {
@@ -295,13 +296,14 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot =
           <button className="btn" onClick={onCancel}>
             Cancel
           </button>
-          <button className="btn-primary" disabled={!valid} onClick={() => onSave({ ...c, name: c.name.trim(), updatedAt: nowIso() })}>
+          <button className="btn-primary" disabled={!valid} onClick={() => onSave({ ...c, name: c.name.trim(), lot: c.lot?.trim() || undefined, updatedAt: nowIso() })}>
             Save material
           </button>
         </>
       }
     >
       <p className="mb-4 text-sm text-slate-500">Only the name is required. Molar mass is needed for moles; functional groups for reaction ratios. Leave unknown values empty — they are flagged, never guessed.</p>
+      {duplicateLot && <p className="mb-2 text-sm text-red-700">This commercial grade already has a record for this lot number. Edit the existing lot instead.</p>}
       {requireLot && <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3"><p className="mb-2 text-sm text-slate-700">New independent lot. Previous batch measurements have not been copied. Enter the new CoA values; existing formulations are unchanged.</p><label className="label" htmlFor="new-lot-number">Lot / batch number *</label><input id="new-lot-number" className="field" value={c.lot ?? ""} onChange={e=>set({lot:e.target.value})}/></div>}
       <div className="grid gap-x-4 gap-y-3 md:grid-cols-4">
         <div className="md:col-span-2">
