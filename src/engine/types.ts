@@ -142,6 +142,8 @@ export interface FormulationLine {
   /** Library id the snapshot was taken from (may no longer exist). */
   libraryId?: string;
   role: Role;
+  /** Formulation-specific processing intent for a non-reactive solvent/additive. Unset preserves legacy behavior. */
+  processingFate?: 'removed' | 'retained_liquid';
   stock?: StockSolution;
   notes?: string;
 }
@@ -168,7 +170,7 @@ export type Selector =
  *  eq          mol of reactive sites (for side/reaction selectors: in that reaction; for a group
  *              selector: mol of that group)
  *  solidsMass  non-volatile mass (g)
- *  retainedMass theoretical retained dry mass: solids − removed condensation byproduct at the
+ *  retainedMass theoretical final retained mass: matrix + explicitly retained liquid − removed condensation byproduct at the
  *              explicitly stated reaction extent
  */
 export type Quantity = 'mass' | 'volume' | 'activeMass' | 'moles' | 'eq' | 'solidsMass' | 'retainedMass';
