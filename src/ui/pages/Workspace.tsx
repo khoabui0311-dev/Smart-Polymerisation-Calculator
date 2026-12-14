@@ -350,7 +350,7 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
               </Popover>
             </div>
           </div>
-          <div role="tablist" aria-label="Formulation views" className="recipe-tabs -mb-px mt-1 flex gap-1 overflow-x-auto">
+          <div className="flex flex-wrap items-center justify-between gap-x-3"><div role="tablist" aria-label="Formulation views" className="recipe-tabs -mb-px mt-1 flex min-w-0 flex-1 gap-1 overflow-x-auto">
             {TABS.map((t) => (
               <button key={t.id} role="tab" id={`tab-${t.id}`} aria-controls="workspace-panel" aria-selected={tab === t.id} className="tab" title={t.hint} onClick={() => setTab(t.id)}>
                 <t.icon size={15} />
@@ -364,6 +364,8 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
                 {status.title}
               </span>
             )}
+          </div>
+          {tab === 'recipe' && <div className="builder-view-switch"><div role="group" aria-label="Recipe layout"><button aria-pressed={builderView} onClick={() => changeRecipeView(true)}>Builder</button><button aria-pressed={!builderView} onClick={() => changeRecipeView(false)}>Spreadsheet</button></div></div>}
           </div>
         </div>
         {msg && (
@@ -424,7 +426,6 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
                 </span>
               </div>
             )}
-            <div className="builder-view-switch"><div role="group" aria-label="Recipe layout"><button aria-pressed={builderView} onClick={() => changeRecipeView(true)}>Builder</button><button aria-pressed={!builderView} onClick={() => changeRecipeView(false)}>Spreadsheet</button></div></div>
             <div className={builderView ? 'builder-workbench' : ''}>
             <div className="recipe-setup grid items-start gap-x-4 gap-y-1 md:grid-cols-[5.5rem_minmax(0,1fr)]">
               {builderView && <h2 className="builder-system-heading">System &amp; targets</h2>}
