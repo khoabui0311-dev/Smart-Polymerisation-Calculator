@@ -270,6 +270,13 @@ export function solveFormulation(f: Formulation): SolveResult {
     for (const msg of lc.issues) diagnostics.push({ severity: 'warning', code: 'line-issue', message: msg, lineIds: [lc.lineId] });
     for (const msg of lc.notes) diagnostics.push({ severity: 'info', code: 'line-note', message: msg, lineIds: [lc.lineId] });
   }
+  // A contradictory material role/fate is not merely a missing optional property.
+  // Never publish a solved recipe with a reactive ingredient classified as a removed/retained medium.
+  for (const line of f.lines) {
+    if (line.processingFate !== undefined && !['solvent', 'additive'].includes(line.role)) {
+      diagnostics.push({ severity: 'error', code: 'invalid-material-fate', message: `"${line.chemical.name}" has a processing fate that requires a solvent or additive role. Correct its role or reset its fate.`, lineIds: [line.id] });
+    }
+  }
   const n = f.lines.length;
   if (n === 0) {
     return {
@@ -359,6 +366,16 @@ export function solveFormulation(f: Formulation): SolveResult {
     });
     return { status: 'impossible', masses: x, diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
   }
+  // A linear ratio constraint can be algebraically satisfied by 0 = k × 0.
+  // A final-material percentage must have a positive final-mass denominator.
+  for (const c of f.constraints) {
+    if (c.type !== 'ratio' || c.den.type !== 'basis' || c.den.basis !== 'retained' || c.denQuantity !== 'mass') continue;
+    const den = selectorVector(c.den, c.denQuantity, coefs, f);
+    if (den.vec && den.vec.reduce((sum, v, j) => sum + v * Math.max(0, x[j]), 0) <= 1e-12 * scaleRef) {
+      diagnostics.push({ severity: 'error', code: 'zero-retained-reference', message: `"${describeConstraint(c, f)}" needs a positive final retained mass; a zero-mass final material has no defined composition percentage.`, constraintIds: [c.id] });
+    }
+  }
+  if (hasErrors()) return { status: 'invalid', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
   x.forEach((v, j) => {
     if (v === 0 || Math.abs(v) <= 1e-9 * scaleRef) {
       diagnostics.push({ severity: 'warning', code: 'zero-amount', message: `${name(j)} has a zero amount.`, lineIds: [coefs[j].lineId] });
