@@ -9,7 +9,7 @@ import { Hint, NumberField, PageHeader, TextField } from '../components/ui';
 import { OPTIONAL_COLUMNS } from '../components/FormulationTable';
 
 export function SettingsPage() {
-  const { db, setSettings, setCustomGroups, replaceDatabase, navigate, storageFraction, canUndoRestore, undoRestore, fileWorkspace, selectWorkspace, returnToLocalStorage } = useStore();
+  const { db, setSettings, setCustomGroups, replaceDatabase, navigate, storageFraction, canUndoRestore, undoRestore, fileWorkspace, selectWorkspace, returnToLocalStorage, saveError } = useStore();
   const s = db.settings;
   const [msg, setMsg] = useState<string>();
   const [gName, setGName] = useState('');
@@ -19,7 +19,7 @@ export function SettingsPage() {
   const backup = () => exportBackup(db, setSettings);
   const native = nativeFiles();
   const [fileBusy,setFileBusy] = useState(false);
-  const changeWorkspace=async(mode:'create'|'open')=>{
+  const changeWorkspace=async(mode:'create'|'open'|'fork')=>{
     setFileBusy(true);
     try{const file=await selectWorkspace(mode);if(file)setMsg('Live workspace opened: '+file)}
     catch(e){setMsg('Workspace not switched: '+String(e))}
@@ -128,8 +128,9 @@ export function SettingsPage() {
         {native?.workspaceSelect && <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2" data-live-workspace>
           <h3 className="font-semibold">Live research workspace</h3>
           <p className="text-sm text-slate-700" data-workspace-location>{fileWorkspace?fileWorkspace.file:'Current database: local application storage'}</p>
-          <p className="text-xs text-slate-600">{fileWorkspace?'Every committed change is saved directly to this file. The previous revision and restore/undo copy are separate sidecar files. The remembered file opens on restart.':'Create a workspace from your current data, or open an existing workspace. The original local database is kept, not overwritten.'} Use a local disk; simultaneous editing and cloud/network synchronization are not supported.</p>
+          <p className="text-xs text-slate-600">{fileWorkspace?'Every committed change is saved directly to this file. The previous revision and restore/undo copy are separate sidecar files. A dated pre-change snapshot is kept on the first changed save each UTC day. The remembered file opens on restart.':'Create a workspace from your current data, or open an existing workspace. The original local database is kept, not overwritten.'} Use a local disk; simultaneous editing and cloud/network synchronization are not supported.</p>
           <div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={fileBusy} onClick={()=>changeWorkspace('create')}>Create live workspace…</button><button className="btn" disabled={fileBusy} onClick={()=>changeWorkspace('open')}>Open live workspace…</button>{fileWorkspace&&<button className="btn" disabled={fileBusy} onClick={()=>{try{if(returnToLocalStorage())setMsg('Returned to local application storage. Workspace file preserved.')}catch(e){setMsg('Could not switch: '+String(e))}}}>Return to local storage</button>}</div>
+          {fileWorkspace&&saveError&&<div className="rounded border border-amber-300 p-2 text-sm"><p>Autosave failed. Keep the current edits by saving a recovery copy in an empty local folder. The original workspace will not be overwritten.</p><button className="btn-primary mt-2" disabled={fileBusy} onClick={()=>changeWorkspace('fork')}>Save recovery copy…</button></div>}
         </div>}
         {native && <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2"><h3 className="font-semibold">Research data folder</h3><p className="text-sm text-slate-600">Save a dated complete database snapshot in a separate folder. A backup is not the active database.</p><div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={fileBusy} onClick={backupFolder}>Back up to folder…</button><button className="btn" disabled={fileBusy} onClick={openFolderBackup}>Open saved backup…</button></div></div>}
         <p className="text-sm text-slate-600">
