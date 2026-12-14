@@ -50,7 +50,8 @@ function RatioSlider({ value, label, onCommit }: { value: number; label: string;
 
 const LINE_TARGETS: { kind: SpecKind; label: string; needsReaction?: boolean; needsRole?: string[] }[] = [
   { kind: 'amount', label: 'Amount of a material' },
-  { kind: 'wt', label: 'Weight % of a material' },
+  { kind: 'wt', label: 'Weight % of a material (as weighed)' },
+  { kind: 'retainedwt', label: 'Weight % of final retained material' },
   { kind: 'molpct', label: 'Mole % (substitution within a group)' },
   { kind: 'molratio', label: 'Molar ratio between two materials' },
   { kind: 'eqpct', label: 'Share of reactive equivalents', needsReaction: true },
