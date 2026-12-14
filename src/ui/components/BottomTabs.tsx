@@ -370,7 +370,7 @@ export function ActualTab({ f, res, set, recId, embedded }: { f: Formulation; re
         )}
       </div>
       {!rec ? (
-        <Hint>Lab records store what was actually weighed, separately from the theoretical formulation. Deviations and the actual stoichiometry are recalculated from the recorded amounts.</Hint>
+        <Hint>Lab records (Weigh tab) store what was actually weighed, separately from the theoretical formulation. Deviations and the actual stoichiometry are recalculated from the recorded amounts.</Hint>
       ) : (
         <>
           <div className="grid gap-2 sm:grid-cols-4">

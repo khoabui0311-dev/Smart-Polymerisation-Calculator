@@ -3,6 +3,69 @@
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow
 semantic versioning.
 
+## [1.3.0-rc.1] — 2026-12-14 — Release candidate 1 (product design system and UX architecture v2)
+
+No change to the scientific engine (reaction models, solver, network theory). All capabilities of 1.2 remain.
+Specification and baseline: [docs/UX_SPEC_v2.md](docs/UX_SPEC_v2.md); before/after screenshots:
+`docs/screenshots/v2/baseline/` and `docs/screenshots/v2/after/`.
+
+### Fixed — confirmed defects
+- **Series grouping.** Saved series were grouped by their label (`N–H : Epoxide = 1.2`), so one series appeared
+  as one group per value. Members now share a stable `seriesId`; the varied quantity (`seriesVariable`) and
+  value (`seriesValue`) are stored separately from the name, and the Workspace shows one collapsible group per
+  series. Series saved by ≤ 1.2 are migrated on load (ids derived from the parent and variable; formulation ids
+  unchanged). Regression tests: `tests/v2-series-records.test.ts`.
+- **Series names stated the reference ratio.** Members of a series from "Epoxy–IPDA, N–H/epoxide 0.90" were all
+  called "… 0.90 — S0n". The value in the name is now replaced by the member's value at the same precision
+  ("… 1.20 — S05"); the series is named with the range ("… 0.80–1.20"). Names without the value get "— S0n".
+- **Weighing reported "All materials weighed." with amounts outside tolerance.** Completion (*n of N weighed*)
+  and acceptance (*n within ± tol %*) are now counted and shown separately; a record with deviations can only be
+  finalized after a review step (optional reason), and a finalized record is read-only until reopened.
+- **Lab records were evaluated against the current recipe.** Records now keep a snapshot of the recipe and
+  material properties they were weighed from; later edits do not reinterpret them, and the Weigh tab says when
+  the recipe has changed since.
+- Ledger text said "treated as unreacted" for step-growth reactions without a stated conversion, while the
+  ledger (correctly) used complete conversion of the limiting group; the contradictory line is removed.
+
+### Changed — information architecture
+- Navigation: **Workspace · Materials · Settings** (was Formulations · Saved Projects · Chemical Library ·
+  Settings). Old routes (`#/saved`, `#/home`, `#/weigh/<id>`, `#/screening/<id>`) still resolve.
+- **Workspace landing** merges the start page and Saved projects: Quick calculation and New formulation (menu
+  with examples), *Continue* (recently opened), search, one formulation table grouped by project / reaction,
+  sort by last change / name / sample ID, archive, rename, move to project, duplicate, delete with confirmation,
+  multi-select compare. Projects remain optional and can be assigned later.
+- **Formulation workspace with tabs** — Recipe / Analysis / Weigh / Series on the same formulation. Sticky
+  header with breadcrumb, name, sample ID, project, save state, undo/redo; one primary action (Recipe: *Start
+  weighing*), Duplicate and Export, and a More menu (Save version, Version history, Archive, Delete).
+- **Recipe**: compact reaction and target lines, 35 px table rows (comfortable density in Settings), status
+  directly under the total; default columns Material / Target / Mass / wt % / mmol (meq now optional). A
+  three-material recipe fits a 1366 × 768 window at 100 % and 125 % scaling; the IPN example fits at 100 %.
+- **Typing an amount over a target asks first** (Replace the target / Keep the target) instead of replacing it
+  and offering undo.
+- **Multi-network recipes**: subsystem chips (All materials / each network) with a summary of stage, mechanism,
+  mass share, ratio and conversion/byproduct assumptions; selecting a network shows its settings and targets and
+  dims the other rows.
+- **Analysis tab**: key outputs, functional-group balance, composition and mass balance, network predictions,
+  assumptions, then traceability and settings folded. Nothing is shown for an unsolved recipe.
+- **Weigh tab** replaces the separate weighing page (large inputs, Enter to advance, actual total, actual ratio,
+  deviation in g and %).
+- **Series tab** replaces the series dialog: full width, saved series of this formulation listed by id,
+  optional series name, warning for unsolved samples; each generation is a new series.
+- **Compare page** replaces the comparison dialog: wide table with sticky first column, bases g / wt % / mmol /
+  meq, grade-aware material matching (library entry + M, EW, purity, groups), targets and ratio rows, only
+  differences, CSV/XLSX export.
+- Inline message line under the tabs replaces the floating toast.
+- Materials page renamed; the property editor states whether a change affects the global entry or only the
+  formulation's copy.
+- Design tokens: primary #0F766E, ink #142B30, surface #F5F7FA, border #DCE3EA; Inter/system font, 14 px body,
+  tabular numbers; shared classes for buttons, chips, tabs, messages and tables. Menus are positioned against the
+  window and never taller than the available space.
+
+### Validation
+- 165 unit tests; browser e2e (33 steps, axe-core on 12 views), walkthroughs (10 scenarios, interaction counts,
+  no horizontal page scroll at 683 / 910 / 1092 px), desktop e2e at 100 / 125 / 150 % scaling, Windows CI
+  (upgrade from 1.2.0-rc.2). See VALIDATION_REPORT.md. These are automated checks, not usability studies.
+
 ## [1.2.0-rc.2] — 2026-12-13 — Release candidate 2 (polish, UX and bug hunting)
 
 ### Fixed — calculation and data integrity

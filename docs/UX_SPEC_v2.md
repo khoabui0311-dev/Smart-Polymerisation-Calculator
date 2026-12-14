@@ -123,3 +123,51 @@ aria-labels. No gradients, no decorative cards, no dark mode.
 | 3-material formulation at 1366 × 768, 100 % | targets, 3 rows, total and status visible without scrolling |
 | IPN at 1366 × 768 | selected subsystem's materials and the total visible without scrolling |
 | No horizontal page scroll | 683 px (1024 @150 %), 910 px (1366 @150 %), 1092 px (1366 @125 %) |
+
+## 8. Results after implementation (1.3.0-rc.1)
+
+Measured by scripts in a headless Chromium (Playwright) and in the packaged Electron app under a virtual
+display; screenshots in `docs/screenshots/v2/after/`. **These are automated walkthroughs, not usability studies
+with researchers.**
+
+### Baseline → after (same examples, 1366 × 768, 100 %)
+
+| Check | 1.2.0-rc.2 (baseline) | 1.3.0-rc.1 |
+| --- | --- | --- |
+| Epoxy–amine (3 materials): status line | below the fold (top at 785 px), page 1314 px | visible; page 768 px (no scroll) |
+| IPN (5 materials, 2 networks): total / status | total at 1023 px, status at 1123 px, page 1652 px | both visible; page ≈ 875 px |
+| Table row height | 48 px (two-line material cell) | 35 px (compact), 41 px comfortable |
+| One saved series of 5 samples | 5 group headers ("Series: N–H : Epoxide = 0.8 · 1 formulation" …) | 1 group "… 0.80–1.20 · Series · 5 samples · N–H : Epoxide 0.8–1.2" |
+| Member names | all "… N–H/epoxide 0.90 — S0n" | "… 0.80 — S01" … "… 1.20 — S05" |
+| Weighing with 2 of 3 outside ±1 % | "3 of 3 weighed", "All materials weighed." | "3 of 3 weighed" and "1 of 3 within ±1 %", warning naming the materials, review before finalizing |
+| Navigation destinations | 4 (Formulations, Saved Projects, Chemical Library, Settings) | 3 (Workspace, Materials, Settings) |
+| Header actions in the formulation | 6 equal buttons (Weigh, Duplicate, Create series, Save version, Export, ⋯) | 1 primary (Start weighing) + Duplicate + Export + ⋯ More |
+| Series / Compare | modal dialogs | full-width tab / page |
+| Notices | floating toast at the bottom (could cover the table) | inline line under the tabs |
+
+### Interaction counts (walkthroughs.e2e.mjs, step "interaction counts")
+
+| Task | Actions | How |
+| --- | --- | --- |
+| Reopen the most recent formulation | 1 | Workspace → card under *Continue* |
+| Start a quick calculation | 1 | Workspace → *Quick calculation* |
+| Change batch size | 1 cell | type in the *Total* cell |
+| Change reaction ratio | 1 field | type in the ratio target |
+| Duplicate | 1 | header *Duplicate* |
+| Recipe → Weigh | 1 | *Start weighing* or the Weigh tab |
+| Analysis | 1 | Analysis tab |
+| Screening series | 1 (tab), URL stays on the formulation | Series tab |
+| Compare the samples of a series | 1 | series group → *Compare all* (one table) |
+
+### Initial viewport (workflow.e2e.mjs, desktop.e2e.mjs)
+
+| Window | Epoxy (3 materials) | IPN (5 materials, *All materials*) |
+| --- | --- | --- |
+| Browser 1366 × 768 | targets, rows, total, status visible | visible |
+| Browser 1440 × 900, 1920 × 1080 | visible | visible |
+| Desktop app, 1366 × 768 screen, 100 % | visible | — |
+| Desktop app, 125 % | visible | — |
+| Desktop app, 150 % | targets and rows visible; total and status need a short scroll | — |
+
+No horizontal page scroll at 683, 910, 1092, 1366, 1440 and 1920 px. Accessibility: axe-core (WCAG 2 A/AA rules)
+0 violations in 12 views of workflow.e2e.mjs and 4 of walkthroughs.e2e.mjs.

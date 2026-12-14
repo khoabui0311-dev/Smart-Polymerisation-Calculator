@@ -1,4 +1,4 @@
-# UX design (v1.1, refined in 1.2.0-rc.1 and rc.2)
+# UX design (v1.1, refined in 1.2; redesigned as UX architecture v2 in 1.3.0-rc.1)
 
 Principle: **complex science inside, simple experience outside.** PolyLab should feel like an intelligent
 formulation spreadsheet. The calculation engine was not changed by the redesign; only how it is presented and
@@ -171,3 +171,24 @@ old values.
 Remaining P2 observations (not changed, to avoid widening the scope): the notice toast can briefly cover the
 bottom of the table on 768-px-high screens; the Saved-projects table is wide at 1366 px when many columns are
 shown; the weighing sheet has no balance (serial/USB) input.
+
+## 10. UX architecture v2 (1.3.0-rc.1)
+
+Sections 2–7 describe the 1.1–1.2 design. From 1.3 the structure is the one in
+[docs/UX_SPEC_v2.md](docs/UX_SPEC_v2.md):
+
+- **Three destinations**: Workspace (landing, saved formulations, projects, series, recent work), Materials,
+  Settings (preferences, backup, groups, methods, about).
+- **The formulation is the document**, with four views on the same state: Recipe (table as the working
+  surface), Analysis (outputs ordered key → balance → composition → network → assumptions → traceability),
+  Weigh (bench view with separate completion and acceptance, review before finalizing, recipe snapshot per
+  record) and Series (full width, stable series id).
+- **Action hierarchy**: one primary action per view, two secondary actions, the rest in More.
+- **Messages** are inline under the tabs; a question (replacing a target) waits for an answer; scientific
+  warnings stay next to the result they concern.
+- **Multi-network recipes** use subsystem chips and a summary instead of showing every network's
+  configuration at once.
+- **Design system**: tokens and component classes in `src/index.css`; compact/comfortable density.
+
+Baseline vs after, interaction counts and initial-viewport checks: UX_SPEC_v2 §8.
+

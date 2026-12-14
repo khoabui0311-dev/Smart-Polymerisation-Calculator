@@ -1,4 +1,4 @@
-# PolyLab AI — User guide (1.2.0-rc.2)
+# PolyLab AI — User guide (1.3.0-rc.1)
 
 A short guide for daily lab use. Equations and assumptions: [SCIENTIFIC_METHODS.md](SCIENTIFIC_METHODS.md).
 
@@ -10,24 +10,75 @@ Run anyway* (the files are not code-signed). No internet connection, account or 
 
 **Browser:** open the deployed site, or run `npm install && npm run build && npm run preview`.
 
-## 2. Two ways to start (Formulations page)
+## 2. Navigation
 
-![Home](docs/screenshots/home.png)
+Three destinations in the top bar:
 
-- **Quick calculation** — for mixtures, dilutions and checking a recipe. Add materials and type the amounts
-  you know; wt %, mmol and totals update as you type. No reaction is needed.
-- **Design formulation** — give a name, a reaction and a batch size, then add materials. PolyLab asks for the
-  one missing piece of information at a time ("Add a material for the N–H : epoxide ratio") until the status
-  reads **Ready to weigh**.
-- The six **Examples** open complete formulations you can modify.
+- **Workspace** — where you start, continue and organise work: recent formulations, every saved formulation
+  grouped by project, screening series and lab records.
+- **Materials** — the global library of materials.
+- **Settings** — preferences (decimals, table density), backup and restore, custom functional groups,
+  scientific methods and information about the application.
 
-## 3. The workspace
+Old bookmarks (`#/saved`, `#/home`, `#/weigh/…`, `#/screening/…`) still open the right place.
 
-![Workspace](docs/screenshots/workspace.png)
+## 3. The Workspace page
 
-From top to bottom: reaction, **targets** (batch size, functional-group ratio, …), the **materials table**, the
-status line with the key results, then *Scientific analysis*, *Calculation details*, *Lab records* and
-*Version history*, each opened on demand.
+![Workspace](docs/screenshots/v2/after/06-workspace-landing.png)
+
+- **Quick calculation** (one click) — opens an empty calculation for mixtures, dilutions and checking a recipe.
+  Add materials and type the amounts you know; wt %, mmol and totals update as you type. No reaction is needed.
+- **New formulation** — a small menu: name, reaction and batch size, then *Create*; or start from one of the
+  six examples (the same examples are listed, folded, at the bottom of the page).
+- **Continue** — the formulations you opened most recently; one click reopens one.
+- **Formulations** — all saved formulations in one table. Search (name, sample ID, project, series), group by
+  project, reaction or nothing, sort by last change, name or sample ID, show archived formulations.
+  A **project is optional**: a temporary calculation needs none, and one can be assigned later (in the
+  formulation header, or *Move to project…*).
+- **A screening series is one group** (layers icon) shared by all its samples, with the varied quantity and each
+  sample's value in their own column. *Compare all* opens the samples in one comparison table; *Open series*
+  opens the series view of the reference formulation.
+- **Selecting** rows (checkboxes) shows a bar with *Compare*, *Move to project…*, *Archive / Restore* and
+  *Delete…*. The ⋯ menu of a row has *Open, Duplicate, Rename…, Move to project…, Archive, Delete…*. Deleting
+  asks for confirmation; archiving only hides a formulation and is reversible.
+- *Import* reads a formulation JSON file.
+
+## 4. The formulation workspace
+
+![Recipe](docs/screenshots/v2/after/02-recipe-epoxy.png)
+
+The header stays visible while you scroll: breadcrumb (Workspace › project › series), name, sample ID,
+project, the save state (*All changes saved*), undo / redo, and the actions:
+
+- the **primary action** of the view (in Recipe: **Start weighing**, available once every amount is determined);
+- **Duplicate** and **Export** (printable lab recipe, Excel, CSV, JSON);
+- **⋯ More**: *Save version…* (Ctrl+S), *Version history*, *Archive*, *Delete…*.
+
+Your work is saved automatically all the time; **Save version** is different — it keeps a named snapshot you can
+return to.
+
+Four tabs show the same formulation:
+
+| Tab | Use it to |
+| --- | --- |
+| **Recipe** | define the reaction, targets and materials; the table is the working surface |
+| **Analysis** | read equivalents, composition, network predictions, assumptions and the full calculation trace |
+| **Weigh** | record what you actually weigh |
+| **Series** | make a one-factor screening series from this formulation |
+
+Messages (for example "Pasted 3 values") appear in a line under the tabs and never cover the table. A message
+that asks a question — such as replacing a target — waits for your answer.
+
+### Recipe
+
+From top to bottom: reaction, **targets** (batch size, functional-group ratio, …) on one or two lines, the
+**materials table**, the total, and the **status** directly under it ("Ready to weigh", or what is missing or
+contradictory). Recipe-relevant assumptions (unspecified purity, inferred molar masses) stay visible below.
+On a 1366 × 768 screen at 100 % or 125 % scaling a three-material recipe fits without scrolling.
+
+Default columns: Material, Target (when a row has one), Mass, wt % of the total, mmol. The columns button in the
+table header adds meq, volume, molar mass, functionality, role, wt % of dry solids and mol % of reactive
+components; *Settings → Table density* chooses compact or comfortable rows.
 
 **Entering amounts and targets.** Type in a cell of the table (mass, wt %, mmol, volume). The value you type
 becomes a target and is shown in blue; calculated values are plain. A row's *Target* column shows targets such
@@ -66,9 +117,27 @@ swaps the chemical (e.g. MXDA → another diamine). *Properties, stock solution�
 - *Fix* on a calculated row turns the current amount into a fixed one (its previous target, if any, is replaced;
   Ctrl+Z restores it).
 
-**Project and sample ID.** Under the name. The project groups formulations in *Saved projects*.
+**Replacing a target by typing an amount.** If you type an amount in a row whose amount is set by a target
+(for example DBU at "1 phr"), PolyLab first asks: *Replace the target* or *Keep the target*. Nothing changes until
+you choose.
 
-## 4. Reading results
+**Several networks (IPN, dual cure, stages).** With more than one reaction, the Recipe shows the networks as
+chips — *All materials*, then one per network — and a summary table: stage, mechanism, mass and share of the
+batch, functional-group ratio, and the conversion / byproduct assumptions. Choosing a network shows its
+reaction settings and its targets only, and dims the rows of the other networks (they stay editable). Networks
+with the same stage number are formulated together; different stage numbers are cured one after the other.
+The composition alone does not tell whether the networks interpenetrate or phase-separate.
+
+### Analysis
+
+![Analysis](docs/screenshots/v2/after/03-analysis.png)
+
+In this order: key outputs, functional-group balance (equivalents per group), composition and mass balance,
+network and polymerization predictions (only for the chosen chemistry; a stated conversion can be entered here),
+model assumptions, then **Calculation traceability** (properties used, equations and solver, models and
+references) and **Analysis settings**, both folded. Nothing is shown while the recipe is not solved.
+
+## 5. Reading results
 
 - **Assumptions / Check line** under the results: always visible. *Check:* marks chemistry warnings (for
   example acrylates homopolymerise in thiol–ene, a multifunctional monomer in ROP). *Assumptions* lists
@@ -89,38 +158,66 @@ swaps the chemical (e.g. MXDA → another diamine). *Properties, stock solution�
   phase separation and other non-ideal effects. A gel point is not vitrification and not full cure.
   Epoxy–anhydride gives stoichiometry only.
 
-## 5. Series (screening)
+## 6. Series (screening)
 
-**Create series** in the workspace header: choose the target to vary (e.g. the ratio or a crosslinker share),
-the values, and what stays fixed. *Generate* shows a comparison table; *Save* stores the samples as linked
-formulations, *Export* writes Excel/CSV.
+![Series](docs/screenshots/v2/after/04-series.png)
 
-![Series](docs/screenshots/series.png)
+The **Series** tab: choose what changes between samples (the ratio, a crosslinker share, a batch size…), the
+values (evenly spaced or a list), check what stays fixed, optionally name the series, then *Generate series*.
+The table shows each sample's value, status and amounts; extra calculated properties and charts can be added;
+unsolved samples are flagged. *Save* stores the samples as one series: they share a series id, each sample's
+name states its own value (e.g. "Epoxy–IPDA, N–H/epoxide 1.20 — S05", series "… 0.80–1.20"), and generating
+again creates a new series — saved samples are never overwritten. Saved series of this formulation are listed
+at the top of the tab with *Compare all* and *Open*. Series made with earlier versions are grouped the same way
+after the upgrade; their identifiers are kept.
 
-## 6. In the lab
+## 7. In the lab — Weigh
 
-- **Export** (header): printable recipe, Excel, CSV, JSON.
-- **Weigh** (header): a weighing sheet — material, target, the actual amount you type, deviation (g and %), a
-  tolerance (default ±1 %), progress "n of N weighed", and the actual functional-group ratio when everything is
-  weighed. Enter moves to the next material. It is stored as the formulation's lab record (same data as *Lab
-  records*), so nothing is kept twice; *+ New record* starts a new sample.
-- **Lab records**: the same actual amounts, with the full results recalculated from them. The theoretical
-  recipe is kept unchanged.
-- **Save version** stores a snapshot with a note; *Version history* restores it.
+![Weigh](docs/screenshots/v2/after/05-weigh.png)
 
-**Duplicate and modify.** *Duplicate* (header) copies the formulation; change it, then compare: *Saved
-projects* → tick two or more → *Compare*. Rows that differ are highlighted; show amounts as g, wt % or mmol;
-"Only rows that differ" hides the rest.
+*Start weighing* (or the **Weigh** tab) shows material, target, a large input for the actual amount, deviation
+in grams and %, and whether it is within the tolerance (default ±1 %, can be changed). Enter moves to the next
+material. Two counts are shown separately: **weighed** (n of N) and **within tolerance**. When everything is
+weighed and within tolerance, *Finalize record*. If something is outside the tolerance, PolyLab says which
+materials; correct them, or **Review deviations…**: the list of deviations, an optional reason (for example an
+intentional excess), then *Finalize with these deviations*. A finalized record is read-only (*Reopen for
+correction* if needed).
 
-## 7. Chemical library
+The actual total and the functional-group ratio from the actual amounts are shown. Each record keeps a copy of
+the recipe — targets and material properties — as it was when the record was started. Editing the formulation
+later does not change how old records are evaluated; the Weigh tab says when the recipe has changed since and
+offers a new record. *Record details and results from the actual amounts* holds operator, date, conditions,
+notes, volumes and stock concentrations, a print of the record, and the results recalculated from what was
+weighed. The theoretical recipe is never changed by weighing.
 
-Search by name, abbreviation, CAS or type; star favourites; recently used materials appear first in *Add
+## 8. Comparing formulations
+
+![Compare](docs/screenshots/v2/after/09-compare.png)
+
+Select two or more formulations in the Workspace and click *Compare*, or *Compare all* on a series. The
+comparison is one table: rows are sample information, materials, total, functional-group ratio, targets and
+selected theory outputs; columns are formulations; the first column stays visible when you scroll sideways.
+Choose the basis — mass (g), wt % of total, mmol or reactive equivalents (meq); a table never mixes bases.
+Materials are matched by their library entry and grade: the same material with a different molar mass,
+equivalent weight, purity or groups gets its own row ("grade 2"). *Only rows that differ* hides the rest;
+*CSV* / *Excel* export the table.
+
+## 9. Materials
+
+A searchable table of the global library: name and abbreviation, type, molar mass (or Mn), density and
+functional groups. Search by name, abbreviation, CAS or type; star favourites; recently used materials appear first in *Add
 material*. *New material* asks for essentials only (name, molar mass or Mn, functional groups); *More
 properties* holds EW, AHEW, OH value, %NCO, density, purity, solids content, stock solution. Leave unknown
 values empty — PolyLab never guesses them and tells you when one is needed. *Import / export* reads and writes
 CSV (Excel-compatible, also `;`-separated with decimal commas).
 
-## 8. Your data and backups
+**Library entry versus the copy in a formulation.** Each formulation keeps its own copy of a material's
+properties. Editing an entry in Materials never changes saved formulations; editing *Properties* from the Recipe
+table (click the material name) changes only that formulation. When a library entry has changed since it was
+added, the Recipe offers *Use the updated library values*. A material that is not in the library can be created
+directly from *Add material* (type its name → *Create new material*).
+
+## 10. Your data and backups
 
 Everything is saved automatically on this computer (desktop app: `%APPDATA%\PolyLab AI`, shown by *File → Open
 data folder*) or in this browser (browser version). Uninstalling the desktop app keeps the data; clearing
@@ -134,4 +231,4 @@ when formulations changed and no backup was made for a week (or ten formulations
 snoozes it. Settings shows how much of the ≈ 5 MB local storage is used and warns above 70 %.
 *Restore from backup…* replaces the current data after confirmation (a file from a newer PolyLab version is
 refused, nothing is changed). Restore and *Reset* keep the previous data: *Undo restore/reset* puts them back. Single
-formulations can be exchanged as JSON (*Export → JSON*, *Saved Projects → Import JSON*).
+formulations can be exchanged as JSON (*Export → JSON*, *Workspace → Import*).

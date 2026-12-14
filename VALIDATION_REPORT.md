@@ -1,9 +1,40 @@
-# Validation Report — PolyLab AI 1.2.0-rc.2 (release candidate 2)
+# Validation Report — PolyLab AI 1.3.0-rc.1 (UX architecture v2)
 
-Date of the recorded run: 2026-12-13. Branch `claude/great-gauss-s1vxxe`.
+Date of the recorded runs: 2026-12-14 (1.3.0-rc.1, §0) and 2026-12-13 (1.2.0-rc.2, §1–§7). Branch `claude/great-gauss-s1vxxe`.
 
 All results below were produced by commands actually executed in the development container. Nothing is
 reported as passing that was not run.
+
+## 0. 1.3.0-rc.1 — runs for the redesigned interface
+
+The scientific engine was not changed in 1.3 (no file under `src/engine/` other than `types.ts` and
+`series.ts`, which gained series identity, naming and record-snapshot helpers). The 1.2 reference cases below
+(§2–§3d) were re-run unchanged and pass.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Type check | `npx tsc --noEmit -p .` | pass |
+| Unit / reference / round-trip tests | `npx vitest run` | **165 / 165** (10 files; new: `v2-series-records.test.ts`, 7 tests) |
+| Browser e2e | `npm run e2e` (1440 × 900, then 1366 × 768, 1440 × 900, 1920 × 1080) | **33 / 33 steps, 0 page/console errors; axe-core 0 violations in 12 views** (workspace landing, recipe, analysis with traceability, weigh, series, IPN recipe, compare, materials, new-material dialog, replace-material dialog, settings, scientific methods) |
+| Walkthroughs | `npm run e2e:walkthroughs` (1366 × 768) | **12 / 12 steps** (10 scenarios, interaction counts, narrow windows 683 / 910 / 1092 px), 0 errors, axe-core 0 violations in 4 views |
+| Desktop app (Linux build, Xvfb 1366 × 768) | `npm run desktop:dir`; `POLYLAB_SCALE= / 1.25 / 1.5 npm run e2e:desktop` | **10 / 10 steps at each scale, 0 renderer errors**; initial view of a 3-material recipe (targets, total, status, last row): 100 % all visible, 125 % all visible, 150 % total and status below the fold |
+| Desktop data (Linux build, real data folder) | `desktop-data.e2e.mjs seed` / `check` | pass |
+| Windows CI | `windows-build.yml` | see the table at the end of this section |
+
+**New checks in the e2e scripts (1.3)**
+
+| What | Where | Result |
+| --- | --- | --- |
+| 3 destinations (Workspace, Materials, Settings); old routes `#/saved`, `#/screening`, `#/home`, `#/weigh/<id>` resolve | workflow | pass |
+| Typing over a target asks first; *Keep the target* leaves the value unchanged; *Replace* applies; Undo restores | workflow | pass |
+| Series tab: 5 samples saved as **one** series (`[data-saved-series]` count 1), names "… 0.80–1.20" and "… 1.20 — S05"; generating again makes a second series | workflow | pass |
+| Workspace: two series → exactly two series groups, each "5 samples"; row count unchanged after reload | workflow | pass |
+| Weigh: Enter advances; "3 of 3 weighed" and "2 of 3 within"; review → finalize with reason; finalized inputs read-only; results from actual amounts | workflow | pass |
+| Record snapshot: after the ratio is changed to 1.1 the finalized record still shows the snapshot target 2.2512 g and a "recipe was edited" note | workflow | pass |
+| Compare page: sticky first column (`position: sticky`), mmol basis, only differences (IPDA shown, DGEBA — fixed 10 g — hidden), CSV export | workflow | pass |
+| Initial viewport at 1366 × 768, 1440 × 900, 1920 × 1080: targets, all rows, total, status for epoxy (3 materials) and IPN (5 materials) | workflow | pass |
+| Weighing with 1 of 3 inside tolerance: separate counts, no "All materials weighed." | walkthroughs | pass |
+| Interaction counts (see docs/UX_SPEC_v2.md §8) | walkthroughs | 1 action for each of the 9 tasks |
 
 ## 1. Summary of runs
 

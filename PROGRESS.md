@@ -1,6 +1,25 @@
 # Progress
 
-## Current state (2026-12-13) — 1.2.0-rc.2 (release candidate 2: polish, UX, bug hunting)
+## Current state (2026-12-14) — 1.3.0-rc.1 (product design system and UX architecture v2)
+
+Redesigned interface on the unchanged engine: Workspace / Materials / Settings; Workspace landing with recent
+work, projects and one group per series; formulation workspace with Recipe / Analysis / Weigh / Series tabs;
+Compare page; inline messages; design tokens. Fixed: series grouping by stable id and member names, weighing
+completion vs acceptance with review, records evaluated against their recipe snapshot. Spec, baseline and
+results: [docs/UX_SPEC_v2.md](docs/UX_SPEC_v2.md); runs: [VALIDATION_REPORT.md §0](VALIDATION_REPORT.md).
+
+| Check (1.3.0-rc.1) | Result |
+| --- | --- |
+| `npx tsc --noEmit -p .` | pass |
+| `npx vitest run` | 165 / 165 tests pass (10 files) |
+| `npm run build` | pass |
+| `npm run e2e` | 33 / 33 steps, 0 errors, 0 axe violations in 12 views |
+| `npm run e2e:walkthroughs` | 12 / 12 steps (10 scenarios, interaction counts, narrow windows), 0 errors |
+| Desktop e2e (Linux build, Xvfb) | 10 / 10 steps at 100 / 125 / 150 % |
+| Desktop data seed/check (Linux build) | pass |
+| Windows CI | see VALIDATION_REPORT §0 |
+
+## Previous state (2026-12-13) — 1.2.0-rc.2 (release candidate 2: polish, UX, bug hunting)
 
 rc.2 fixes one P0 (a fixed catalyst was rescaled when the batch size was typed) and the P1 defects found in a
 product audit and ten scripted walkthroughs (header-row paste shift, stale value in a focused cell, silent target

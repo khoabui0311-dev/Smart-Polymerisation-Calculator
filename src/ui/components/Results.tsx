@@ -75,7 +75,7 @@ export function ResultList({ sections, sig = 4 }: { sections: ResultSection[]; s
     <div className="grid gap-x-10 gap-y-5 lg:grid-cols-2">
       <p className="text-[11px] leading-snug text-slate-500 lg:col-span-2">
         Unmarked values are <b className="font-medium text-slate-700">exact</b> (arithmetic on your entries). <span className="text-indigo-600">ideal theory</span>: prediction of an idealised model; measured values can differ in either direction.{' '}
-        <span className="text-amber-700">empirical</span>: uses parameters you supplied. <span className="text-rose-700">needs experiment</span>: cannot be predicted. Values from Lab records are your measurements.
+        <span className="text-amber-700">empirical</span>: uses parameters you supplied. <span className="text-rose-700">needs experiment</span>: cannot be predicted. Values from lab records (Weigh tab) are your measurements.
       </p>
       {sections.map((s) => (
         <section key={s.title}>

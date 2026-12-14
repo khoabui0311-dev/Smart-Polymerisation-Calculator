@@ -15,16 +15,18 @@ chosen reaction model.
 
 > PolyLab AI is independent of VitriFit / KPA and does not read or modify those projects.
 
-![Workspace](docs/screenshots/workspace.png)
+![Recipe view](docs/screenshots/v2/after/02-recipe-epoxy.png)
 
 ## How it works
 
-Open **Formulations** and choose *Quick calculation* (type materials and the amounts you know — mass
-fractions, moles and totals update as you type) or *Design formulation* (name, reaction, batch size — then add
-materials and targets such as "NH₂ : AcAc ratio 1.05" or "TREN 30 % of NH₂ equivalents"). The materials table
-works like a spreadsheet: type in cells, move with Enter/arrows, paste rows from Excel, lock values, undo.
-Scientific analysis and full calculation details are one click away. Short guide for lab use:
-[USER_GUIDE.md](USER_GUIDE.md); design rationale: [UX_DESIGN.md](UX_DESIGN.md).
+Three destinations: **Workspace**, **Materials**, **Settings**. In the Workspace, start a *Quick calculation*
+(type materials and the amounts you know — mass fractions, moles and totals update as you type) or a *New
+formulation* (name, reaction, batch size, or an example), continue recent work, or find saved formulations,
+projects and screening series. A formulation opens with four views on the same data: **Recipe** (reaction,
+targets and a spreadsheet-like materials table — type in cells, paste rows from Excel, lock values, undo),
+**Analysis** (equivalents, composition, network predictions, assumptions, full calculation trace), **Weigh**
+(record actual amounts with tolerance review) and **Series** (one-factor screening). Short guide for lab use:
+[USER_GUIDE.md](USER_GUIDE.md); design: [UX_DESIGN.md](UX_DESIGN.md) and [docs/UX_SPEC_v2.md](docs/UX_SPEC_v2.md).
 
 ## Features
 
@@ -34,10 +36,10 @@ Scientific analysis and full calculation details are one click away. Short guide
 | Constraint solver | Linear algebra over the dispensed masses. Mass, volume, moles, equivalents, active mass, solids and retained dry mass on explicit bases (total, reactive, dry solids, resin/rubber, solvent, retained). Detects underdetermined, redundant, contradictory and physically impossible specifications and names the constraints involved. |
 | Reaction engine | 31 reaction models (epoxy–amine/anhydride/acid/thiol/phenol/hydroxyl, thiol–Michael/ene/yne/isocyanate, aza-Michael, PU/PUrea, polyester/polyamide with byproducts, vinylogous urethane, imine, NIPU, hydrosilylation, silanol condensation, cyclotrimerization, radical, RAFT/ATRP/NMP/ROP/ROMP, custom A–B). Reaction-dependent functionality (TREN = 6 N–H for epoxy, 3 NH₂ for VU). Multiple reaction subsystems (IPN, dual cure, stages). |
 | Network predictions | Carothers, molecule counting, Flory–Stockmayer gel point with f_n/f_w distinction, Macosko–Miller pre/post-gel (Mw, sol fraction, elastically active strands, cycle rank, Mc), optional ideal rubber elasticity, Mayo–Lewis + Skeist drift, living Mn. Gel point ≠ vitrification ≠ full cure is stated everywhere. |
-| Series | Created from the open formulation ("Create series"): one-factor series (range or list) with comparison table, chart and CSV/XLSX export; series saved as linked formulations. |
-| Weighing and lab records | *Weigh* sheet (target, actual, deviation, tolerance, completion); actual masses/volumes/stock concentrations kept separately from the theoretical recipe; deviations and actual stoichiometry recalculated. |
+| Series | *Series* tab of a formulation: one-factor series (range or list) with comparison table, optional outputs and charts, CSV/XLSX export; members share a stable series id, names state each member's value, the Workspace shows each series as one group. |
+| Weighing and lab records | *Weigh* tab (target, actual, deviation in g and %, tolerance); weighed and within-tolerance counted separately, review before finalizing deviations; each record keeps the recipe snapshot it was weighed from; actual stoichiometry recalculated. |
 | Spreadsheet table | Type, paste blocks from Excel (header rows, units and decimal commas recognised; a preview before conflicting or dependent pastes), select and copy cell blocks or rows, one-step undo. Fixed (locked) amounts stay unchanged when the batch size changes. |
-| Projects and comparison | Project and sample ID; Saved projects grouped by project, reaction system or series; side-by-side comparison with differences highlighted (g, wt % or mmol). |
+| Projects and comparison | Optional project and sample ID; Workspace grouped by project or reaction, search, sort, archive, move, rename; Compare page with sticky first column, g / wt % / mmol / meq, grade-aware material matching and only-differences view. |
 | Versioning and data safety | Autosave (also of the cell being edited when the window closes), saved/not-saved indicator, version snapshots with notes, duplicate; backup reminder, storage-use warning, undoable restore/reset; formulations keep property snapshots so they stay reproducible after library edits. |
 | Export | Excel (.xlsx), CSV, JSON (reproducible record), printable lab recipe (with actual vs target). |
 

@@ -1,16 +1,34 @@
-# Known limitations — 1.2.0-rc.2
+# Known limitations — 1.3.0-rc.1
 
 ## Not verified in this release candidate
 
-- **Windows was verified by the automated Windows CI only** (run 49162111225: tests, packaged app at 100 / 125 /
-  150 % emulated scaling, silent install of rc.1 → data → silent upgrade to rc.2 → data kept, silent uninstall
-  keeps data, reinstall, portable exe starts). No person has used rc.2 on Windows: the installer wizard screens,
-  Start-menu/desktop shortcuts, the SmartScreen prompt, real Windows display-scaling settings (as opposed to
-  Chromium's scale switch), multi-monitor setups and printing to a physical printer are unverified.
-- **The automated walkthroughs (10 scenarios) are not human usability studies.** They prove that the workflows
-  can be completed and give the right numbers; they say nothing about how easy or fast they are for people.
-  No usability test with lab users and no screen-reader session were done.
-- Only one previous version (1.2.0-rc.1) was tested as an upgrade source; upgrades from 1.0 / 1.1 browser data
+- **Windows was verified by the automated Windows CI only** (tests, packaged app at 100 / 125 / 150 % emulated
+  scaling, silent install of 1.2.0-rc.2 → data → silent upgrade to 1.3.0-rc.1 → data kept, uninstall keeps data,
+  reinstall, portable exe starts; run number in VALIDATION_REPORT.md). No person has used 1.3.0-rc.1 on Windows:
+  the installer wizard screens, shortcuts, the SmartScreen prompt, real Windows display-scaling settings (as
+  opposed to Chromium's scale switch), multi-monitor setups and printing are unverified.
+- **The automated walkthroughs and interaction counts are not human usability studies.** They show that each
+  common task can be done with the stated number of actions and gives the right numbers; they say nothing about
+  how easy, fast or pleasant the redesigned workspace is for lab users. No usability test with users and no
+  screen-reader session were done. The design targets in docs/UX_SPEC_v2.md were checked by automated
+  walkthroughs and by looking at screenshots, not by researchers.
+
+## UX v2 (1.3) — known gaps
+
+- **Initial viewport.** A three-material recipe shows targets, all rows, total and status without scrolling at
+  1366 × 768 at 100 % and 125 % scaling (also at 1440 × 900 and 1920 × 1080). At **150 %** scaling (≈ 911 × 512
+  CSS px) the total and status are below the fold and need a short scroll. The IPN example fits at 100 %.
+- **Subsystem view dims, not hides,** the rows of other networks, so keyboard navigation in the table stays
+  continuous. Targets that refer to no reaction (e.g. the batch size) are shown in every network view.
+- **Per-material weighing tolerance** was not added (one tolerance per record).
+- **Compare** aligns materials by library entry and amount-relevant properties (M/Mn, EW, purity, solids,
+  groups); two library entries that are chemically the same material are shown as different rows. Theory rows
+  are limited to the functional-group ratio and the ideal gel conversion of the first reaction.
+- **Series** support one varied target (one-factor) only. Regenerating creates a new series; there is no
+  "replace the previous series" action (by design) and no bulk delete other than selecting the members.
+- Deleting a formulation from the More menu or the Workspace uses the browser's confirmation dialog.
+- The "Continue" list shows formulations opened in this browser profile / on this computer only.
+- Only one previous version (1.2.0-rc.2) was tested as a Windows upgrade source (rc.1 was tested for rc.2); upgrades from 1.0 / 1.1 browser data
   are covered by the migration unit tests only.
 - During two Linux desktop test commands, a few HTTPS connection attempts to `redirector.gvt1.com` (Google's
   download redirector used by Chromium components such as spell-check dictionaries) were refused by the
@@ -19,7 +37,7 @@
 - The executables are **not code-signed**; Windows SmartScreen warns on first start.
 - No automatic updates: install a newer version over the old one (data are kept).
 - Browsers tested: Chromium only (Firefox, Safari and Edge not run; Edge uses the same engine).
-- Accessibility is checked by axe-core rules (0 violations in 9 + 4 views) and keyboard tests only.
+- Accessibility is checked by axe-core rules (0 violations in 12 + 4 views) and keyboard tests only.
 
 ## Scientific scope
 
