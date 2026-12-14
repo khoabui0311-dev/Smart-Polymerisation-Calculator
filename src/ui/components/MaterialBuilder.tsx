@@ -30,7 +30,7 @@ export function MaterialBuilder({ f, res, apply, onProperties, subsystem, onNoti
   const reaction = subsystem ? f.reactions.find(r => r.id === subsystem) : f.reactions.length === 1 ? f.reactions[0] : undefined;
   const model = reaction ? getReactionModel(reaction.config) : undefined;
   const a = model?.sideA, b = model?.sideB;
-  const lines = f.lines.filter(l => !subsystem || (l.reactionIds ?? [f.reactions[0]?.id]).includes(subsystem));
+  const lines = f.lines.filter(l => !subsystem || !['reactive','control_agent'].includes(l.role) || (l.reactionIds ?? [f.reactions[0]?.id]).includes(subsystem));
   const classOf = (l: FormulationLine) => bucket(l.chemical, l.role, a, b);
   const groups: { id: Bucket; name: string; tone: string }[] = [
     ...(a ? [{ id: 'A' as const, name: 'Side A · ' + a.label, tone: 'a' }] : []),
@@ -42,7 +42,7 @@ export function MaterialBuilder({ f, res, apply, onProperties, subsystem, onNoti
     { id: 'control_agent', name: 'Control agents', tone: 'c' },
     { id: 'other', name: 'Additives, polymers & solvents', tone: 'd' },
   ];
-  const visible = groups.filter(g => ['A','B','reactive','catalyst','other'].includes(g.id) || lines.some(l => classOf(l) === g.id));
+  const visible = groups.filter(g => ['A','B','catalyst','other'].includes(g.id) || (g.id === 'reactive' && !a && !b) || (g.id === 'initiator' && ['chain','living'].includes(model?.mechanism ?? '')) || (g.id === 'control_agent' && model?.mechanism === 'living') || lines.some(l => classOf(l) === g.id));
   const add = (c: Chemical) => {
     const l = newLine(c);
     if (subsystem && (l.role === 'reactive' || l.role === 'control_agent')) l.reactionIds = [subsystem];
@@ -52,9 +52,10 @@ export function MaterialBuilder({ f, res, apply, onProperties, subsystem, onNoti
   };
   return <section className="builder-materials" aria-label="Formulation builder">
     <div className="builder-section-heading">
-      <div><h2>Build your formulation</h2><p>Select materials from your library. Quantities remain editable in the bill of materials.</p></div>
+      <div><h2>Build your formulation</h2><p>Select materials from your library. Quantities are edited in the bill of materials below.</p></div>
       <button className="btn-primary" onClick={() => setPick('all')}><Plus size={16}/> Browse chemicals</button>
     </div>
+    {subsystem && <p className="mb-2 text-xs text-slate-600">Showing selected network reactants and batch-wide auxiliaries.</p>}
     <div className="builder-groups">
       {visible.map(g => {
         const members = lines.filter(l => classOf(l) === g.id);
