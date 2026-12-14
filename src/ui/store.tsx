@@ -25,7 +25,7 @@ export type Route =
   | { page: 'workspace'; id: string; tab?: WorkspaceTab }
   | { page: 'compare'; ids: string[] }
   | { page: 'library' }
-  | { page: 'methods' }
+  | { page: 'methods'; topic?: string; formulationId?: string; reactionId?: string }
   | { page: 'settings' };
 
 /** Parses the URL hash. Links from earlier versions (#/saved, #/weigh/<id>, #/screening/<id>) still resolve. */
@@ -50,7 +50,7 @@ export function parseHash(hash: string): Route {
     case 'materials':
       return { page: 'library' };
     case 'methods':
-      return { page: 'methods' };
+      return { page: 'methods', ...(id ? {topic:id} : {}), ...(p[2] ? {formulationId:decodeURIComponent(p[2])} : {}), ...(p[3] ? {reactionId:decodeURIComponent(p[3])} : {}) };
     case 'settings':
       return { page: 'settings' };
     default:
@@ -65,6 +65,8 @@ export function routeHash(r: Route): string {
       return `#/workspace/${encodeURIComponent(r.id)}${r.tab && r.tab !== 'recipe' ? `/${r.tab}` : ''}`;
     case 'compare':
       return `#/compare/${r.ids.map(encodeURIComponent).join(',')}`;
+    case 'methods':
+      return '#/methods'+(r.topic?'/'+encodeURIComponent(r.topic)+(r.formulationId?'/'+encodeURIComponent(r.formulationId)+(r.reactionId?'/'+encodeURIComponent(r.reactionId):''):''):'');
     case 'home':
       return '#/';
     default:
