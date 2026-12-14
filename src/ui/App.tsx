@@ -11,7 +11,7 @@ import { MethodsPage } from './pages/Methods';
 import { SettingsPage } from './pages/Settings';
 
 export function App() {
-  const { db, route, navigate, notices, dismissNotice, saveError, savedAt, storageFraction, setSettings } = useStore();
+  const { db, route, navigate, notices, dismissNotice, saveError, savedAt, storageFraction, setSettings, fileWorkspace } = useStore();
   const reminder = backupReminder(db);
   // The backup reminder is shown on the overview pages, not while working in a formulation.
   const showReminder = reminder.due && (route.page === 'home' || route.page === 'settings');
@@ -52,13 +52,13 @@ export function App() {
               </button>
             ))}
           </nav>
-          <span className="app-save-state ml-auto whitespace-nowrap text-xs" data-testid="save-state" title={`Data are stored only ${WHERE}; nothing is sent anywhere.`}>
+          <span className="app-save-state ml-auto whitespace-nowrap text-xs" data-testid="save-state" title={fileWorkspace?fileWorkspace.file:`Data are stored only ${WHERE}; nothing is sent anywhere.`}>
             {saveError ? (
               <span className="font-medium text-red-700">Not saved</span>
             ) : savedAt ? (
               <span className="text-slate-500">
                 <Check size={12} className="mr-0.5 inline text-teal-700" />
-                Saved {WHERE}
+                {fileWorkspace?'Saved to workspace':'Saved '+WHERE}
               </span>
             ) : null}
           </span>
