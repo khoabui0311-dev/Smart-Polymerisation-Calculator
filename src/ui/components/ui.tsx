@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X, ChevronDown, ChevronRight, Info } from 'lucide-react';
 import type { ResultKind } from '../../engine';
 
@@ -238,18 +239,22 @@ export function Popover({
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const items = () => [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled]), [role="menu"] input, [role="dialog"] input') ?? [])];
+    const items = () => [...(panel.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled]), [role="menu"] input, [role="dialog"] input') ?? [])];
     const frame = requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true }));
-    const down = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    const down = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (!ref.current?.contains(target) && !panel.current?.contains(target)) setOpen(false);
+    };
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
         setOpen(false);
         btn.current?.focus();
       }
-      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && ref.current?.contains(document.activeElement)) {
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && panel.current?.contains(document.activeElement)) {
         const list = items();
         const k = list.indexOf(document.activeElement as HTMLElement);
         if (k < 0 || (document.activeElement as HTMLElement).tagName === 'INPUT' && (document.activeElement as HTMLInputElement).type !== 'checkbox') return;
@@ -266,30 +271,39 @@ export function Popover({
     };
   }, [open]);
   const close = () => setOpen(false);
-  // The panel is positioned against the window (fixed), so scrolling tables and cards never clip it;
-  // it opens upwards when there is not enough room below, and closes when the page scrolls.
-  const panel = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left?: number; right?: number; maxHeight: number } | null>(null);
+  // Portal to the document body: overflow containers and sticky headers cannot clip menus.
+  // Reposition on outer scrolling instead of closing during keyboard or pointer navigation.
+  const [pos, setPos] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
   useLayoutEffect(() => {
-    if (!open || !btn.current) return setPos(null);
-    const r = btn.current.getBoundingClientRect();
-    const h = panel.current?.scrollHeight ?? 0;
-    const below = window.innerHeight - r.bottom - 8;
-    const up = h > below && r.top - 8 > below;
-    const top = up ? Math.max(8, r.top - 4 - Math.min(h, r.top - 12)) : r.bottom + 4;
-    // never taller than the space on the chosen side: the panel scrolls inside instead
-    const maxHeight = Math.max(40, up ? r.top - 12 : below - 4);
-    setPos(align === 'right' ? { top, maxHeight, right: Math.max(8, Math.min(window.innerWidth - r.right, window.innerWidth - Math.min(panel.current?.offsetWidth ?? 0, window.innerWidth - 16) - 8)) } : { top, maxHeight, left: Math.max(8, Math.min(r.left, window.innerWidth - (panel.current?.offsetWidth ?? 0) - 8)) });
-  }, [open, align]);
-  useEffect(() => {
-    if (!open) return;
+    if (!open) { setPos(null); return; }
+    const position = () => {
+      if (!btn.current || !panel.current) return;
+      const r = btn.current.getBoundingClientRect();
+      const margin = 8;
+      const bottom = window.innerHeight - (window.matchMedia('(max-width: 639px)').matches ? 70 : margin);
+      const width = Math.min(panel.current.offsetWidth, window.innerWidth - 2 * margin);
+      const height = panel.current.scrollHeight + 2;
+      const below = bottom - r.bottom - 4;
+      const above = r.top - margin - 4;
+      const up = height > below && above > below;
+      const maxHeight = Math.max(40, up ? above : below);
+      const top = up ? Math.max(margin, r.top - 4 - Math.min(height, maxHeight)) : Math.max(margin, Math.min(r.bottom + 4, bottom - Math.min(height, maxHeight)));
+      const left = Math.max(margin, Math.min(align === 'right' ? r.right - width : r.left, window.innerWidth - width - margin));
+      setPos(old => old && old.top === top && old.left === left && old.maxHeight === maxHeight ? old : { top, left, maxHeight });
+    };
+    position();
     const onScroll = (e: Event) => {
       if (panel.current && e.target instanceof Node && panel.current.contains(e.target)) return;
-      setOpen(false);
+      position();
     };
     window.addEventListener('scroll', onScroll, true);
-    window.addEventListener('resize', close);
+    window.addEventListener('resize', position);
     return () => {
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', position);
+    };
+  }, [open, align]);
+  return () => {
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', close);
     };
@@ -299,16 +313,16 @@ export function Popover({
       <button ref={btn} type="button" className={className} onClick={() => setOpen(!open)} aria-haspopup={panelRole} aria-expanded={open} aria-label={label} title={label}>
         {button}
       </button>
-      {open && (
+      {open && createPortal(
         <div
           ref={panel}
           role={panelRole}
           aria-label={label}
-          style={pos ? { position: 'fixed', top: pos.top, left: pos.left, right: pos.right, maxHeight: pos.maxHeight } : { position: 'fixed', visibility: 'hidden', top: 0, left: 0 }}
-          className={`z-50 max-h-[80vh] max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg ${panelClass}`}
+          style={pos ? { position: 'fixed', top: pos.top, left: pos.left, maxHeight: pos.maxHeight } : { position: 'fixed', visibility: 'hidden', top: 0, left: 0 }}
+          className={`z-[70] max-h-[80vh] max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg ${panelClass}`}
         >
           {typeof children === 'function' ? children(close) : children}
-        </div>
+        </div>, document.body
       )}
     </div>
   );
