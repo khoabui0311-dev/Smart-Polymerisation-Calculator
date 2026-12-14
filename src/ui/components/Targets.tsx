@@ -91,6 +91,7 @@ export function TargetsSection({
   const hasRatio = (rid: string) => globals.some((c) => c.type === 'ratio' && c.num.type === 'side' && c.num.reactionId === rid && c.numQuantity === 'eq');
   const hasReaction = f.reactions.some((r) => r.config.modelId !== 'none');
   const [pending, setPending] = useState<SpecKind | null>(null);
+  const [managing, setManaging] = useState(false);
   const [composition, setComposition] = useState<{ initial?: Constraint } | null>(null);
   const gel = f.lines.some(l=>l.processingFate==='retained_liquid');
   const materialTargets = f.constraints.filter(c=>c.ownerLineId && (!only || f.lines.find(l=>l.id===c.ownerLineId)?.reactionIds?.includes(only) || (only===f.reactions[0]?.id && !f.lines.find(l=>l.id===c.ownerLineId)?.reactionIds)));
@@ -151,7 +152,7 @@ export function TargetsSection({
               ) : t.kind === 'ratio' || t.kind === 'solids' || t.kind === 'share' ? (
                 <>
                   <span className="text-sm text-slate-700" title={t.kind === 'ratio' ? 'Equivalent ratio of the reactive groups (1 = stoichiometric balance)' : t.kind === 'share' ? `${describeConstraint(c, f)} — composition only; it does not establish morphology` : 'Mass of dry solids as a percentage of the whole batch'}>
-                    {t.label}{t.kind === 'ratio' && <span className="block text-xs text-slate-600">Reactive equivalents</span>}
+                    {t.kind === 'ratio' ? t.label.replace(' ratio',' eq ratio') : t.label}
                   </span>
                   <div className="flex items-center gap-1">
                     <NumberField className="field w-24 text-right" value={t.value} min={0} ariaLabel={t.label} autoFocus={focusId === c.id} onCommit={(v) => v !== undefined && replace({ ...c, value: v })} />
@@ -174,16 +175,6 @@ export function TargetsSection({
           );
         })}
       </div>
-      {materialTargets.length > 0 && <details className="w-full">
-        <summary className="cursor-pointer py-1 text-sm font-medium text-slate-700">Material targets ({materialTargets.length})</summary>
-        <div className="space-y-1">
-        {materialTargets.map(c=><div key={c.id} className={'flex items-center gap-2 text-sm '+(conflictIds.includes(c.id)?'rounded bg-red-50 px-2':'')}>
-          <span className="min-w-0 flex-1">{describeConstraint(c,f)}</span>
-          <button className="btn-ghost" aria-label={'Edit material target '+lineName(f,c.ownerLineId!)} onClick={()=>editTarget(c)}><Pencil size={14}/></button>
-          <button className="btn-ghost" aria-label={'Remove material target '+lineName(f,c.ownerLineId!)} onClick={()=>remove(c.id)}><X size={15}/></button>
-        </div>)}
-        </div>
-      </details>}
       <div>
         <Popover
           button={
@@ -195,7 +186,17 @@ export function TargetsSection({
           panelClass="w-80"
         >
           {(close) =>
-            pending ? (
+            managing ? (
+              <>
+                <div className="px-2.5 py-1 text-xs font-medium text-slate-600">Existing material targets</div>
+                {materialTargets.map(c=><div key={c.id} className={'border-b border-slate-100 py-1 '+(conflictIds.includes(c.id)?'bg-red-50':'')}>
+                  <div className="px-2.5 py-1 text-sm text-slate-700">{describeConstraint(c,f)}</div>
+                  <MenuItem onClick={()=>{setManaging(false);close();editTarget(c)}}><Pencil size={14}/> Edit {lineName(f,c.ownerLineId!)} target</MenuItem>
+                  <MenuItem onClick={()=>{setManaging(false);close();remove(c.id)}} danger><X size={14}/> Remove {lineName(f,c.ownerLineId!)} target</MenuItem>
+                </div>)}
+                <MenuItem onClick={()=>setManaging(false)}>← Back</MenuItem>
+              </>
+            ) : pending ? (
               <>
                 <div className="px-2.5 py-1 text-xs font-medium text-slate-500">Which material?</div>
                 {f.lines.map((l) => (
@@ -214,6 +215,7 @@ export function TargetsSection({
               </>
             ) : (
               <>
+                {materialTargets.length>0 && <MenuItem onClick={()=>setManaging(true)}>Manage material targets ({materialTargets.length})</MenuItem>}
                 <div className="px-2.5 py-1 text-xs font-medium text-slate-500">Formulation</div>
                 <MenuItem
                   onClick={() => {
