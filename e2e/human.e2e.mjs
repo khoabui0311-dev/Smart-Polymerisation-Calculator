@@ -155,6 +155,11 @@ try {
     assert.equal(await cell('1:mass').getAttribute('data-flash'), '1', 'calculated IPDA mass flashes');
     const after = await massOf(1);
     assert.ok(num(after) > num(before), `${after} > ${before}`);
+    // The NumberField synchronizes its display in a React effect after the solver updates.
+    await page.waitForFunction(() => {
+      const field = [...document.querySelectorAll('input')].find(el => /N–H : Epoxide ratio$/.test(el.getAttribute('aria-label') ?? ''));
+      return field?.value.trim() === '0.91';
+    });
     assert.equal(String(await ratio.inputValue()).trim(), '0.91');
     await page.getByRole('button', { name: 'Undo' }).click();
     await page.waitForFunction((b) => document.querySelector('[data-cell="1:mass"]').value.trim() === b, before);
