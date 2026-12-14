@@ -9,7 +9,7 @@ import { formatSig, getReactionModel, type CalculationResult } from '../../engin
 const lineLabel = (f: Formulation, i: number) => f.lines[i].chemical.abbreviation || f.lines[i].chemical.name;
 
 function Bar({ value, max, label, sub, tone = 'teal' }: { value: number; max: number; label: string; sub: string; tone?: 'teal' | 'sage' }) {
-  const w = max > 0 ? Math.max(1.5, (100 * value) / max) : 0;
+  const w = max > 0 ? Math.min(100, Math.max(0, (100 * value) / max)) : 0;
   return (
     <div className="grid grid-cols-[minmax(6rem,9rem)_1fr_auto] items-center gap-3 text-sm" title={`${label}: ${sub}`}>
       <span className="truncate text-slate-700">{label}</span>
@@ -35,7 +35,6 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
   const blocks = (res.reactions ?? []).filter((ra) => ra.model.mechanism !== 'none');
   const t = ev.totals;
   const lines = ev.lines.map((a, i) => ({ i, wt: a.wtPercentTotal, mass: a.mass })).sort((a, b) => b.wt - a.wt);
-  const maxWt = Math.max(...lines.map((x) => x.wt), 0);
   const solvent = t.solvent;
   const byproductRemoved = t.solids - t.retained;
   return (
@@ -98,7 +97,7 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
                     <span>1</span>
                   </div>
                   <p className="mt-1.5 text-sm text-slate-700" data-gel-text>
-                    Gelation predicted at <strong className="num">{formatSig(gel.value, 3)}</strong> conversion ({gel.model}; no cyclization, equal reactivity). Real networks typically gel later.
+                    Gelation predicted at <strong className="num">{formatSig(gel.value, 3)}</strong> conversion ({gel.model}; no cyclization, equal reactivity). Experimental gel points may differ in either direction from this ideal reference.
                   </p>
                 </>
               ) : (
@@ -114,11 +113,11 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
       <div className="grid gap-5 lg:grid-cols-2">
         <div data-composition-bars>
           <h3 className="mb-0.5 text-sm font-semibold text-slate-900">Composition</h3>
-          <p className="mb-2 text-xs text-slate-500">Basis: wt% of the total formulation as weighed (precursors, solvent included).</p>
+          <p className="mb-2 text-xs text-slate-500">Basis: wt% of total mass as weighed (including solvent). Each bar uses a 0–100% scale.</p>
           <div className="space-y-1.5" role="list" aria-label="Composition, wt% of total">
             {lines.map((x) => (
               <div role="listitem" key={x.i}>
-                <Bar value={x.wt} max={maxWt} label={lineLabel(f, x.i)} sub={`${x.wt.toFixed(2)} wt%`} />
+                <Bar value={x.wt} max={100} label={lineLabel(f, x.i)} sub={`${x.wt.toFixed(2)} wt%`} />
               </div>
             ))}
           </div>
