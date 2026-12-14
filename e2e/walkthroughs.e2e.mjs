@@ -112,6 +112,8 @@ try {
   await page.goto(APP_URL);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  // Preserve the established spreadsheet regression contract. Builder is tested separately.
+  await page.evaluate(() => sessionStorage.setItem('polylab.recipe.view','spreadsheet'));
 
   await step('1 VU vitrimer: add a catalyst, fix it, change batch size → catalyst unchanged, stoichiometry kept', async () => {
     await openExample('Vinylogous urethane vitrimer');
