@@ -135,6 +135,7 @@ export function SeriesView({ f }: { f: Formulation }) {
   const [members, setMembers] = useState<SeriesMember[]>();
   const [outputs, setOutputs] = useState<string[]>([]);
   const [chart, setChart] = useState(false);
+  const [onlyChanging, setOnlyChanging] = useState(true);
   const [saved, setSaved] = useState(false);
   const [err, setErr] = useState<string>();
   const [seriesName, setSeriesName] = useState('');
@@ -189,7 +190,7 @@ export function SeriesView({ f }: { f: Formulation }) {
   return (
     <div className="space-y-6 pt-3">
       <SavedSeries f={f} />
-      <h2 className="section-title">New one-factor series</h2>
+      <h2 className="section-title border-t border-slate-200 pt-5">New one-factor series</h2>
       {candidates.length === 0 ? (
         <p className="text-sm text-slate-600">A series varies one of your entries or targets. Add a batch size, an amount or a ratio first.</p>
       ) : (
@@ -273,30 +274,52 @@ export function SeriesView({ f }: { f: Formulation }) {
                   </div>
                 </details>
               )}
-              <div className="relative overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-xs text-slate-500">
-                      {rows[0].map((h, i) => (
-                        <th key={i} className={`whitespace-nowrap border-b border-slate-200 px-2 py-1.5 font-medium ${i > 2 || i === 1 ? 'text-right' : ''}`}>
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.slice(1).map((r, i) => (
-                      <tr key={i}>
-                        {r.map((v, j) => (
-                          <td key={j} className={`whitespace-nowrap border-b border-slate-100 px-2 py-1 ${typeof v === 'number' ? 'num text-right' : ''} ${j === 2 && v !== 'ready' ? 'text-amber-700' : ''}`}>
-                            {typeof v === 'number' ? (j === 1 ? +v.toPrecision(6) : v) : v}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              {(() => {
+                const head = rows[0];
+                const body = rows.slice(1);
+                // a column "changes" when its values differ between samples; sample, value and status always show
+                const changes = head.map((_, j) => j < 3 || new Set(body.map((r) => String(r[j]))).size > 1);
+                const cols = head.map((_, j) => j).filter((j) => !onlyChanging || changes[j]);
+                const hidden = head.length - cols.length;
+                return (
+                  <>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <h3 className="text-sm font-semibold text-slate-900">Results ({body.length} samples)</h3>
+                      <label className="flex items-center gap-1.5 text-sm text-slate-600">
+                        <input type="checkbox" checked={onlyChanging} onChange={(e) => setOnlyChanging(e.target.checked)} /> Only columns that change
+                      </label>
+                      {onlyChanging && hidden > 0 && <span className="text-xs text-slate-500">{hidden} constant column{hidden === 1 ? '' : 's'} hidden (still exported)</span>}
+                    </div>
+                    <div className="relative max-h-[60vh] overflow-auto rounded-lg border border-slate-200" data-series-results>
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="text-left text-xs text-slate-600">
+                            {cols.map((i) => (
+                              <th key={i} className={`sticky top-0 z-10 whitespace-nowrap border-b border-slate-200 bg-white px-2 py-1.5 font-medium ${i === 0 ? 'left-0 z-20' : ''} ${i > 2 || i === 1 ? 'text-right' : ''}`}>
+                                {head[i]}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {body.map((r, k) => (
+                            <tr key={k} className="hover:bg-slate-50">
+                              {cols.map((j) => {
+                                const v = r[j];
+                                return (
+                                  <td key={j} className={`whitespace-nowrap border-b border-slate-100 px-2 py-1 ${j === 0 ? 'sticky left-0 bg-white font-medium text-slate-900' : ''} ${typeof v === 'number' ? 'num text-right' : ''} ${j === 2 && v !== 'ready' ? 'text-amber-700' : ''}`}>
+                                    {typeof v === 'number' ? (j === 1 ? +v.toPrecision(6) : v) : v}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                );
+              })()}
               {members.some((m) => m.result.solve.status !== 'solved') && (
                 <div className="msg msg-warn flex gap-2" role="status">
                   <AlertTriangle size={16} className="mt-0.5 shrink-0" />
@@ -342,7 +365,7 @@ export function SeriesView({ f }: { f: Formulation }) {
                             <XAxis dataKey="x" type="number" domain={['dataMin', 'dataMax']} fontSize={11} />
                             <YAxis fontSize={11} width={52} tickFormatter={(v) => formatSig(Number(v), 3)} />
                             <Tooltip formatter={(v) => (v === null ? 'n/a' : formatSig(Number(v), 5))} labelFormatter={(v) => `${variable}: ${v}`} />
-                            <Line dataKey="y" stroke="#0f766e" strokeWidth={2} isAnimationActive={false} connectNulls={false} />
+                            <Line dataKey="y" stroke="#174e46" strokeWidth={2} isAnimationActive={false} connectNulls={false} />
                           </LineChart>
                         </ResponsiveContainer>
                       </div>

@@ -30,7 +30,7 @@ const BATCH_LABEL: Record<Basis, string> = {
   solvent: 'Solvent mass',
 };
 
-export type TargetKind = 'batch' | 'ratio' | 'solids' | 'other';
+export type TargetKind = 'batch' | 'ratio' | 'solids' | 'share' | 'other';
 
 export interface TargetInfo {
   kind: TargetKind;
@@ -75,6 +75,13 @@ export function targetInfo(c: Constraint, f: Formulation): TargetInfo {
     c.denQuantity === 'mass'
   ) {
     return { kind: 'solids', label: 'Solids content', value: c.value, unit: 'wt%', text: `Solids content: ${String(+c.value.toPrecision(6))} wt%` };
+  }
+  // Share of one network (IPN subsystem) in a basis, e.g. 80 wt% of the retained dry material
+  if (c.type === 'ratio' && c.scale === 'percent' && c.num.type === 'reaction' && c.den.type === 'basis' && c.numQuantity === c.denQuantity && !c.label) {
+    const r = f.reactions.find((x) => x.id === (c.num as { reactionId: string }).reactionId);
+    const of = c.numQuantity === 'retainedMass' || c.den.basis === 'retained' ? 'final dry material' : c.numQuantity === 'solidsMass' ? 'dry solids' : BASIS_NOUN[c.den.basis];
+    const label = `${r?.name ?? 'Network'} share of the ${of}`;
+    return { kind: 'share', label, value: c.value, unit: 'wt%', text: `${label}: ${String(+c.value.toPrecision(6))} wt%` };
   }
   const text = describeConstraint(c, f);
   return { kind: 'other', label: text, text };
@@ -136,6 +143,10 @@ export interface FriendlyStatus {
   tone: Tone;
   title: string;
   detail?: string;
+  /** Why this matters (incomplete/error states), in plain words. */
+  why?: string;
+  /** Solved: the targets and entries that the calculated amounts satisfy. */
+  satisfied?: string[];
   /** Lines needing input (amber) and lines/targets in conflict (red). */
   missingLineIds: string[];
   conflictLineIds: string[];
@@ -174,12 +185,18 @@ export function friendlyStatus(f: Formulation, res: CalculationResult): Friendly
     case 'empty':
       out.tone = 'info';
       out.title = 'Add the materials of your formulation.';
-      out.detail = 'Then type the amounts you know, or add targets such as a batch size or a reaction ratio.';
+      out.detail = 'Type a name, abbreviation or CAS number in the row below the table, or paste rows from Excel. Then type the amounts you know, or set how much to prepare and a reaction ratio.';
+      out.why = 'PolyLab calculates the amounts you do not enter from the amounts and targets you do.';
       return out;
     case 'solved':
       out.tone = 'ok';
       out.title = 'Ready to weigh.';
-      out.detail = 'All amounts are determined by your entries and targets.';
+      out.detail = 'Every amount is determined, and all your targets and entered quantities are satisfied.';
+      out.satisfied = f.constraints.filter((c) => !c.ownerLineId).map((c) => targetInfo(c, f).text);
+      {
+        const own = f.constraints.filter((c) => c.ownerLineId).length;
+        if (own) out.satisfied.push(`${own} amount${own === 1 ? '' : 's'} or material target${own === 1 ? '' : 's'} in the table`);
+      }
       return out;
     case 'underdetermined': {
       const d = diags.find((x) => x.code === 'underdetermined');
@@ -193,7 +210,10 @@ export function friendlyStatus(f: Formulation, res: CalculationResult): Friendly
       out.detail = noScale
         ? 'Nothing fixes the size of the batch yet. Set a batch size, or type the amount of one material.'
         : `Not yet determined: ${names.join(', ')}. Type an amount for one of them, or add a target that relates them.`;
-      if (noScale) out.actions.push({ label: 'Set batch size', kind: 'add-batch' });
+      out.why = noScale
+        ? 'Ratios and percentages describe proportions only; one quantity is needed to fix the actual amounts.'
+        : 'Each material needs either an amount or a relation to the others (a ratio, wt%, phr, loading) before its mass can be calculated.';
+      if (noScale) out.actions.push({ label: 'Set how much to prepare', kind: 'add-batch' });
       for (const r of stepRx) if (!hasStepRatio(f, r.id)) out.actions.push({ label: `Set ${getReactionModel(r.config).ratioName ?? 'reaction'} ratio`, kind: 'add-ratio', id: r.id });
       return out;
     }
@@ -204,6 +224,7 @@ export function friendlyStatus(f: Formulation, res: CalculationResult): Friendly
       out.tone = 'error';
       out.title = ratio ? `Your entered quantities cannot satisfy the target ${targetInfo(ratio, f).label}.` : 'These entries cannot all be true at the same time.';
       out.detail = `Conflicting: ${ids.map((id) => `“${constraintName(f, id)}”`).join(', ')}. Change or remove one of them — the calculation never changes your entries by itself.`;
+      out.why = 'Each entry fixes one relation between the amounts; together these over-determine the recipe.';
       out.conflictConstraintIds = ids;
       out.conflictLineIds = lineIdsOf(f, ids);
       out.actions = removeActions(ids);
@@ -226,8 +247,9 @@ export function friendlyStatus(f: Formulation, res: CalculationResult): Friendly
       const lineIssues = diags.filter((x) => x.code === 'line-issue');
       if (first?.code === 'no-scale') {
         out.title = 'Nothing fixes the size of the batch.';
-        out.detail = 'All targets are ratios or percentages. Set a batch size or type the amount of one material.';
-        out.actions.push({ label: 'Set batch size', kind: 'add-batch' });
+        out.detail = 'All targets are ratios or percentages. Set how much to prepare, or type the amount of one material.';
+        out.why = 'Ratios and percentages describe proportions only; one quantity is needed to fix the actual amounts.';
+        out.actions.push({ label: 'Set how much to prepare', kind: 'add-batch' });
         return out;
       }
       if (first && (first.code === 'empty-target' || first.code === 'empty-reference') && errs.every((x) => x.code === 'empty-target' || x.code === 'empty-reference')) {

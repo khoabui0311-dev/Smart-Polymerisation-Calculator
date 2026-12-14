@@ -1,18 +1,50 @@
 import { useState } from 'react';
 import { Plus, X, Pencil } from 'lucide-react';
 import type { Basis, Constraint, Formulation } from '../../engine/types';
-import { C, getReactionModel, toBase } from '../../engine';
+import { C, describeConstraint, getReactionModel, toBase } from '../../engine';
 import type { SpecKind } from '../specs';
 import { lineName, targetInfo } from '../friendly';
 import { MenuItem, NumberField, Popover } from './ui';
 
-const BATCH_BASES: { id: Basis; label: string }[] = [
-  { id: 'total', label: 'Batch size (total)' },
-  { id: 'reactive', label: 'Reactive mass' },
-  { id: 'solids', label: 'Dry solids mass' },
-  { id: 'resin', label: 'Resin / rubber mass' },
-  { id: 'retained', label: 'Retained dry mass' },
+/** "How much do you want to prepare?" — the basis in plain words; the expert term stays in the tooltip. */
+const BATCH_BASES: { id: Basis; label: string; title: string }[] = [
+  { id: 'total', label: 'in total (whole batch)', title: 'Batch size: total mass of everything weighed, solvent included' },
+  { id: 'reactive', label: 'of reactive components', title: 'Reactive mass: materials taking part in a reaction (monomers, crosslinkers, hardeners)' },
+  { id: 'solids', label: 'of dry solids', title: 'Dry solids mass: everything except solvent' },
+  { id: 'resin', label: 'of resin / rubber', title: 'Resin / rubber mass: the phr basis' },
+  { id: 'retained', label: 'of final dry material', title: 'Retained dry mass: solids after removal of reaction byproducts (e.g. water, alcohol)' },
 ];
+
+/** Optional slider for a ratio target. Typing stays the precise way; the slider commits once, on release. */
+function RatioSlider({ value, label, onCommit }: { value: number; label: string; onCommit: (v: number) => void }) {
+  const [drag, setDrag] = useState<number | null>(null);
+  const lo = value >= 0.5 && value <= 1.5 ? 0.5 : Math.max(0, +(value / 2).toPrecision(2));
+  const hi = value >= 0.5 && value <= 1.5 ? 1.5 : +(value * 1.5).toPrecision(2);
+  const step = (hi - lo) / 100;
+  const commit = () => {
+    if (drag !== null && drag !== value) onCommit(+drag.toPrecision(4));
+    setDrag(null);
+  };
+  return (
+    <span className="hidden items-center gap-1.5 md:flex" title="Drag to explore; release to apply (one undo step). Type in the field for an exact value.">
+      <input
+        type="range"
+        className="h-1 w-24 cursor-pointer accent-[var(--color-primary)]"
+        min={lo}
+        max={hi}
+        step={step}
+        value={drag ?? value}
+        aria-label={`${label} (slider)`}
+        aria-valuetext={String(+(drag ?? value).toPrecision(4))}
+        onChange={(e) => setDrag(Number(e.target.value))}
+        onPointerUp={commit}
+        onKeyUp={commit}
+        onBlur={commit}
+      />
+      {drag !== null && <span className="num w-10 text-xs text-slate-600">{+drag.toPrecision(3)}</span>}
+    </span>
+  );
+}
 
 const LINE_TARGETS: { kind: SpecKind; label: string; needsReaction?: boolean; needsRole?: string[] }[] = [
   { kind: 'amount', label: 'Amount of a material' },
@@ -59,7 +91,7 @@ export function TargetsSection({
 
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-      {globals.length === 0 && <p className="py-1 text-sm text-slate-500">No targets yet. Amounts you type in the table are used as they are; add targets to let the amounts be calculated.</p>}
+      {globals.length === 0 && <p className="py-1 text-sm text-slate-500">No targets yet. Amounts you type in the table are used as they are. Add a target (how much to prepare, a reaction ratio, a loading) to have the other amounts calculated.</p>}
       <div className="contents">
         {globals.map((c) => {
           const t = targetInfo(c, f);
@@ -68,18 +100,9 @@ export function TargetsSection({
             <div key={c.id} data-target-row className={`group flex min-h-9 items-center gap-2 ${bad ? 'rounded-md bg-red-50 px-2' : ''}`}>
               {t.kind === 'batch' && c.type === 'value' && c.target.type === 'basis' ? (
                 <>
-                  <select
-                    className="rounded-md border-0 bg-transparent py-1 pl-0 text-sm text-slate-600 hover:bg-slate-100"
-                    value={c.target.basis}
-                    aria-label="Basis of the batch target"
-                    onChange={(e) => replace({ ...c, target: C.basis(e.target.value as Basis) })}
-                  >
-                    {BATCH_BASES.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.label}
-                      </option>
-                    ))}
-                  </select>
+                  <span className="text-sm font-medium text-slate-700" title="How much material do you want to prepare?">
+                    Prepare
+                  </span>
                   <div className="flex items-center gap-1">
                     <NumberField
                       className="field w-24 text-right"
@@ -100,14 +123,30 @@ export function TargetsSection({
                       <option>kg</option>
                     </select>
                   </div>
+                  <select
+                    className="rounded-md border-0 bg-transparent py-1 pl-0 text-sm text-slate-600 hover:bg-slate-100"
+                    value={c.target.basis}
+                    aria-label="Basis of the batch target"
+                    title={BATCH_BASES.find((b) => b.id === (c.target as { basis?: Basis }).basis)?.title}
+                    onChange={(e) => replace({ ...c, target: C.basis(e.target.value as Basis) })}
+                  >
+                    {BATCH_BASES.map((b) => (
+                      <option key={b.id} value={b.id} title={b.title}>
+                        {b.label}
+                      </option>
+                    ))}
+                  </select>
                 </>
-              ) : t.kind === 'ratio' || t.kind === 'solids' ? (
+              ) : t.kind === 'ratio' || t.kind === 'solids' || t.kind === 'share' ? (
                 <>
-                  <span className="text-sm text-slate-600">{t.label}</span>
+                  <span className="text-sm text-slate-700" title={t.kind === 'ratio' ? 'Equivalent ratio of the reactive groups (1 = stoichiometric balance)' : t.kind === 'share' ? `${describeConstraint(c, f)} — composition only; it does not establish morphology` : 'Mass of dry solids as a percentage of the whole batch'}>
+                    {t.label}
+                  </span>
                   <div className="flex items-center gap-1">
                     <NumberField className="field w-24 text-right" value={t.value} min={0} ariaLabel={t.label} autoFocus={focusId === c.id} onCommit={(v) => v !== undefined && replace({ ...c, value: v })} />
                     {t.unit && <span className="text-sm text-slate-500">{t.unit}</span>}
                   </div>
+                  {t.kind === 'ratio' && t.value !== undefined && <RatioSlider value={t.value} label={t.label} onCommit={(v) => replace({ ...c, value: v })} />}
                 </>
               ) : (
                 <>
@@ -117,7 +156,7 @@ export function TargetsSection({
                   </button>
                 </>
               )}
-              <button className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-red-600 focus:opacity-100 group-hover:opacity-100" onClick={() => remove(c.id)} aria-label={`Remove ${t.label}`} title="Remove target">
+              <button className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-red-700 focus:opacity-100 group-hover:opacity-100" onClick={() => remove(c.id)} aria-label={`Remove ${t.label}`} title="Remove target">
                 <X size={15} />
               </button>
             </div>
@@ -161,7 +200,7 @@ export function TargetsSection({
                     add(C.batch('total', 10));
                   }}
                 >
-                  Batch size / total mass
+                  How much to prepare (batch size)
                 </MenuItem>
                 {stepRx
                   .filter((r) => !hasRatio(r.id))

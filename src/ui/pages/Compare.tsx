@@ -6,7 +6,7 @@
  * shown on separate rows instead of being silently merged. Every row uses one basis; values with
  * different bases are never placed in the same row.
  */
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { ArrowLeft, Download, X } from 'lucide-react';
 import type { Formulation, FormulationLine } from '../../engine/types';
 import { calculate, describeConstraint, formatSig } from '../../engine';
@@ -195,10 +195,20 @@ export function ComparePage({ ids }: { ids: string[] }) {
             </tr>
           </thead>
           <tbody>
-            {shown.map((r) => {
+            {shown.map((r, k) => {
               const d = differs(r);
+              const GROUP: Record<string, string> = { meta: 'Sample', material: `Materials — ${BASIS_LABEL[basis]}`, total: `Materials — ${BASIS_LABEL[basis]}`, target: 'Targets', ratio: 'Reaction outputs', theory: 'Reaction outputs' };
+              const head = k === 0 || GROUP[shown[k - 1].kind] !== GROUP[r.kind];
               return (
-                <tr key={r.key} data-differs={d || undefined} className={r.kind === 'total' ? 'font-semibold' : ''}>
+                <Fragment key={r.key}>
+                {head && (
+                  <tr data-compare-group>
+                    <th colSpan={fs.length + 1} scope="colgroup" className="sticky left-0 border-b border-slate-200 bg-slate-50 px-3 pb-1 pt-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                      {GROUP[r.kind]}
+                    </th>
+                  </tr>
+                )}
+                <tr data-differs={d || undefined} className={r.kind === 'total' ? 'font-semibold' : ''}>
                   <th scope="row" className={`sticky left-0 z-10 border-b border-r border-slate-100 px-3 py-1.5 text-left font-medium ${d ? 'bg-amber-50' : 'bg-white'} ${r.kind === 'meta' || r.kind === 'target' ? 'text-slate-500' : 'text-slate-800'}`}>
                     {r.label}
                     {r.note && <div className="text-xs font-normal text-slate-500">{r.note}</div>}
@@ -209,6 +219,7 @@ export function ComparePage({ ids }: { ids: string[] }) {
                     </td>
                   ))}
                 </tr>
+                </Fragment>
               );
             })}
           </tbody>

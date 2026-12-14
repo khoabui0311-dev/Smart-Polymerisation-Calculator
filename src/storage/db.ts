@@ -35,6 +35,10 @@ export interface Settings {
   density?: 'compact' | 'comfortable';
   /** Most recently opened formulation ids, newest first. */
   recentIds?: string[];
+  /** Optional name for the greeting on the Workspace page (stays on this device). */
+  displayName?: string;
+  /** Workspace project sidebar collapsed. */
+  sidebarCollapsed?: boolean;
 }
 
 export interface Database {

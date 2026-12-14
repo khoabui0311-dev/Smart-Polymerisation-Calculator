@@ -79,11 +79,12 @@ export function NumberField({
   );
 }
 
-export function TextField({ value, onCommit, placeholder, className = 'field', ariaLabel, autoFocus }: { value: string | undefined; onCommit: (v: string) => void; placeholder?: string; className?: string; ariaLabel?: string; autoFocus?: boolean }) {
+export function TextField({ value, onCommit, placeholder, className = 'field', ariaLabel, autoFocus, id }: { value: string | undefined; onCommit: (v: string) => void; placeholder?: string; className?: string; ariaLabel?: string; autoFocus?: boolean; id?: string }) {
   const [text, setText] = useState(value ?? '');
   useEffect(() => setText(value ?? ''), [value]);
   return (
     <input
+      id={id}
       aria-label={ariaLabel}
       autoFocus={autoFocus}
       className={className}

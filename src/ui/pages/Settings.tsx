@@ -5,6 +5,7 @@ import { useStore, exportBackup } from '../store';
 import { BUILTIN_GROUPS } from '../../engine';
 import { emptyDatabase, migrate, validateDatabase, SCHEMA_VERSION } from '../../storage/db';
 import { Hint, NumberField, PageHeader, TextField } from '../components/ui';
+import { OPTIONAL_COLUMNS } from '../components/FormulationTable';
 
 export function SettingsPage() {
   const { db, setSettings, setCustomGroups, replaceDatabase, navigate, storageFraction, canUndoRestore, undoRestore } = useStore();
@@ -34,6 +35,39 @@ export function SettingsPage() {
     <div className="mx-auto max-w-[900px] space-y-6 px-4 pb-20 pt-6 sm:px-6">
       <PageHeader title="Settings" subtitle="Preferences, backup, custom functional groups, scientific methods and application information." />
       {msg && <div className="rounded-md bg-slate-50 px-3 py-2 text-sm">{msg}</div>}
+
+      <section className="space-y-3 border-b border-slate-200 pb-6" data-personal>
+        <h2 className="font-semibold">Personal</h2>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <label className="label" htmlFor="display-name">
+              Your name (optional)
+            </label>
+            <TextField id="display-name" value={s.displayName ?? ''} placeholder="for the Workspace greeting" onCommit={(v) => setSettings({ displayName: v.trim() || undefined })} />
+          </div>
+          <div>
+            <label className="label" htmlFor="mass-unit">
+              Mass unit
+            </label>
+            <select id="mass-unit" className="field" value={s.massUnit === 'auto' ? 'g' : s.massUnit} onChange={(e) => setSettings({ massUnit: e.target.value as 'mg' | 'g' | 'kg' })}>
+              <option value="mg">mg</option>
+              <option value="g">g</option>
+              <option value="kg">kg</option>
+            </select>
+          </div>
+        </div>
+        <fieldset>
+          <legend className="label">Columns shown in new and existing recipe tables</legend>
+          <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+            {OPTIONAL_COLUMNS.map((c) => (
+              <label key={c.id} className="flex items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" checked={s.columns?.[c.id] ?? c.def} onChange={(e) => setSettings({ columns: { ...s.columns, [c.id]: e.target.checked } })} /> {c.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <Hint>Favourite materials are starred in Materials; they and your most used materials appear on the Workspace page and at the top of the add-material list. Everything stays on this device; there is no account.</Hint>
+      </section>
 
       <section className="space-y-3 border-b border-slate-200 pb-6">
         <h2 className="font-semibold">Display</h2>

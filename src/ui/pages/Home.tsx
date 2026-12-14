@@ -16,10 +16,15 @@ import {
   Search,
   Trash2,
   Upload,
+  Folder,
+  Home,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Star,
 } from 'lucide-react';
 import { useStore } from '../store';
 import { TEMPLATES } from '../../engine/templates';
-import { newFormulation, calculate, C, getReactionModel, REACTION_MODELS, isPredictive, uid, nowIso } from '../../engine';
+import { newFormulation, newLine, calculate, C, getReactionModel, REACTION_MODELS, isPredictive, uid, nowIso } from '../../engine';
 import type { Formulation } from '../../engine/types';
 import { formulationFileSchema } from '../../storage/db';
 import { MenuItem, Modal, NumberField, Popover } from '../components/ui';
@@ -56,7 +61,9 @@ export function HomePage() {
   const { db, navigate, createFormulation, duplicate, deleteFormulation, updateFormulation, addFormulations, setSettings } = useStore();
   const [q, setQ] = useState('');
   const [sel, setSel] = useState<string[]>([]);
-  const [showArchived, setShowArchived] = useState(false);
+  const [scope, setScope] = useState<string>('all');
+  const showArchived = scope === 'archived';
+  const sidebarCollapsed = !!db.settings.sidebarCollapsed;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [rename, setRename] = useState<Formulation | null>(null);
   const [move, setMove] = useState<string[] | null>(null);
@@ -78,7 +85,7 @@ export function HomePage() {
     const byId = new Map(db.formulations.map((f) => [f.id, f]));
     const opened = (db.settings.recentIds ?? []).map((id) => byId.get(id)).filter((f): f is Formulation => !!f && !f.archived);
     const rest = [...db.formulations].filter((f) => !f.archived && !opened.includes(f)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    return [...opened, ...rest].slice(0, 6);
+    return [...opened, ...rest].slice(0, 4);
   }, [db.formulations, db.settings.recentIds]);
 
   const list = useMemo(() => {
@@ -86,10 +93,11 @@ export function HomePage() {
     const cmp = (a: Formulation, b: Formulation) =>
       sort === 'name' ? a.name.localeCompare(b.name) : sort === 'sample' ? (a.sampleId ?? '￿').localeCompare(b.sampleId ?? '￿') || a.name.localeCompare(b.name) : b.updatedAt.localeCompare(a.updatedAt);
     return db.formulations
-      .filter((f) => (showArchived ? true : !f.archived))
+      .filter((f) => (showArchived ? !!f.archived : !f.archived))
+      .filter((f) => (scope === 'all' || scope === 'archived' ? true : scope === 'none' ? !f.project?.trim() : f.project?.trim() === scope.slice(2)))
       .filter((f) => !s || [f.name, f.sampleId, f.description, f.project, f.seriesName, f.seriesVariable, reactionLabel(f)].some((x) => x?.toLowerCase().includes(s)))
       .sort(cmp);
-  }, [db.formulations, q, sort, showArchived]);
+  }, [db.formulations, q, sort, showArchived, scope]);
 
   const groups: Group[] = useMemo(() => {
     const keyOf = (f: Formulation) => (groupBy === 'project' ? f.project?.trim() || '' : groupBy === 'reaction' ? reactionLabel(f) : '');
@@ -204,11 +212,89 @@ export function HomePage() {
   );
 
   const hasData = db.formulations.length > 0;
+  const active = db.formulations.filter((f) => !f.archived);
+  const archivedCount = db.formulations.length - active.length;
+  const countIn = (p: string) => active.filter((f) => f.project?.trim() === p).length;
+  const noProject = active.filter((f) => !f.project?.trim()).length;
+  const scopeLabel = scope === 'all' ? 'All formulations' : scope === 'none' ? 'No project' : scope === 'archived' ? 'Archived' : scope.slice(2);
+  const name = db.settings.displayName?.trim();
+  const hour = new Date().getHours();
+  const greeting = `${hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}${name ? `, ${name}` : ''}.`;
+
+  // Materials the user works with: favourites first, then the most frequently used in formulations.
+  const myMaterials = useMemo(() => {
+    const freq = new Map<string, number>();
+    for (const f of db.formulations) for (const l of f.lines) if (l.libraryId) freq.set(l.libraryId, (freq.get(l.libraryId) ?? 0) + 1);
+    const favs = (db.settings.favorites ?? []).filter((id) => db.library.some((c) => c.id === id));
+    const used = [...freq.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id).filter((id) => !favs.includes(id));
+    return [...favs.map((id) => ({ id, fav: true })), ...used.map((id) => ({ id, fav: false }))]
+      .map((x) => ({ ...x, chem: db.library.find((c) => c.id === x.id) }))
+      .filter((x): x is { id: string; fav: boolean; chem: NonNullable<typeof x.chem> } => !!x.chem)
+      .slice(0, 8);
+  }, [db.formulations, db.library, db.settings.favorites]);
+  const quickWith = (id: string) => {
+    const chem = db.library.find((c) => c.id === id);
+    if (!chem) return;
+    const f = newFormulation(`Quick calculation — ${chem.abbreviation || chem.name}`, 'none');
+    f.lines.push({ ...newLine(structuredClone(chem)), libraryId: chem.id });
+    open(f);
+  };
+
+  const next = (f: Formulation): string => {
+    const s = statuses.get(f.id) ?? statusWord(f);
+    const open = f.actuals.filter((a) => a.status !== 'final').length;
+    if (open) return 'Weighing in progress';
+    if (s.text === 'Ready') return f.actuals.length ? `${f.actuals.length} lab record${f.actuals.length === 1 ? '' : 's'}` : 'Ready to weigh';
+    return s.text === 'Incomplete' ? 'Needs more amounts or targets' : 'Needs attention';
+  };
 
   return (
-    <div className="mx-auto max-w-[1280px] px-4 pb-16 pt-5 sm:px-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="page-title mr-auto">Workspace</h1>
+    <div className="mx-auto flex max-w-[1400px] gap-6 px-4 pb-16 pt-5 sm:px-6">
+      {hasData && (
+        <aside className={`no-print hidden shrink-0 lg:block ${sidebarCollapsed ? 'w-9' : 'w-56'}`} aria-label="Projects">
+          <div className="sticky top-16">
+            <button
+              className="icon-btn mb-1"
+              onClick={() => setSettings({ sidebarCollapsed: !sidebarCollapsed })}
+              aria-expanded={!sidebarCollapsed}
+              aria-label={sidebarCollapsed ? 'Show projects' : 'Hide projects'}
+              title={sidebarCollapsed ? 'Show projects' : 'Hide projects'}
+            >
+              {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+            </button>
+            {!sidebarCollapsed && (
+              <nav className="space-y-0.5" aria-label="Filter by project" data-project-sidebar>
+                <button className="sidebar-item" aria-current={scope === 'all'} onClick={() => setScope('all')}>
+                  <Home size={15} className="text-slate-500" /> <span className="flex-1 truncate">All formulations</span> <span className="num text-xs text-slate-500">{active.length}</span>
+                </button>
+                <div className="eyebrow px-2.5 pb-1 pt-3">Projects</div>
+                {projects.map((p) => (
+                  <button key={p} className="sidebar-item" aria-current={scope === `p:${p}`} onClick={() => setScope(`p:${p}`)}>
+                    <Folder size={15} className="text-teal-600" /> <span className="flex-1 truncate">{p}</span> <span className="num text-xs text-slate-500">{countIn(p)}</span>
+                  </button>
+                ))}
+                <button className="sidebar-item" aria-current={scope === 'none'} onClick={() => setScope('none')}>
+                  <Folder size={15} className="text-slate-400" /> <span className="flex-1 truncate">No project</span> <span className="num text-xs text-slate-500">{noProject}</span>
+                </button>
+                {projects.length === 0 && <p className="px-2.5 pt-1 text-xs text-slate-500">Projects appear here when you set one in a formulation or use “Move to project…”.</p>}
+                {archivedCount > 0 && (
+                  <button className="sidebar-item mt-3" aria-current={scope === 'archived'} onClick={() => setScope('archived')}>
+                    <Archive size={15} className="text-slate-500" /> <span className="flex-1">Archived</span> <span className="num text-xs text-slate-500">{archivedCount}</span>
+                  </button>
+                )}
+              </nav>
+            )}
+          </div>
+        </aside>
+      )}
+      <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="mr-auto">
+          <p className="text-sm text-slate-500" data-greeting>
+            {greeting}
+          </p>
+          <h1 className="page-title">Workspace</h1>
+        </div>
         <label className="relative min-w-0 flex-1 sm:max-w-xs">
           <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input className="field pl-8" placeholder="Search name, sample ID, project, series…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search formulations" />
@@ -242,23 +328,26 @@ export function HomePage() {
         <GettingStarted onQuick={quick} onTemplate={fromTemplate} onCreate={open} />
       ) : (
         <>
-          {!q && recent.length > 0 && (
+          {!q && scope === 'all' && recent.length > 0 && (
             <section className="mt-5" aria-labelledby="recent-h">
               <h2 id="recent-h" className="eyebrow mb-2">
-                Continue
+                Continue where you left off
               </h2>
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {recent.map((f) => {
-                  const s = statuses.get(f.id) ?? statusWord(f);
+                  const st = statuses.get(f.id) ?? statusWord(f);
                   return (
                     <button
                       key={f.id}
-                      className="flex min-w-0 flex-col items-start rounded-md border border-slate-200 bg-white px-3 py-2 text-left hover:border-teal-700 hover:bg-slate-50"
+                      className="group flex min-w-0 flex-col items-start rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-left transition-colors hover:border-teal-600"
                       onClick={() => navigate({ page: 'workspace', id: f.id })}
                     >
-                      <span className="w-full truncate font-medium text-slate-900">{f.name}</span>
-                      <span className="w-full truncate text-xs text-slate-500">
-                        {[f.project, reactionLabel(f), f.sampleId].filter(Boolean).join(' · ')} · <span className={s.cls}>{s.text}</span> · {shortDate(f.updatedAt)}
+                      <span className="w-full truncate font-medium text-slate-900 group-hover:text-teal-800">{f.name}</span>
+                      <span className="mt-0.5 w-full truncate text-xs text-slate-500">{[f.project, reactionLabel(f), f.sampleId].filter(Boolean).join(' · ')}</span>
+                      <span className="mt-2 flex w-full items-center gap-1.5 text-xs">
+                        <span className={`inline-block h-1.5 w-1.5 rounded-full ${st.text === 'Ready' ? 'bg-emerald-600' : st.text === 'Incomplete' ? 'bg-slate-400' : 'bg-amber-500'}`} />
+                        <span className="min-w-0 truncate text-slate-700">{next(f)}</span>
+                        <span className="ml-auto shrink-0 whitespace-nowrap text-slate-500">{shortDate(f.updatedAt)}</span>
                       </span>
                     </button>
                   );
@@ -267,11 +356,62 @@ export function HomePage() {
             </section>
           )}
 
-          <section className="mt-6" aria-labelledby="all-h">
+          {!q && scope === 'all' && (
+            <div className="mt-5 grid gap-4 lg:grid-cols-2">
+              <section aria-labelledby="mat-h" data-my-materials>
+                <h2 id="mat-h" className="eyebrow mb-2">
+                  Your materials
+                </h2>
+                {myMaterials.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {myMaterials.map((m) => (
+                      <button key={m.id} className="chip bg-white" onClick={() => quickWith(m.id)} title={`Start a quick calculation with ${m.chem.name}`}>
+                        {m.fav && <Star size={12} className="fill-[var(--color-warm)] text-[var(--color-warm)]" />}
+                        {m.chem.abbreviation || m.chem.name}
+                      </button>
+                    ))}
+                    <button className="btn-ghost text-xs text-teal-800" onClick={() => navigate({ page: 'library' })}>
+                      All materials
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-500">Materials you use or star in Materials appear here, one click from a quick calculation.</p>
+                )}
+              </section>
+              <section aria-labelledby="tpl-h">
+                <h2 id="tpl-h" className="eyebrow mb-2">
+                  Start from a template
+                </h2>
+                <div className="flex flex-wrap gap-1.5">
+                  {TEMPLATES.slice(0, 4).map((t) => (
+                    <button key={t.id} className="chip bg-white" onClick={() => fromTemplate(t.id)} title={t.description}>
+                      {t.title}
+                    </button>
+                  ))}
+                  {TEMPLATES.length > 4 && <span className="self-center text-xs text-slate-500">more under New formulation</span>}
+                </div>
+              </section>
+            </div>
+          )}
+
+          <section className="mt-7" aria-labelledby="all-h">
             <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
               <h2 id="all-h" className="section-title mr-auto">
-                Formulations <span className="text-sm font-normal text-slate-500">({list.length})</span>
+                {scopeLabel} <span className="text-sm font-normal text-slate-500">({list.length})</span>
               </h2>
+              <label className="flex items-center gap-1.5 text-sm text-slate-600 lg:hidden">
+                Project
+                <select className="field-sm" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Show project">
+                  <option value="all">All</option>
+                  {projects.map((p) => (
+                    <option key={p} value={`p:${p}`}>
+                      {p}
+                    </option>
+                  ))}
+                  <option value="none">No project</option>
+                  <option value="archived">Archived</option>
+                </select>
+              </label>
               <label className="flex items-center gap-1.5 text-sm text-slate-600">
                 Group by
                 <select className="field-sm" value={groupBy} onChange={(e) => setSettings({ savedGroupBy: e.target.value as typeof groupBy })}>
@@ -288,11 +428,7 @@ export function HomePage() {
                   <option value="sample">Sample ID</option>
                 </select>
               </label>
-              <label className="flex items-center gap-1.5 text-sm text-slate-600">
-                <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived
-              </label>
             </div>
-
             {sel.length > 0 && (
               <div className="sticky top-12 z-20 mb-2 flex flex-wrap items-center gap-2 rounded-md border border-teal-700/30 bg-teal-50 px-3 py-1.5 text-sm" role="region" aria-label="Selection actions">
                 <span className="mr-2 font-medium text-teal-900">{sel.length} selected</span>
@@ -321,11 +457,11 @@ export function HomePage() {
             )}
 
             {list.length === 0 ? (
-              <p className="msg msg-info">No formulations match “{q}”.</p>
+              <p className="msg msg-info">{q ? `No formulations match “${q}”.` : scope === 'archived' ? 'Nothing is archived.' : 'No formulations here yet.'}</p>
             ) : (
-              <div className="relative overflow-x-auto rounded-md border border-slate-200">
+              <div className="relative overflow-x-auto rounded-xl border border-slate-200 bg-white">
                 <table className="w-full text-sm">
-                  <thead className="border-b border-slate-200 bg-slate-50">
+                  <thead className="border-b border-slate-200">
                     <tr>
                       <th className="th w-8">
                         <span className="sr-only">Select</span>
@@ -410,14 +546,11 @@ export function HomePage() {
                 </table>
               </div>
             )}
-            <p className="mt-2 text-xs text-slate-500">Saved automatically {WHERE}. A project is optional: set it in a formulation (under its name) or with “Move to project…”.</p>
+            <p className="mt-2 text-xs text-slate-500">Saved automatically {WHERE}. Projects are optional: set one in a formulation (next to its name) or select formulations and use “Move to project…”.</p>
           </section>
-          <details className="mt-6">
-            <summary className="cursor-pointer text-sm text-slate-600">Examples ({TEMPLATES.length})</summary>
-            <ExampleList onTemplate={fromTemplate} />
-          </details>
         </>
       )}
+      </div>
 
       {rename && (
         <RenameDialog

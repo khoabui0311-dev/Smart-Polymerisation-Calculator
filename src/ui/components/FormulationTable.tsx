@@ -28,7 +28,7 @@ export const OPTIONAL_COLUMNS: { id: ColId; label: string; def: boolean }[] = [
 ];
 
 type EditCol = 'mass' | 'wt' | 'mmol' | 'volume';
-type CellState = 'entered' | 'calc' | 'missing' | 'conflict' | 'disabled';
+type CellState = 'entered' | 'fixed' | 'calc' | 'missing' | 'conflict' | 'disabled';
 
 /** Which editable column holds the user's own entry for a line, if any. */
 function enteredColumn(f: Formulation, lineId: string): EditCol | undefined {
@@ -53,10 +53,16 @@ function constraintFor(col: EditCol, lineId: string, v: number, massUnit: string
 }
 
 const STATE_CLASS: Record<CellState, string> = {
-  entered: 'bg-sky-50 text-slate-900 font-semibold',
+  // entered by you: a white input with a forest-teal rule — "this is yours"
+  entered: 'bg-white !border-slate-300 text-slate-900 font-semibold shadow-[inset_3px_0_0_var(--color-primary)]',
+  // fixed: kept exactly when the batch changes — warm accent rule and tint
+  fixed: 'bg-[var(--color-warm-soft)] !border-[var(--color-warm)] text-slate-900 font-semibold shadow-[inset_3px_0_0_var(--color-warm)]',
+  // calculated: no box, plain figures
   calc: 'text-slate-700',
-  missing: 'bg-amber-50 text-amber-800',
-  conflict: 'bg-red-50 text-red-700 font-semibold',
+  // needs a value: dashed amber outline with a prompt
+  missing: 'bg-amber-50/60 !border-dashed !border-amber-500 text-amber-900',
+  // conflicting: red outline and text
+  conflict: 'bg-red-50 !border-red-400 text-red-700 font-semibold',
   disabled: 'text-slate-300',
 };
 
@@ -109,6 +115,18 @@ function GridCell({
     if (editing && inputEl.current && document.activeElement === inputEl.current) inputEl.current.select();
   }, [editing]);
   const rawText = raw === undefined || !Number.isFinite(raw) ? '' : String(+raw.toPrecision(10));
+  // A calculated value that changes because of another entry flashes briefly (state change feedback).
+  const prevDisplay = useRef(display);
+  useEffect(() => {
+    const el = inputEl.current;
+    if (el && prevDisplay.current !== display && state === 'calc' && !editing && prevDisplay.current !== '—' && display !== '—' && prevDisplay.current !== '') {
+      el.dataset.flash = '1';
+      if (typeof el.animate === 'function' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+        el.animate([{ backgroundColor: 'var(--color-sage-soft)' }, { backgroundColor: 'transparent' }], { duration: 900, easing: 'ease-out' });
+    }
+    prevDisplay.current = display;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [display]);
   // The value under the cursor must never be stale: if the calculation changes (or becomes
   // invalid) while the cell is focused and nothing has been typed, show the new value.
   useEffect(() => {
@@ -539,7 +557,7 @@ export function FormulationTable({
                 if (col === 'wt') return own.value;
                 return undefined;
               };
-              const stateFor = (col: EditCol): CellState => (conflict && ent === col ? 'conflict' : ent === col ? 'entered' : conflict && col === 'mass' ? 'conflict' : missing && col === 'mass' ? 'missing' : 'calc');
+              const stateFor = (col: EditCol): CellState => (conflict && ent === col ? 'conflict' : ent === col ? (own?.type === 'value' && own.fixed ? 'fixed' : 'entered') : conflict && col === 'mass' ? 'conflict' : missing && col === 'mass' ? 'missing' : 'calc');
               const massVal = masses ? fromBase(masses[i], massUnit) : ownVal('mass');
               const meq = a ? Object.values(a.eq).reduce((s, e) => s + (e.A ?? 0) + (e.B ?? 0) + (e.poly ?? 0) + (e.cta ?? 0), 0) * 1000 : undefined;
               const fs = lc
@@ -559,7 +577,7 @@ export function FormulationTable({
                   state={extra.readOnly ? 'disabled' : stateFor(col)}
                   readOnly={extra.readOnly}
                   title={extra.title ?? (ent === col ? 'Entered by you — clear the cell to let it be calculated' : tgt && !ent ? `Set by target: ${tgt.text}` : 'Type a value to enter it')}
-                  placeholder={col === 'mass' && missing ? 'enter' : undefined}
+                  placeholder={col === 'mass' && missing ? 'needs a value' : undefined}
                   onCommit={(v) => {
                     const replaced = v !== undefined && tgt && !ent ? tgt.text : undefined;
                     if (replaced && onConfirmReplace) {
@@ -653,7 +671,7 @@ export function FormulationTable({
                       {cell('mass', massVal !== undefined ? massVal.toFixed(massDec) : missing ? '' : '—', massVal)}
                       {own?.type === 'value' && ent ? (
                         <button
-                          className={`ml-0.5 ${own.fixed ? 'text-sky-700 hover:text-sky-900' : 'text-slate-500 opacity-0 hover:text-sky-700 focus:opacity-100 group-hover:opacity-100'}`}
+                          className={`ml-0.5 ${own.fixed ? 'text-[var(--color-warm-ink)] hover:text-slate-900' : 'text-slate-500 opacity-0 hover:text-teal-700 focus:opacity-100 group-hover:opacity-100'}`}
                           title={own.fixed ? 'Fixed: kept exactly when the batch size changes. Click to let it scale with the batch.' : 'Entered amount: scales with the batch size. Click to keep it fixed.'}
                           aria-label={`${own.fixed ? 'Unfix' : 'Fix'} ${l.chemical.name}`}
                           aria-pressed={!!own.fixed}
@@ -663,7 +681,7 @@ export function FormulationTable({
                         </button>
                       ) : (
                         <button
-                          className="ml-0.5 text-slate-500 opacity-0 hover:text-sky-700 focus:opacity-100 group-hover:opacity-100 disabled:!opacity-0"
+                          className="ml-0.5 text-slate-500 opacity-0 hover:text-teal-700 focus:opacity-100 group-hover:opacity-100 disabled:!opacity-0"
                           title="Fix this amount at its current value (kept when the batch size changes)"
                           aria-label={`Fix ${l.chemical.name}`}
                           disabled={!masses || res.solve.status !== 'solved'}
@@ -808,21 +826,22 @@ export function FormulationTable({
         </Modal>
       )}
       {afterTable}
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500" data-cell-legend>
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-3 w-3 rounded-sm bg-sky-100 ring-1 ring-sky-200" /> entered by you
+          <span className="inline-block h-3.5 w-5 rounded-sm border border-slate-300 bg-white shadow-[inset_3px_0_0_var(--color-primary)]" /> you entered
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-3 w-3 rounded-sm bg-white ring-1 ring-slate-200" /> calculated
+          <span className="inline-block h-3.5 w-5 rounded-sm border border-[var(--color-warm)] bg-[var(--color-warm-soft)] shadow-[inset_3px_0_0_var(--color-warm)]" />
+          <Lock size={11} className="text-[var(--color-warm-ink)]" /> fixed (kept when the batch changes)
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-3 w-3 rounded-sm bg-amber-100 ring-1 ring-amber-200" /> needs input
+          <span className="inline-block h-3.5 w-5 rounded-sm" style={{ background: 'var(--color-sage-soft)' }} /> calculated (briefly highlighted when it changes)
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-3 w-3 rounded-sm bg-red-100 ring-1 ring-red-200" /> conflict
+          <span className="inline-block h-3.5 w-5 rounded-sm border border-dashed border-amber-500 bg-amber-50" /> needs a value
         </span>
-        <span className="flex items-center gap-1">
-          <Lock size={12} className="text-sky-700" /> fixed when the batch size changes
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block h-3.5 w-5 rounded-sm border border-red-400 bg-red-50" /> conflict
         </span>
         <span className="ml-auto hidden md:inline">Enter/↑↓ move · Shift+click or Shift+↑↓ select, Ctrl+C copy · paste from Excel · Alt+↑↓ reorder · Ctrl+Z undo</span>
       </div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Undo2, Redo2, Layers, Save, Download, MoreHorizontal, Copy, Trash2, Printer, Scale, ChevronRight, CheckCircle2, AlertTriangle, XCircle, Info, Plus, X, FlaskConical, Microscope, History, Archive } from 'lucide-react';
+import { Undo2, Redo2, Check, Layers, Save, Download, MoreHorizontal, Copy, Trash2, Printer, Scale, ChevronRight, CheckCircle2, AlertTriangle, XCircle, Info, Plus, X, FlaskConical, Microscope, History, Archive } from 'lucide-react';
 import { useStore, download, safeFileName, openPrint, type WorkspaceTab } from '../store';
 import type { Constraint, Formulation, FormulationLine, ReactionSystem } from '../../engine/types';
 import { calculate, C, formatSig, fromBase, getReactionModel, groupInventory, groupRegistry, isPredictive, newLine, newReactionSystem, REACTION_MODELS, describeConstraint, type CalculationResult } from '../../engine';
@@ -15,6 +15,7 @@ import { FormulationTable } from '../components/FormulationTable';
 import { TargetsSection } from '../components/Targets';
 import { SeriesView } from '../components/SeriesView';
 import { WeighView } from '../components/WeighView';
+import { Interpretation } from '../components/Interpretation';
 import { assumptions, friendlyStatus, lineName, suggestReactions, type FriendlyStatus, type StatusAction } from '../friendly';
 import type { SpecKind } from '../specs';
 
@@ -203,7 +204,7 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
   return (
     <div className="pb-16">
       {/* Formulation header: always visible */}
-      <div className="no-print sticky top-12 z-20 border-b border-slate-200 bg-white">
+      <div className="no-print sticky top-12 z-20 border-b border-slate-200 bg-[var(--color-canvas)]">
         <div className="mx-auto max-w-[1400px] px-4 pt-2 sm:px-6">
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1">
@@ -394,7 +395,8 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
         )}
       </div>
 
-      <div id="workspace-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="mx-auto max-w-[1400px] px-4 sm:px-6">
+      <div className="mx-auto max-w-[1400px] px-2 pt-3 sm:px-4">
+      <div id="workspace-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="surface px-3 pb-5 sm:px-5">
         {tab === 'recipe' && (
           <div className="space-y-2 pt-3">
             {stale.length > 0 && (
@@ -455,7 +457,7 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
               addRef={addRef}
               subsystem={sub}
               onConfirmReplace={(text, run) => setMsg({ text, tone: 'warn', confirm: { label: 'Replace the target', run } })}
-              afterTable={<StatusBox status={status} onAction={onAction} />}
+              afterTable={<StatusBox status={status} onAction={onAction} onNext={setTab} />}
             />
             {assum.length > 0 && <Assumptions items={assum} f={f} onEdit={setPropsLine} />}
             {solved && (
@@ -471,6 +473,7 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
         {tab === 'analysis' && <AnalysisView f={f} res={res} apply={apply} sig={sig} assum={assum} onEdit={(id) => (setTab('recipe'), setPropsLine(id))} />}
         {tab === 'weigh' && <WeighView f={f} res={res} save={updateFormulation} />}
         {tab === 'series' && <SeriesView f={f} />}
+      </div>
       </div>
 
       {/* Dialogs */}
@@ -597,8 +600,12 @@ function SubsystemBar({ f, res, value, onChange, onAdd }: { f: Formulation; res:
               <th className="py-1 pr-3 font-medium">Network</th>
               <th className="py-1 pr-3 font-medium">Stage</th>
               <th className="py-1 pr-3 font-medium">Mechanism</th>
-              <th className="py-1 pr-3 text-right font-medium">Mass (g)</th>
-              <th className="py-1 pr-3 text-right font-medium">Share of batch</th>
+              <th className="py-1 pr-3 text-right font-medium" title="Sum of the masses weighed for this network's materials (before reaction, solvent and stock-solution liquid included)">
+                Mass weighed (g)
+              </th>
+              <th className="py-1 pr-3 font-medium" title="Precursor mass as a percentage of everything weighed — not the composition of the cured, dry material">
+                Share of total weighed
+              </th>
               <th className="py-1 pr-3 font-medium">Group ratio</th>
               <th className="py-1 font-medium">Conversion / byproduct</th>
             </tr>
@@ -612,15 +619,26 @@ function SubsystemBar({ f, res, value, onChange, onAdd }: { f: Formulation; res:
               return (
                 <tr key={r.id} className={`border-t border-slate-100 ${value === r.id ? 'bg-teal-50/60' : ''}`}>
                   <td className="py-1 pr-3">
-                    <button className="font-medium text-slate-900 hover:text-teal-800 hover:underline" onClick={() => onChange(r.id)}>
+                    <button className="whitespace-nowrap text-left font-medium text-slate-900 hover:text-teal-800 hover:underline" onClick={() => onChange(r.id)}>
                       {r.name}
                     </button>
                   </td>
                   <td className="num py-1 pr-3">{r.stage ?? 1}</td>
                   <td className="py-1 pr-3 text-slate-700">{m.id === 'none' ? 'No reaction chosen' : m.name}</td>
                   <td className="num py-1 pr-3 text-right">{mass !== undefined ? mass.toFixed(3) : '—'}</td>
-                  <td className="num py-1 pr-3 text-right">{mass !== undefined && total ? `${((100 * mass) / total).toFixed(1)} wt%` : '—'}</td>
-                  <td className="py-1 pr-3">{t?.ratio !== undefined ? `${t.ratioName} ${formatSig(t.ratio, 4)}` : '—'}</td>
+                  <td className="py-1 pr-3">
+                    {mass !== undefined && total ? (
+                      <span className="flex items-center gap-2 whitespace-nowrap">
+                        <span className="h-2 w-14 rounded-full bg-slate-100" aria-hidden>
+                          <span className="block h-2 rounded-full" style={{ width: `${Math.min(100, (100 * mass) / total)}%`, background: 'var(--color-sage)' }} />
+                        </span>
+                        <span className="num">{((100 * mass) / total).toFixed(1)} wt%</span>
+                      </span>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap py-1 pr-3">{t?.ratio !== undefined ? `${t.ratioName} ${formatSig(t.ratio, 4)}` : '—'}</td>
                   <td className="py-1 text-slate-600">
                     {[r.conversion !== undefined ? `p = ${r.conversion}` : 'complete conversion assumed', m.byproduct ? `${m.byproduct.name} ${r.byproductFate === 'retained' ? 'retained' : 'removed'}` : ''].filter(Boolean).join(' · ')}
                   </td>
@@ -632,7 +650,7 @@ function SubsystemBar({ f, res, value, onChange, onAdd }: { f: Formulation; res:
       </div>
       <p className="text-xs text-slate-500">
         {stages.size > 1 ? 'Different stage numbers are cured sequentially. ' : 'All networks are formulated in the same stage. '}
-        Materials shared by two networks count in both rows. Composition alone does not establish interpenetration or morphology.
+        Materials shared by two networks count in both rows. Shares are of the precursors as weighed; the theoretical retained dry composition (after solvent and byproduct removal) is in Analysis. Composition alone does not establish interpenetration or morphology.
       </p>
       </>)}
     </div>
@@ -773,21 +791,48 @@ function ReactionControls({ f, apply, onNotice, only }: { f: Formulation; apply:
 // ------------------------------------------------------------------------------------------
 
 const TONE: Record<string, { cls: string; icon: typeof Info }> = {
-  ok: { cls: 'text-emerald-800', icon: CheckCircle2 },
-  info: { cls: 'border border-sky-200 bg-sky-50 text-sky-900', icon: Info },
+  ok: { cls: 'border border-emerald-200/80 bg-emerald-50/60 text-emerald-900', icon: CheckCircle2 },
+  info: { cls: 'border border-teal-200 bg-teal-50/70 text-teal-900', icon: Info },
   warn: { cls: 'border border-amber-200 bg-amber-50 text-amber-900', icon: AlertTriangle },
   error: { cls: 'border border-red-200 bg-red-50 text-red-900', icon: XCircle },
 };
 
-function StatusBox({ status, onAction }: { status: FriendlyStatus; onAction: (a: StatusAction) => void }) {
+function StatusBox({ status, onAction, onNext }: { status: FriendlyStatus; onAction: (a: StatusAction) => void; onNext?: (tab: 'analysis' | 'weigh' | 'series') => void }) {
   const t = TONE[status.tone];
+  const ok = status.tone === 'ok';
   return (
     <div className="mt-1 space-y-1.5" aria-live="polite" data-testid="calc-status-box">
-      <div role="status" data-testid="calc-status" className={`flex gap-2.5 rounded-md ${status.tone === 'ok' ? 'px-0 py-0.5' : 'px-3 py-2'} ${t.cls}`}>
+      <div role="status" data-testid="calc-status" className={`flex gap-2.5 rounded-lg px-3 py-2 ${t.cls}`}>
         <t.icon size={18} className="mt-0.5 shrink-0" />
         <div className="min-w-0 text-sm">
           <div className="font-semibold">{status.title}</div>
-          {status.detail && status.tone !== 'ok' && <div className="mt-0.5 opacity-90">{status.detail}</div>}
+          {status.detail && <div className="mt-0.5 opacity-90">{status.detail}</div>}
+          {status.why && <div className="mt-0.5 text-[13px] opacity-80" data-status-why>Why: {status.why}</div>}
+          {ok && status.satisfied && status.satisfied.length > 0 && (
+            <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px] text-slate-700" aria-label="Satisfied targets" data-satisfied>
+              {status.satisfied.map((x, i) => (
+                <li key={i} className="flex items-center gap-1">
+                  <Check size={13} className="text-emerald-700" /> {x}
+                </li>
+              ))}
+            </ul>
+          )}
+          {ok && onNext && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-slate-700" data-next-steps>
+              <span className="text-[13px] text-slate-500">Next: Start weighing (above), or</span>
+              <button className="btn !py-1 text-xs" onClick={() => onNext('analysis')}>
+                Check the analysis
+              </button>
+              <button className="btn !py-1 text-xs" onClick={() => onNext('series')}>
+                <Layers size={13} /> Plan a series
+              </button>
+            </div>
+          )}
+          {ok && (
+            <p className="mt-1.5 text-xs text-slate-500" data-solved-disclaimer>
+              A solved recipe means the arithmetic is consistent with your targets and material data. It does not indicate experimental success or chemical safety.
+            </p>
+          )}
           {status.actions.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
               {status.actions.map((a, i) => (
@@ -939,8 +984,11 @@ function AnalysisView({
         <span className="text-indigo-600">model</span> = idealised theoretical prediction under the stated assumptions · <span className="text-amber-700">empirical</span> = uses your empirical parameters ·{' '}
         <span className="text-rose-700">needs experiment</span> = cannot be predicted from the formulation · unmarked values are exact arithmetic from the recipe.
       </div>
-      <ASection title="Key outputs">
+      <ASection title="Interpretation" note="What the recipe means chemically. Exact arithmetic unless marked ideal theory; nothing here is an experimental measurement, and a balanced recipe does not guarantee a successful or safe experiment.">
         <KeyResults f={f} res={res} />
+        <div className="mt-5">
+          <Interpretation f={f} res={res} />
+        </div>
       </ASection>
       {hasRx && (
         <ASection title="Functional-group balance" note="Reactive equivalents per material and per reaction (exact arithmetic from the recipe).">

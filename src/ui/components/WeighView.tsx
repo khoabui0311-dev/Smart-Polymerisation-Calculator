@@ -75,6 +75,15 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
   const am = rec ? actualMasses(basisF, rec, theo) : undefined;
   const actual = basisF.lines.map((_, i) => am?.deviations[i]?.actual);
   const sum = weighingSummary(theo, actual, tol);
+  // The next material to weigh: first one without an actual amount (bench focus).
+  const nextIdx = actual.findIndex((a) => a === undefined);
+  const focusedOnce = useRef(false);
+  useEffect(() => {
+    if (focusedOnce.current || final || nextIdx < 0) return;
+    focusedOnce.current = true;
+    inputs.current[nextIdx]?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const actualAnalysis = sum.complete && rec && am && !am.missing.length ? analyzeMasses(formulationWithActualStocks(basisF, rec), am.masses) : undefined;
   const totalActual = actual.reduce<number>((s, a) => s + (a ?? 0), 0);
   const totalTarget = theo.reduce((s, m) => s + m, 0);
@@ -143,7 +152,7 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
       <div className="flex flex-wrap items-center gap-x-8 gap-y-2" data-weigh-summary>
         <div className="min-w-[14rem] flex-1">
           <div className="h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={sum.total} aria-valuenow={sum.weighed} aria-label="Materials weighed">
-            <div className="h-full bg-teal-600 transition-all" style={{ width: `${(100 * sum.weighed) / Math.max(1, sum.total)}%` }} />
+            <div className="h-full bg-[var(--color-sage)] transition-all" style={{ width: `${(100 * sum.weighed) / Math.max(1, sum.total)}%` }} />
           </div>
         </div>
         <div className="text-sm">
@@ -179,16 +188,20 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
               const d = am?.deviations[i];
               const a = d?.actual;
               const ok = a === undefined ? undefined : !sum.outOfTolerance.includes(i);
+              const isNext = !final && i === nextIdx;
               return (
-                <tr key={l.id} className="border-t border-slate-100">
+                <tr key={l.id} className={`border-t border-slate-100 transition-colors ${isNext ? 'bg-teal-50/70 shadow-[inset_3px_0_0_var(--color-primary)]' : ''}`} data-next={isNext ? '1' : undefined} aria-current={isNext ? 'step' : undefined}>
                   <td className="py-1.5">
                     {a === undefined ? <Circle size={20} className="text-slate-300" aria-label="not weighed" /> : ok ? <CheckCircle2 size={20} className="text-emerald-600" aria-label="within tolerance" /> : <AlertTriangle size={20} className="text-amber-600" aria-label="outside tolerance" />}
                   </td>
                   <td className="py-1.5">
-                    <div className="font-medium text-slate-900">{l.chemical.abbreviation || l.chemical.name}</div>
+                    <div className="flex items-center gap-2 font-medium text-slate-900">
+                      {l.chemical.abbreviation || l.chemical.name}
+                      {isNext && <span className="rounded bg-teal-700 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">Next</span>}
+                    </div>
                     {l.chemical.abbreviation && <div className="text-xs text-slate-500">{l.chemical.name}</div>}
                   </td>
-                  <td className="num py-1.5 text-right font-semibold">{fromBase(theo[i], unit).toFixed(dec)}</td>
+                  <td className={`num py-1.5 text-right font-semibold ${isNext ? 'text-[20px] text-slate-900' : ''}`}>{fromBase(theo[i], unit).toFixed(dec)}</td>
                   <td className="py-1.5 pl-6">
                     <input
                       ref={(el) => {
