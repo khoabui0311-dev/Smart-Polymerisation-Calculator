@@ -334,7 +334,7 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
         items.push(theo(`${tag}mu`, 'Elastically effective junctions μ_e', mu, 'mmol/g', 'Macosko–Miller (ideal)', 'Junctions with ≥ 3 paths to the gel'));
         items.push(theo(`${tag}nu`, 'Elastically active strands ν_e', nu, 'mmol/g', 'Macosko–Miller (ideal)', 'Ideal estimate (loops, dangling ends and entanglements are not counted); NOT an experimentally measured crosslink density'));
         items.push(theo(`${tag}xi`, 'Cycle rank ξ = ν_e − μ_e', mmolPerG(pg.cycleRank, mNet), 'mmol/g', 'Phantom network'));
-        if (nu && nu > 0) items.push(theo(`${tag}Mc`, 'Mc (ideal) = 1/ν_e', 1000 / nu, 'g/mol', 'Ideal network', 'Mass of network per elastically active strand'));
+        if (nu && nu > 0) items.push(theo(`${tag}Mc`, 'Mc (ideal) = 1/ν_e', 1000 / nu, 'g/mol', 'Ideal network', 'Reacted component mass (after theoretical byproduct loss, including sol fraction) per active strand; not directly the mean molecular mass of a gel strand'));
         const rho = f.analysis.networkDensity;
         const T = f.analysis.temperatureK;
         if (rho && nu) {
@@ -414,6 +414,10 @@ function analyzeSelf(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
     items.push(ac !== undefined ? theo('gel', 'Ideal gel conversion α_c = 1/(f_w − 1)', ac, '', 'Flory (A_f)') : { key: 'gel', label: 'Ideal gel point', kind: 'theoretical', model: 'Flory (A_f)', text: 'No gelation (f_w ≤ 2)' });
   }
   sections.push({ title: 'Homo-condensation', items });
+  if (r.conversion !== undefined && !(r.conversion >= 0 && r.conversion <= 1)) {
+    warnings.push('Conversion must be between 0 and 1.');
+    return { reactionId: r.id, name: r.name, model, sections, warnings };
+  }
   if (r.conversion !== undefined && !A.unknown && A.species.length && eq) {
     const p = r.conversion;
     const bonds = (p * eq) / 2;
@@ -428,7 +432,12 @@ function analyzeSelf(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
     } else {
       const pg = macoskoMillerPostGelAA(A.species, p);
       it.push(theo('wsol', 'Ideal sol fraction', pg.solFraction, '', 'Macosko–Miller (ideal)'));
-      if (pg.integerFunctionality) it.push(theo('nu', 'Elastically active strands ν_e', mmolPerG(pg.strands, mass - byMass), 'mmol/g', 'Macosko–Miller (ideal)'));
+      if (pg.integerFunctionality) {
+        const nu = mmolPerG(pg.strands, mass - byMass);
+        it.push(theo('nu', 'Elastically active strands ν_e', nu, 'mmol/g', 'Macosko–Miller (ideal)'));
+        it.push(theo('mu', 'Elastically effective junctions μ_e', mmolPerG(pg.junctions, mass - byMass), 'mmol/g', 'Macosko–Miller (ideal)'));
+        if (nu && nu > 0) it.push(theo('Mc', 'Mc (ideal) = 1/ν_e', 1000 / nu, 'g/mol', 'Ideal network', 'Reacted component mass (after theoretical byproduct loss, including sol fraction) per active strand; not directly the mean molecular mass of a gel strand'));
+      }
     }
     sections.push({ title: `At stated conversion p = ${p}`, items: it });
   }
