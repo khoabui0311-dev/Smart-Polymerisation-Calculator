@@ -328,7 +328,7 @@ export function HomePage() {
       )}
 
       {!hasData ? (
-        <GettingStarted onQuick={quick} onTemplate={fromTemplate} onCreate={open} />
+        <><GettingStarted onQuick={quick} onTemplate={fromTemplate} onCreate={open} /><div className="mt-4 rounded-lg border border-slate-200 bg-white p-3 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-semibold">Already have PolyLab data?</h2><p className="text-xs text-slate-600">Restore your saved material library and research projects from a backup.</p></div><button className="btn" onClick={()=>navigate({page:'settings'})}>Restore research data…</button></div></>
       ) : (
         <>
           {!q && scope === 'all' && recent.length > 0 && (
