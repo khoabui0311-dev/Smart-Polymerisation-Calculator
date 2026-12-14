@@ -75,7 +75,8 @@ export function targetInfo(c: Constraint, f: Formulation): TargetInfo {
     c.numQuantity === 'mass' &&
     c.denQuantity === 'mass'
   ) {
-    return { kind: 'solids', label: 'Solids content', value: c.value, unit: 'wt%', text: `Solids content: ${String(+c.value.toPrecision(6))} wt%` };
+    const label=f.lines.some(l=>l.processingFate==='retained_liquid')?'Matrix precursor content':'Solids content';
+    return { kind: 'solids', label, value: c.value, unit: 'wt%', text: `${label}: ${String(+c.value.toPrecision(6))} wt%` };
   }
   // Share of one network (IPN subsystem) in a basis, e.g. 80 wt% of the retained dry material
   if (c.type === 'ratio' && c.scale === 'percent' && c.num.type === 'reaction' && c.den.type === 'basis' && c.numQuantity === c.denQuantity && !c.label) {
