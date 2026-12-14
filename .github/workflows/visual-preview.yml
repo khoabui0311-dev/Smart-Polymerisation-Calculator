@@ -1,7 +1,7 @@
 name: Visual preview validation
 on:
   push:
-    branches: ['chatgpt/visual-*']
+    branches: ['chatgpt/visual-*', 'chatgpt/builder-v2']
   workflow_dispatch:
 concurrency:
   group: visual-preview-${{ github.ref }}
@@ -48,6 +48,7 @@ jobs:
           if-no-files-found: error
 
   windows:
+    if: github.ref != 'refs/heads/chatgpt/builder-v2'
     needs: preview
     runs-on: windows-latest
     timeout-minutes: 60
