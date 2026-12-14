@@ -904,7 +904,8 @@ function KeyResults({ f, res }: { f: Formulation; res: CalculationResult }) {
       if (fn?.value !== undefined && Number.isFinite(fn.value)) items.push({label: `Average functionality${f.reactions.length > 1 ? ` · ${r.name}` : ''}`, value: formatSig(fn.value,4), sub:'Molecule-number average · reactive species'});
     }
   }
-  if (ev.totals.solvent > 1e-12) items.push({ label: 'Dry solids', value: `${((ev.totals.solids / ev.totals.total) * 100).toFixed(2)} wt%`, sub: `${ev.totals.solids.toFixed(dec)} g solids` });
+  if (ev.totals.solvent > 1e-12) items.push({ label: ev.totals.retainedLiquid > 0 ? 'Matrix precursor fraction' : 'Dry solids', value: `${((ev.totals.solids / ev.totals.total) * 100).toFixed(2)} wt%`, sub: `${ev.totals.solids.toFixed(dec)} g ${ev.totals.retainedLiquid > 0 ? 'matrix' : 'solids'}` });
+  if(ev.totals.retainedLiquid > 0 && Number.isFinite(ev.totals.retained) && ev.totals.retained > 0) items.push({label:'Designated liquid in final material',value:`${(100*ev.totals.retainedLiquid/ev.totals.retained).toFixed(2)} wt%`,sub:`${ev.totals.retainedLiquid.toFixed(dec)} g retained liquid`});
   if (f.reactions.every((r) => r.config.modelId === 'none')) {
     const reg = groupRegistry(db.customGroups);
     const groups = [...new Set(f.lines.flatMap((l) => l.chemical.groups.map((g) => g.group)))];
@@ -1032,7 +1033,7 @@ function AnalysisView({
       <ASection title="Composition and mass balance">
         {res.composition && res.composition.length > 0 && <ResultList sections={res.composition} sig={sig} />}
         <p className="mt-2 text-sm text-slate-600">
-          Mass balance: Σ materials = {mb.sumLines.toFixed(6)} g; solids + volatile = {mb.solidsPlusSolvent.toFixed(6)} g ({mb.ok ? 'closed' : 'NOT closed'}).
+          Mass balance: Σ materials = {mb.sumLines.toFixed(6)} g; matrix + removed solvent + designated retained liquid = {mb.accountedMass.toFixed(6)} g ({mb.ok ? 'closed' : 'NOT closed'}).
         </p>
       </ASection>
       {hasRx && (
@@ -1183,7 +1184,7 @@ function Traceability({ f, res }: { f: Formulation; res: CalculationResult }) {
           </div>
           {res.evaluation && (
             <p className="text-slate-500">
-              Mass balance: Σ lines = {res.evaluation.massBalance.sumLines.toFixed(9)} g; solids + solvent = {res.evaluation.massBalance.solidsPlusSolvent.toFixed(9)} g ({res.evaluation.massBalance.ok ? 'closed' : 'NOT closed'}).
+              Mass balance: Σ lines = {res.evaluation.massBalance.sumLines.toFixed(9)} g; matrix + removed solvent + designated retained liquid = {res.evaluation.massBalance.accountedMass.toFixed(9)} g ({res.evaluation.massBalance.ok ? 'closed' : 'NOT closed'}).
             </p>
           )}
         </div>
