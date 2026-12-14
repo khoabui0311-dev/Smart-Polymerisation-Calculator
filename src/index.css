@@ -169,7 +169,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   padding: 10px 14px;
 }
 .workspace-resume-secondary:hover { border-color: #84b5a7; background: #f9fcfb; }
-.workspace-resume-secondary > span:nth-child(2) { color: #526170; }
+.workspace-resume-secondary > span:nth-child(2) { color: #455361; opacity: 1; }
+.workspace-resume-secondary .opacity-80 { opacity: 1; color: #526170; }
 .workspace-resume-primary:focus-visible { outline: 2px solid #276356; outline-offset: 3px; }
 @media (min-width: 1024px) {
   .workspace-resume-primary { min-height: 100%; }
