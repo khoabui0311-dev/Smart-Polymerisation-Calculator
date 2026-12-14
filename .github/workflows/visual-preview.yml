@@ -3,6 +3,9 @@ on:
   push:
     branches: ['chatgpt/visual-*']
   workflow_dispatch:
+concurrency:
+  group: visual-preview-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
