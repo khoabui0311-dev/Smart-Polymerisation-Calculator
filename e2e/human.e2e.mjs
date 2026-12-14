@@ -353,6 +353,41 @@ try {
     await page.setViewportSize({width:1366,height:768});
   });
 
+  await step('WP1: create, change basis, edit and remove composition ratio without leaving Builder', async () => {
+    await home();
+    await page.getByRole('button',{name:'Quick calculation',exact:true}).click();
+    await page.getByRole('button',{name:'Builder',exact:true}).click();
+    await addMaterial('DGEBA');
+    await addMaterial('IPDA');
+    await page.getByRole('button',{name:'Add target',exact:true}).click();
+    await page.getByRole('menuitem',{name:'Composition ratio (molar / functional group / mass)',exact:true}).click();
+    const d = page.getByRole('dialog',{name:'Add composition ratio'});
+    await d.getByLabel('Ratio basis').selectOption('mass');
+    await d.locator('#ratio-left').selectOption({index:1});
+    await d.locator('#ratio-right').selectOption({index:2});
+    await d.getByLabel('Composition ratio numerator').fill('2');
+    await d.getByRole('button',{name:'Apply',exact:true}).click();
+    const target = page.locator('[data-target-row]').filter({hasText:'(mass ratio)'});
+    await target.waitFor();
+    await target.getByRole('button',{name:'Edit target',exact:true}).click();
+    const edit = page.getByRole('dialog',{name:'Edit composition ratio'});
+    assert.equal(await edit.getByLabel('Composition ratio numerator').inputValue(),'2');
+    await edit.getByLabel('Ratio basis').selectOption('group');
+    await edit.getByLabel('Numerator functional group').selectOption({index:1});
+    await edit.getByLabel('Denominator functional group').selectOption({index:1});
+    await edit.getByLabel('Composition ratio numerator').fill('3');
+    await shot('wp1-functional-group-ratio');
+    await edit.getByRole('button',{name:'Apply',exact:true}).click();
+    const group = page.locator('[data-target-row]').filter({hasText:'functional-group molar ratio'});
+    await group.waitFor();
+    assert.equal(await target.count(),0,'edit replaces the old target');
+    await shot('wp1-target-summary');
+    await group.getByRole('button',{name:/Remove /}).click();
+    assert.equal(await group.count(),0);
+    await page.getByRole('button',{name:'Undo',exact:true}).click();
+    await group.waitFor();
+  });
+
   await step('reduced motion: animations are disabled when the user asks for it', async () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const d = await page.evaluate(() => {
