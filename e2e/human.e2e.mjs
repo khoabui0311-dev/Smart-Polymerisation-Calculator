@@ -161,6 +161,17 @@ try {
     assert.match(it, /N–H limiting, Epoxide in 11\.1 % excess/);
     assert.match(it, /ideal theory/);
     assert.match(await page.locator('[data-gel-text]').first().innerText(), /Gelation predicted at 0\.\d+ conversion/);
+    assert.match(await page.locator('[data-gel-text]').first().innerText(), /may differ in either direction/);
+    const compositionBars = await page.locator('[data-composition-bars] [role="listitem"]').evaluateAll((items) =>
+      items.map((item) => ({
+        percent: Number(item.textContent.match(/([\d.]+) wt%/)?.[1]),
+        width: parseFloat(item.querySelector('span[style*="width"]')?.style.width ?? ''),
+      }))
+    );
+    assert.ok(compositionBars.length > 0);
+    for (const { percent, width } of compositionBars) {
+      assert.ok(Number.isFinite(percent) && Math.abs(percent - width) <= 0.006, `bar ${width}% must match composition ${percent}%`);
+    }
     await axe('analysis interpretation');
     await shot('p2-analysis-interpretation');
   });
@@ -199,7 +210,7 @@ try {
     const flow = await page.locator('[data-mass-flow]').innerText();
     assert.match(flow, /Weighed in total \(precursors\)/);
     assert.match(flow, /reaction byproduct removed/);
-    assert.match(await page.locator('[data-composition-bars]').innerText(), /Basis: wt% of the total formulation as weighed/);
+    assert.match(await page.locator('[data-composition-bars]').innerText(), /Basis: wt% of total mass as weighed/);
     await shot('p4-ipn-analysis');
   });
 
