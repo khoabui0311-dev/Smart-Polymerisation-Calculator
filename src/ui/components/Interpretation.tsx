@@ -49,8 +49,8 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
         const labB = m.sideB?.label ?? 'B';
         const excessPct = step && st.eqA! > 0 && st.eqB! > 0 ? (100 * Math.max(st.eqA!, st.eqB!)) / Math.min(st.eqA!, st.eqB!) - 100 : undefined;
         return (
-          <div key={ra.reactionId} className="analysis-reaction-summary grid gap-5 lg:grid-cols-2" data-interpret-reaction>
-            <div>
+          <div key={ra.reactionId} className="analysis-reaction-summary grid gap-4" data-interpret-reaction>
+            <div className="analysis-group-balance">
               <h3 className="mb-2 text-sm font-semibold text-slate-900">
                 {blocks.length > 1 ? `${r!.name} — ` : ''}Functional-group balance
               </h3>
@@ -81,8 +81,9 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
                 <p className="text-sm text-slate-600">{m.mechanism === 'step' ? 'Both reactive groups are needed for a balance.' : `${m.name}: chain/addition mechanism — see the predictions below.`}</p>
               )}
             </div>
-            <div>
-              <h3 className="mb-2 text-base font-semibold text-slate-900">{['living','chain','catalog'].includes(m.mechanism) ? 'Polymerization parameters' : 'Critical gel conversion'} <span className="ml-1 text-xs font-normal text-slate-600">Ideal theory</span></h3>
+            <div className="analysis-primary-parameters">
+              {blocks.length > 1 && <p className="mb-1 text-xs font-medium text-slate-600">{r!.name} · {m.name}</p>}
+              <h3 className="mb-2 text-base font-semibold text-slate-900">{['living','chain','catalog'].includes(m.mechanism) ? 'Polymerization parameters' : 'Critical gel conversion'} <span className="ml-1 text-xs font-normal text-slate-600">{['living','chain','catalog'].includes(m.mechanism) ? 'Recipe & model' : 'Ideal theory'}</span></h3>
               {(() => {
                 const items = ra.sections.flatMap(section => section.items);
                 const car = items.find(x => x.key === 'carGel');
@@ -101,10 +102,10 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
                   <div className="gel-key-grid" data-gel-models>
                     {models.map(model => {
                       const valid = model.value !== undefined && Number.isFinite(model.value) && model.value >= 0 && model.value <= 1;
-                      return <div key={model.name} className="gel-key-card">
+                      return <div key={model.name} className={`gel-key-card ${model.name.startsWith('Carothers') ? 'gel-carothers' : 'gel-flory'}`}>
                         <span className="text-sm font-medium text-slate-700">{model.name}</span>
                         <strong className="num text-2xl text-slate-900">{valid ? (100 * model.value!).toFixed(2) + '%' : '—'}</strong>
-                        {valid ? <div className="h-2 rounded-full bg-slate-200" aria-hidden="true"><div className="h-2 rounded-full" style={{width: (100 * model.value!) + '%', background: model.name.startsWith('Carothers') ? '#96521b' : '#23568f'}}/></div> : <p className="text-xs text-slate-600">{model.reason ?? 'Not available for this formulation.'}</p>}
+                        {valid ? <><div className="h-2 rounded-full bg-slate-200" aria-hidden="true"><div className="h-2 rounded-full" style={{width: (100 * model.value!) + '%', background: model.name.startsWith('Carothers') ? '#96521b' : '#23568f'}}/></div><span className="text-xs text-slate-600">{model.name.startsWith('Carothers') ? 'Number-average mean-field criterion' : model.name === 'Flory–Stockmayer' ? 'Statistical branching model' : 'Ideal model prediction'}</span></> : <p className="text-xs text-slate-600">{model.reason ?? 'Not available for this formulation.'}</p>}
                       </div>;
                     })}
                   </div>
