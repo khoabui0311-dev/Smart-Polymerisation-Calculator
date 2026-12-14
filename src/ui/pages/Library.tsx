@@ -7,6 +7,7 @@ import type { Chemical, ChemicalCategory, ChemicalKind, GroupEntry } from '../..
 import { groupRegistry, industrial, REACTION_MODELS, uid, nowIso, formatSig } from '../../engine';
 import { tryMolarMass } from '../../engine/formula';
 import { newMaterialLot, materialGradeId } from '../../engine/materialLots';
+import { materialMatches, groupMaterialGrades } from '../materialSearch';
 import { Modal, NumberField, TextField, Hint, PageHeader, Empty, Popover, MenuItem } from '../components/ui';
 
 export const CATEGORIES: { id: ChemicalCategory; label: string }[] = [
@@ -43,7 +44,9 @@ export function LibraryPage() {
   const [cat, setCat] = useState<string>('all');
   const [view, setView] = useState<'all' | 'favorites' | 'recent'>('all');
   const [editing, setEditing] = useState<Chemical | null>(null);
-  const [gradeFilter,setGradeFilter] = useState<string>();
+  const [groupFilters,setGroupFilters] = useState<string[]>([]);
+  const [browseBy,setBrowseBy] = useState<'type'|'group'>('type');
+  const [selectedId,setSelectedId] = useState<string>();
   const [addingLot,setAddingLot] = useState(false);
   const [msg, setMsg] = useState<string>();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -59,13 +62,19 @@ export function LibraryPage() {
   const s = q.trim().toLowerCase();
   let list = db.library.filter(
     (c) =>
-      (!gradeFilter || materialGradeId(c) === gradeFilter) &&
       (cat === 'all' || c.category === cat) &&
       (view !== 'favorites' || favs.includes(c.id)) &&
       (view !== 'recent' || recent.includes(c.id)) &&
-      (!s || [c.name, c.abbreviation, c.cas, c.formula, catLabel(c.category), c.supplier, c.lot].some((x) => x?.toLowerCase().includes(s))),
+      materialMatches(c,s,reg,catLabel(c.category),groupFilters),
   );
   if (view === 'recent') list = [...list].sort((a, b) => recent.indexOf(a.id) - recent.indexOf(b.id));
+  else list = [...list].sort((a,b)=>(a.abbreviation || a.name).localeCompare(b.abbreviation || b.name));
+  const grades = groupMaterialGrades(list);
+  const allGrades = groupMaterialGrades(db.library);
+  const selected = list.find(c=>c.id===selectedId) ?? list[0];
+  const selectedGrade = selected ? grades.find(g=>g.id===materialGradeId(selected)) : undefined;
+  const presentGroups = [...new Set(db.library.flatMap(c=>c.groups.map(g=>g.group)))].sort((a,b)=>(reg.get(a)?.name??a).localeCompare(reg.get(b)?.name??b));
+  const resetFilters = () => {setQ('');setCat('all');setGroupFilters([]);setView('all')};
 
   const importCsv = async (file: File) => {
     const r = chemicalsFromRows(parseCSV(await file.text()), new Set(reg.keys()));
@@ -74,7 +83,7 @@ export function LibraryPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[1180px] px-4 pb-20 pt-8 sm:px-8">
+    <div className="mx-auto max-w-[1440px] px-4 pb-20 pt-6 sm:px-8">
       <PageHeader
         title="Materials"
         subtitle="Global library of materials and their properties. Each formulation keeps its own copy, so editing an entry here never changes a saved formulation."
@@ -114,7 +123,7 @@ export function LibraryPage() {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative">
           <Search size={15} className="absolute left-2.5 top-2.5 text-slate-500" />
-          <input className="field w-72 pl-8" placeholder="Search name, abbreviation, CAS, type…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search library" autoFocus />
+          <input className="field w-72 pl-8" placeholder="Search name, CAS, group, supplier, lot…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search library" autoFocus />
         </div>
         <div className="flex rounded-md bg-slate-100 p-0.5 text-sm" role="tablist">
           {(
@@ -129,70 +138,69 @@ export function LibraryPage() {
             </button>
           ))}
         </div>
-        <select className="field w-44" value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Type filter">
-          <option value="all">All types</option>
-          {CATEGORIES.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.label}
-            </option>
-          ))}
-        </select>
+        {(q || cat!=='all' || groupFilters.length>0 || view!=='all') && <button className="btn" onClick={resetFilters}>Clear filters</button>}
       </div>
-      {gradeFilter && <div className="mb-3 flex items-center gap-2 text-sm"><span>Showing records of one commercial grade</span><button className="btn" onClick={()=>setGradeFilter(undefined)}>Show all materials</button></div>}
-      {list.length === 0 ? (
-        <Empty>{view === 'favorites' ? 'No favourites yet — click the star next to a material.' : view === 'recent' ? 'Materials used in your formulations appear here.' : 'No materials match.'}</Empty>
-      ) : (
-        <div className="relative overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b border-slate-200">
-              <tr>
-                <th className="th w-8"><span className="sr-only">Favourite</span></th>
-                <th className="th">Name</th>
-                <th className="th">Type</th>
-                <th className="th text-right">M (g/mol)</th>
-                <th className="th text-right">ρ (g/mL)</th>
-                <th className="th">Functional groups</th>
-                <th className="th"><span className="sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {list.map((c) => (
-                <tr key={c.id} className="group hover:bg-slate-50">
-                  <td className="td">
-                    <button className={favs.includes(c.id) ? 'text-amber-500' : 'text-slate-300 hover:text-slate-500'} onClick={() => toggleFav(c.id)} aria-label={favs.includes(c.id) ? `Remove ${c.name} from favourites` : `Add ${c.name} to favourites`} aria-pressed={favs.includes(c.id)}>
-                      <Star size={15} fill={favs.includes(c.id) ? 'currentColor' : 'none'} />
-                    </button>
-                  </td>
-                  <td className="td">
-                    <button className="text-left" onClick={() => setEditing(structuredClone(c))}>
-                      <span className="font-medium text-slate-900">{c.abbreviation || c.name}</span>
-                      {c.abbreviation && <span className="ml-2 text-slate-500">{c.name}</span>}
-                      {c.cas && <span className="ml-2 text-xs text-slate-500">{c.cas}</span>}
-                      {(c.supplier || c.lot) && <span className="block text-xs text-slate-600">{[c.supplier,c.lot ? `Lot ${c.lot}` : "Lot not specified"].filter(Boolean).join(" · ")} · Purity {c.purity === undefined ? "unknown" : c.purity+"%"}</span>}
-                    </button>
-                  </td>
-                  <td className="td text-slate-600">{catLabel(c.category)}{db.library.filter(x=>materialGradeId(x)===materialGradeId(c)).length>1 && <button className="block text-xs text-teal-800 hover:underline" onClick={()=>{setGradeFilter(materialGradeId(c));setQ("");setCat("all");setView("all")}}>View {db.library.filter(x=>materialGradeId(x)===materialGradeId(c)).length} grade records</button>}</td>
-                  <td className="td num text-right">{c.mn ? `Mn ${formatSig(c.mn, 5)}` : c.mw ? formatSig(c.mw, 6) : <span className="text-amber-700">unknown</span>}</td>
-                  <td className="td num text-right">{c.density ?? <span className="text-slate-500">—</span>}</td>
-                  <td className="td text-slate-600">{groupSummary(c, reg) || <span className="text-slate-500">—</span>}</td>
-                  <td className="td whitespace-nowrap text-right">
-                    <button className="btn-ghost" title="Edit" aria-label={`Edit ${c.name}`} onClick={() => setEditing(structuredClone(c))}>
-                      <Pencil size={15} />
-                    </button>
-                    <button className="btn-ghost" title="Duplicate material" aria-label={`Duplicate ${c.name}`} onClick={() => setEditing({ ...structuredClone(c), id: uid('chem'), name: `${c.name} (copy)`, gradeId: undefined, lot: undefined, builtin: false, revision: 1 })}>
-                      <Copy size={15} />
-                    </button>
-                    <button className="btn-ghost text-teal-800" title="Add a new lot" aria-label={`Add new lot of ${c.name}`} onClick={()=>{setAddingLot(true);setEditing(newMaterialLot(c,uid("chem"),nowIso()))}}>+ Lot</button>
-                    <button className="btn-ghost text-red-600" title="Delete" aria-label={`Delete ${c.name}`} onClick={() => confirm(`Delete "${c.name}" from the library? Formulations keep their own copy.`) && deleteChemical(c.id)}>
-                      <Trash2 size={15} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <div className="grid gap-3 items-start lg:grid-cols-[190px_minmax(250px,1fr)_minmax(290px,0.95fr)]">
+        <aside className="surface rounded-lg border border-slate-200 p-3" aria-label="Material categories">
+          <div className="mb-2 flex gap-1">
+            <button className={browseBy==='type'?'btn-primary text-xs':'btn text-xs'} aria-pressed={browseBy==='type'} onClick={()=>setBrowseBy('type')}>Types</button>
+            <button className={browseBy==='group'?'btn-primary text-xs':'btn text-xs'} aria-pressed={browseBy==='group'} onClick={()=>setBrowseBy('group')}>Groups</button>
+          </div>
+          {browseBy==='type' ? <nav className="space-y-1" aria-label="Material types">
+            <button className={'w-full rounded px-2 py-1.5 text-left text-sm '+(cat==='all'?'bg-slate-100 font-semibold':'hover:bg-slate-50')} aria-pressed={cat==='all'} onClick={()=>setCat('all')}>All types</button>
+            {CATEGORIES.filter(c=>db.library.some(x=>x.category===c.id)).map(c=><button key={c.id} className={'flex w-full items-center justify-between gap-1 rounded px-2 py-1.5 text-left text-sm '+(cat===c.id?'bg-slate-100 font-semibold':'hover:bg-slate-50')} aria-pressed={cat===c.id} onClick={()=>setCat(c.id)}>{c.label}<span className="text-xs text-slate-600">{groupMaterialGrades(db.library.filter(x=>x.category===c.id)).length}</span></button>)}
+          </nav> : <div className="space-y-2 max-h-[55vh] overflow-y-auto" role="group" aria-label="Functional group filters">
+            <p className="text-xs text-slate-600">Match all selected groups on the same record.</p>
+            {presentGroups.map(id=><label key={id} className="flex items-start gap-2 text-sm"><input type="checkbox" checked={groupFilters.includes(id)} onChange={e=>setGroupFilters(old=>e.target.checked?[...old,id]:old.filter(g=>g!==id))}/>{reg.get(id)?.name??id}</label>)}
+          </div>}
+        </aside>
+        <section className="surface rounded-lg border border-slate-200 p-3 min-w-0" aria-label="Matching material grades">
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <h2 className="text-sm font-semibold">Materials</h2><span className="text-xs text-slate-600">{grades.length} grades · {list.length} records</span>
+            {cat!=='all' && <button className="btn text-xs" onClick={()=>setCat('all')}>{catLabel(cat)} ×</button>}
+            {groupFilters.map(id=><button key={id} className="btn text-xs" onClick={()=>setGroupFilters(old=>old.filter(g=>g!==id))}>{reg.get(id)?.symbol??id} ×</button>)}
+          </div>
+          {!grades.length ? <Empty>No materials match. Change or clear the filters.</Empty> : <div className="divide-y divide-slate-100 max-h-[62vh] overflow-y-auto" aria-label="Material grades">
+            {grades.map(g=>{
+              const c=g.records.find(x=>x.id===selected?.id)??g.records[0];
+              const count=allGrades.find(x=>x.id===g.id)?.records.length??g.records.length;
+              return <div key={g.id} data-material-grade={g.id} className={'flex items-start gap-2 rounded px-2 py-2 '+(selectedGrade?.id===g.id?'bg-slate-100':'hover:bg-slate-50')}>
+                <button className="min-w-0 flex-1 text-left" aria-pressed={selectedGrade?.id===g.id} onClick={()=>setSelectedId(c.id)}>
+                  <span className="block font-medium text-slate-900">{c.abbreviation || c.name}</span>
+                  {c.abbreviation && <span className="block text-xs text-slate-600">{c.name}</span>}
+                  <span className="block text-xs text-slate-600">{[catLabel(c.category),c.supplier,count>1?count+' grade records':c.lot?'Lot '+c.lot:undefined].filter(Boolean).join(' · ')}</span>
+                  <span className="flex flex-wrap gap-1 mt-1">{c.groups.map(gr=><span key={gr.group} className="rounded border border-slate-200 bg-white px-1.5 text-xs text-slate-700">{reg.get(gr.group)?.symbol??gr.group}</span>)}</span>
+                </button>
+                <button className={favs.includes(c.id)?'text-amber-700':'text-slate-500 hover:text-slate-700'} onClick={()=>toggleFav(c.id)} aria-label={favs.includes(c.id)?`Remove ${c.name} from favourites`:`Add ${c.name} to favourites`} aria-pressed={favs.includes(c.id)}><Star size={16} fill={favs.includes(c.id)?'currentColor':'none'}/></button>
+              </div>;
+            })}
+          </div>}
+        </section>
+        {selected && selectedGrade && <section className="surface rounded-lg border border-slate-200 p-4 min-w-0 space-y-3" aria-label="Material details">
+          <div><h2 className="text-lg font-semibold break-words">{selected.abbreviation||selected.name}</h2><p className="text-sm text-slate-600 break-words">{selected.name}</p><p className="text-xs text-slate-600">{[catLabel(selected.category),selected.cas?'CAS '+selected.cas:undefined,selected.supplier].filter(Boolean).join(' · ')}</p></div>
+          <div className="border-t border-slate-200 pt-2">
+            <label className="block text-sm font-medium">Grade record / lot
+              <select className="field mt-1 w-full" value={selected.id} onChange={e=>setSelectedId(e.target.value)}>
+                {selectedGrade.records.map(c=><option key={c.id} value={c.id}>{c.lot?'Lot '+c.lot:'Lot not specified'} · {c.purity===undefined?'purity unknown':c.purity+'% purity'} · rev {c.revision}</option>)}
+              </select>
+            </label>
+            <p className="mt-1 text-xs text-slate-600">{selectedGrade.records.length} matching records. Properties below belong to the selected record.</p>
+          </div>
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <div><p className="text-xs text-slate-600">Molar mass</p>{selected.mn!==undefined?'Mn '+formatSig(selected.mn,5):selected.mw!==undefined?formatSig(selected.mw,6):'Unknown'}{selected.mn!==undefined||selected.mw!==undefined?' g/mol':''}</div>
+            <div><p className="text-xs text-slate-600">Purity</p>{selected.purity===undefined?'Unknown':selected.purity+'%'}</div>
+            <div><p className="text-xs text-slate-600">Density</p>{selected.density===undefined?'Unknown':selected.density+' g/mL'}</div>
+            <div><p className="text-xs text-slate-600">Solids content</p>{selected.solidsContent===undefined?'Not specified':selected.solidsContent+'%'}</div>
+          </div>
+          <div className="border-t border-slate-200 pt-2"><h3 className="text-sm font-medium">Functional groups / equivalents</h3><p className="text-sm text-slate-700 break-words">{groupSummary(selected,reg)||'No groups specified'}</p></div>
+          <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-3">
+            <button className="btn-primary" aria-label={'Edit '+selected.name} onClick={()=>setEditing(structuredClone(selected))}><Pencil size={14}/> Edit material</button>
+            <button className="btn" aria-label={'Add new lot of '+selected.name} onClick={()=>{setAddingLot(true);setEditing(newMaterialLot(selected,uid('chem'),nowIso()))}}>+ Lot</button>
+            <button className="btn" aria-label={'Duplicate '+selected.name} onClick={()=>setEditing({...structuredClone(selected),id:uid('chem'),name:selected.name+' (copy)',gradeId:undefined,lot:undefined,builtin:false,revision:1})}><Copy size={14}/> Duplicate</button>
+            <button className="btn text-red-700" aria-label={'Delete '+selected.name} onClick={()=>confirm(`Delete "${selected.name}" from the library? Formulations keep their own copy.`)&&deleteChemical(selected.id)}><Trash2 size={14}/> Delete record</button>
+          </div>
+        </section>}
+      </div>
       {editing && (
         <ChemicalEditor
           chemical={editing}
@@ -201,6 +209,7 @@ export function LibraryPage() {
           onCancel={() => {setEditing(null);setAddingLot(false)}}
           onSave={(c) => {
             upsertChemical(c);
+            setSelectedId(c.id);
             setEditing(null);setAddingLot(false);
           }}
         />
