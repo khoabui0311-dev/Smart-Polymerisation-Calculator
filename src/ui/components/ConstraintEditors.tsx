@@ -136,7 +136,7 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
             </select>
           </div>
         )}
-        {kind === 'retainedwt' && <div className="space-y-2"><div className="flex items-center gap-2"><NumberField value={p.value} onCommit={v=>set({value:v})} min={0} autoFocus ariaLabel="Weight percent of final retained material"/><span className="text-sm">wt% of final retained material</span></div><Hint>Uses the retained fraction, not the as-weighed mass. Requires stated byproduct extent where relevant.</Hint></div>}
+        {kind === 'retainedwt' && <div className="space-y-2"><div className="flex items-center gap-2"><NumberField value={p.value} onCommit={v=>set({value:v})} min={0} autoFocus ariaLabel="Weight percent of final retained material"/><span className="text-sm">wt% of final retained material</span></div><Hint>Uses the retained mass of the dispensed line, including any retained carrier, not the as-weighed mass or pure-solute mass. Requires stated byproduct extent where relevant.</Hint></div>}
         {kind === 'phr' && (
           <div className="flex items-center gap-2">
             <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="phr" />
