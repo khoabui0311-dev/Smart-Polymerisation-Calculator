@@ -50,6 +50,8 @@ export interface LineCoefficients {
   rx: Record<string, ReactionCoefficients>;
   /** g of byproduct removed per g dispensed at the stated extents (retained-mass basis). */
   removedByproductPerGram?: number;
+  /** Explicitly retained liquid portion, separate from matrix solids and removed solvent. */
+  retainedLiquidFraction: number;
   basis: Record<Basis, number>;
   soluteIn: Record<Basis, boolean>;
   isReactive: boolean;
@@ -263,27 +265,31 @@ export function computeLineCoefficients(f: Formulation, ctx: CoefficientContext 
     }
 
     // Calculation bases
-    const volatileChem = line.role === 'solvent' || (chem.volatile ?? chem.category === 'solvent');
+    const fate = line.processingFate;
+    if (fate && !['solvent','additive'].includes(line.role)) issues.push(`Processing fate of "${chem.name}" requires solvent or additive role.`);
+    const retainedLiquid = fate === 'retained_liquid';
+    const volatileChem = fate === 'removed' || (!retainedLiquid && (line.role === 'solvent' || (chem.volatile ?? chem.category === 'solvent')));
     const carrier = materialFraction * (1 - solidsContent);
     const stockSolvent = 1 - materialFraction;
     const solventFrac = (volatileChem ? materialFraction : carrier) + (stockVolatile ? stockSolvent : 0);
-    const solidsFrac = 1 - solventFrac;
+    const retainedLiquidFraction = retainedLiquid ? materialFraction - carrier : 0;
+    const solidsFrac = 1 - solventFrac - retainedLiquidFraction;
     const inResin = resinIds ? resinIds.includes(line.id) : line.role === 'reactive' || line.role === 'polymer';
-    const nonVolatileMaterial = volatileChem ? 0 : materialFraction - carrier;
+    const nonVolatileMaterial = volatileChem || retainedLiquid ? 0 : materialFraction - carrier;
     const basis: Record<Basis, number> = {
       total: 1,
       solvent: solventFrac,
       solids: solidsFrac,
       reactive: line.role === 'reactive' ? nonVolatileMaterial : 0,
       resin: inResin ? nonVolatileMaterial : 0,
-      retained: removedUnknown ? NaN : solidsFrac - removed,
+      retained: removedUnknown ? NaN : solidsFrac + retainedLiquidFraction - removed,
     };
     const soluteIn: Record<Basis, boolean> = {
       total: true,
       solvent: volatileChem,
-      solids: !volatileChem,
+      solids: !volatileChem && !retainedLiquid,
       reactive: line.role === 'reactive' && !volatileChem,
-      resin: inResin && !volatileChem,
+      resin: inResin && !volatileChem && !retainedLiquid,
       retained: !volatileChem,
     };
     if (purityAssumed && (line.role === 'reactive' || line.role === 'control_agent' || line.role === 'catalyst' || line.role === 'initiator')) {
@@ -303,6 +309,7 @@ export function computeLineCoefficients(f: Formulation, ctx: CoefficientContext 
       mLPerGram,
       rx,
       removedByproductPerGram: removedUnknown ? undefined : removed,
+      retainedLiquidFraction,
       basis,
       soluteIn,
       isReactive: line.role === 'reactive',
