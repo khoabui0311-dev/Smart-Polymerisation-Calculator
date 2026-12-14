@@ -216,6 +216,32 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title }: { chemical
   const formulaM = tryMolarMass(c.formula);
   const M = c.mn ?? c.mw;
   const [conv, setConv] = useState<{ i: number; kind: string; value?: number } | null>(null);
+  const [industrialKind, setIndustrialKind] = useState('EEW');
+  const [industrialValue, setIndustrialValue] = useState('');
+  const [industrialBasis, setIndustrialBasis] = useState<'as_supplied' | 'active'>('as_supplied');
+  const [industrialSource, setIndustrialSource] = useState('');
+  const industrialN = Number(industrialValue.trim().replace(',', '.'));
+  const industrialOK = industrialValue.trim() !== '' && Number.isFinite(industrialN) && industrialN > 0 && (industrialKind !== 'NCO' || industrialN <= 100);
+  const industrialEW = !industrialOK ? undefined : industrialKind === 'OH' || industrialKind === 'acid' ? industrial.ewFromKohValue(industrialN) : industrialKind === 'NCO' ? industrial.ewFromNcoPercent(industrialN) : industrialN;
+  const industrialGroup = industrialKind === 'EEW' ? 'epoxide' : industrialKind === 'OH' ? 'hydroxyl' : industrialKind === 'acid' ? 'carboxylic_acid' : 'isocyanate';
+  const industrialExisting = industrialKind === 'AHEW' ? c.ahew !== undefined : c.groups.some(g => g.group === industrialGroup && g.ew !== undefined);
+  const applyIndustrial = () => {
+    if (industrialEW === undefined) return;
+    if (industrialExisting && !confirm('Replace the existing equivalent weight for this property?')) return;
+    const source = [industrialKind + ' ' + industrialValue + (industrialKind === 'OH' || industrialKind === 'acid' ? ' mg KOH/g' : industrialKind === 'NCO' ? ' % w/w' : ' g/eq'), industrialSource.trim()].filter(Boolean).join(' · ');
+    if (industrialKind === 'AHEW') {
+      setC(old => ({ ...old, ahew: industrialEW, propertySource: [old.propertySource, source + ' (as supplied)'].filter(Boolean).join('; ') }));
+    } else {
+      setC(old => {
+        const previous = old.groups.find(g => g.group === industrialGroup);
+        const entry: GroupEntry = { ...previous, group: industrialGroup, ew: industrialEW, ewBasis: industrialBasis, ewSource: source };
+        return { ...old, groups: previous ? old.groups.map(g => g.group === industrialGroup ? entry : g) : [...old.groups, entry] };
+      });
+      setShowGroups(true); setGroupDetail(true);
+    }
+    setIndustrialValue('');
+  };
+
   const valid = c.name.trim().length > 0;
   const stepModels = REACTION_MODELS.filter((m) => m.mechanism === 'step' && !m.custom);
   const funcPreview = stepModels
@@ -333,6 +359,21 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title }: { chemical
         </div>
       </div>
 
+      <details className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3" open={!chemical.name && chemical.kind === 'mixture' ? true : undefined}>
+        <summary className="cursor-pointer font-semibold text-slate-900">Industrial / supplier data — no molecular weight required</summary>
+        <p className="my-2 text-sm text-slate-600">Enter the measured value from a technical datasheet or certificate of analysis. Leave molecular weight and functionality blank if unknown.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div><label className="label" htmlFor="industrial-property">Measured property</label><select id="industrial-property" className="field" value={industrialKind} onChange={e => {setIndustrialKind(e.target.value); setIndustrialValue('');}}>
+            <option value="EEW">Epoxy equivalent weight (EEW)</option><option value="AHEW">Amine hydrogen equivalent weight (AHEW)</option><option value="OH">Hydroxyl number (OH value)</option><option value="acid">Acid number</option><option value="NCO">Isocyanate content (% NCO)</option>
+          </select></div>
+          <div><label className="label" htmlFor="industrial-value">Value ({industrialKind === 'OH' || industrialKind === 'acid' ? 'mg KOH/g' : industrialKind === 'NCO' ? '% w/w' : 'g/eq'})</label><input id="industrial-value" className="field num" inputMode="decimal" value={industrialValue} onChange={e=>setIndustrialValue(e.target.value)} placeholder="From supplier"/></div>
+          <div><label className="label" htmlFor="industrial-basis">Measurement basis</label><select id="industrial-basis" className="field" value={industrialKind === 'AHEW' ? 'as_supplied' : industrialBasis} disabled={industrialKind === 'AHEW'} onChange={e=>setIndustrialBasis(e.target.value as 'as_supplied' | 'active')}><option value="as_supplied">As supplied (includes carrier / impurities)</option><option value="active">Per g active substance</option></select></div>
+          <div><label className="label" htmlFor="industrial-source">Source / lot (optional)</label><input id="industrial-source" className="field" value={industrialSource} onChange={e=>setIndustrialSource(e.target.value)} placeholder="CoA, TDS, titration…"/></div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="text-sm text-slate-700">{industrialEW !== undefined ? 'Equivalent weight: ' + formatSig(industrialEW,5) + ' g/eq' : 'Enter a positive measured value.'}</span><button className="btn-primary" disabled={!industrialOK} onClick={applyIndustrial}>{industrialExisting ? 'Replace property' : 'Add property'}</button></div>
+        <p className="mt-2 text-xs text-slate-600">Total amine value measures basic nitrogen, not reactive N–H. Do not enter it as AHEW. Primary/secondary amine contents must be known separately for group-specific reactions. Gelation predictions require additional molecular/functionality information.</p>
+      </details>
+
       {showGroups ? (
         <div className="mt-5">
           <div className="mb-1 flex items-baseline justify-between gap-3">
@@ -421,10 +462,10 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title }: { chemical
               <div>
                 <label className="label">Convert from</label>
                 <select className="field-sm" value={conv.kind} onChange={(e) => setConv({ ...conv, kind: e.target.value })}>
-                  <option>OH value</option>
-                  <option>acid value</option>
-                  <option>amine value</option>
-                  <option>%NCO</option>
+                  {c.groups[conv.i]?.group === 'hydroxyl' && <option>OH value</option>}
+                  {c.groups[conv.i]?.group === 'carboxylic_acid' && <option>acid value</option>}
+                  {['amine_primary','amine_secondary'].includes(c.groups[conv.i]?.group) && <option>amine value</option>}
+                  {c.groups[conv.i]?.group === 'isocyanate' && <option>%NCO</option>}
                   <option>mmol/g</option>
                 </select>
               </div>
@@ -434,7 +475,7 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title }: { chemical
               </div>
               <button
                 className="btn-primary"
-                disabled={!conv.value}
+                disabled={!(conv.value && Number.isFinite(conv.value) && conv.value > 0 && (conv.kind !== '%NCO' || conv.value <= 100))}
                 onClick={() => {
                   const v = conv.value!;
                   const ew = conv.kind === '%NCO' ? industrial.ewFromNcoPercent(v) : conv.kind === 'mmol/g' ? industrial.ewFromMmolPerGram(v) : industrial.ewFromKohValue(v);
@@ -447,7 +488,7 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title }: { chemical
               <button className="btn" onClick={() => setConv(null)}>
                 Cancel
               </button>
-              <Hint>EW = 56100 / (mg KOH/g); EW = 4202 / %NCO; EW = 1000 / (mmol/g). Amine value gives EW per basic N (not AHEW).</Hint>
+              <Hint>EW = 56100 / (mg KOH/g); EW = 4202 / %NCO; EW = 1000 / (mmol/g). Amine value gives EW per basic N (not AHEW). For a primary/secondary group, enter only a titration value specific to that group, never total amine value.</Hint>
             </div>
           )}
           {funcPreview.length > 0 && (
