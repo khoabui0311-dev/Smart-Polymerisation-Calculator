@@ -259,6 +259,27 @@ try {
     assert.equal(await page.locator('[data-series-results]').count(), 0, 'changed inputs invalidate old results');
   });
 
+  await step('phone weighing: one editable record, readable target and touch navigation', async () => {
+    await openExample('Epoxy–amine, off-stoichiometric');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await tab('Weigh');
+    const first = page.locator('.weigh-table tbody tr').first();
+    const actual = first.locator('.weigh-actual-input');
+    assert.equal(await first.evaluate(el => getComputedStyle(el).display), 'grid');
+    assert.equal(await actual.count(), 1);
+    assert.ok((await actual.boundingBox()).height >= 44, 'touch-sized mass field');
+    assert.ok((await first.boundingBox()).width <= 390, 'material fits phone width');
+    const navBox = await page.getByRole('navigation', { name: 'Main' }).boundingBox();
+    assert.ok(navBox.y + navBox.height <= 845 && navBox.y > 700, 'bottom navigation fits viewport');
+    assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('weigh-actual-input')), false, 'no unsolicited keyboard focus');
+    await actual.fill('10.01');
+    await actual.press('Tab');
+    await page.waitForFunction(() => document.querySelector('[data-weigh-summary]')?.textContent.includes('1 of 3 weighed'));
+    await shot('mobile-weigh-390');
+    await page.setViewportSize({ width: 1366, height: 768 });
+    assert.equal(await first.locator('.weigh-actual-input').inputValue(), '10.01', 'same recorded value on desktop');
+  });
+
   await step('reduced motion: animations are disabled when the user asks for it', async () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const d = await page.evaluate(() => {
