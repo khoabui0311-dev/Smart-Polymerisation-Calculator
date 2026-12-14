@@ -679,6 +679,12 @@ export function groupLedger(f: Formulation, ev: Evaluation): Ledger {
     inv.set(g, { initial: n ?? NaN, frac: 1, produced: 0 });
   }
   const notes: string[] = [];
+  for (const l of f.lines) {
+    if (l.chemical.ahew !== undefined && l.chemical.ahew > 0 &&
+        !l.chemical.groups.some(g => g.group === 'amine_primary' || g.group === 'amine_secondary')) {
+      notes.push(`"${l.chemical.name}": AHEW defines N–H reactive equivalents, not the primary/secondary amine group inventory. The group ledger cannot report that distribution; staged consumption involving these unknown groups is not resolved.`);
+    }
+  }
   const byproducts: Ledger['byproducts'] = [];
   const stagesUsed: Ledger['stagesUsed'] = [];
   const sorted = [...f.reactions].sort((a, b) => a.stage - b.stage);
