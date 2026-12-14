@@ -7,7 +7,7 @@
  * Optional: POLYLAB_APP=<path to executable> to test another package (e.g. the Windows .exe).
  */
 import { createRequire } from 'node:module';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -186,6 +186,55 @@ try {
 
   await step('screenshot of the desktop window', async () => {
     await win.screenshot({ path: join(root, `e2e/screenshots/desktop-window${scale ? `-scale${scale}` : ''}.png`) });
+  });
+
+  await step('live file workspace: migrate without touching local data, autosave, reopen, switch and persistent undo',async()=>{
+    const firstDir=join(saveDir,'live-a');mkdirSync(firstDir);
+    const firstFile=join(firstDir,'polylab-workspace.json');
+    await win.getByRole('navigation',{name:'Main'}).getByRole('button',{name:'Settings'}).click();
+    const local=await win.evaluate(()=>JSON.parse(localStorage.getItem('polylab.db.v1')));
+    await app.evaluate(({dialog},dir)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[dir]})},firstDir);
+    await win.getByRole('button',{name:'Create live workspace…',exact:true}).click();
+    await win.getByText(/^Live workspace opened:/).waitFor();
+    assert.ok(existsSync(firstFile));
+    assert.deepEqual(JSON.parse(readFileSync(firstFile,'utf8')).formulations,local.formulations);
+    await win.locator('#display-name').fill('File workspace A');
+    await win.locator('#display-name').press('Enter');
+    await win.waitForFunction(()=>document.querySelector('[data-testid="save-state"]')?.textContent.includes('Saved to workspace'));
+    assert.equal(JSON.parse(readFileSync(firstFile,'utf8')).settings.displayName,'File workspace A');
+    assert.equal(JSON.parse(await win.evaluate(()=>localStorage.getItem('polylab.db.v1'))).settings.displayName,local.settings.displayName);
+    assert.ok(existsSync(firstFile+'.previous.json'));
+    await app.close();({app,win}=await launch());
+    await win.getByRole('navigation',{name:'Main'}).getByRole('button',{name:'Settings'}).click();
+    assert.equal(await win.locator('#display-name').inputValue(),'File workspace A');
+    assert.match(await win.locator('[data-workspace-location]').innerText(),/polylab-workspace\.json/);
+    const secondFile=join(saveDir,'second-workspace.json');
+    const second=JSON.parse(readFileSync(firstFile,'utf8'));second.settings.displayName='File workspace B';
+    writeFileSync(secondFile,JSON.stringify(second));
+    await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]})},secondFile);
+    await win.getByRole('button',{name:'Open live workspace…',exact:true}).click();
+    await win.getByText(/^Live workspace opened:.*second-workspace/).waitFor();
+    assert.equal(await win.locator('#display-name').inputValue(),'File workspace B');
+    assert.equal(JSON.parse(readFileSync(firstFile,'utf8')).settings.displayName,'File workspace A');
+    await win.getByRole('button',{name:'Reset local database'}).click();
+    await win.getByText('Database reset.').waitFor();
+    assert.ok(existsSync(secondFile+'.before-restore.json'));
+    await app.close();({app,win}=await launch());
+    await win.getByRole('navigation',{name:'Main'}).getByRole('button',{name:'Settings'}).click();
+    await win.getByRole('button',{name:/Undo restore\/reset/}).click();
+    await win.getByText('Previous data put back.').waitFor();
+    assert.equal(JSON.parse(readFileSync(secondFile,'utf8')).settings.displayName,'File workspace B');
+    await app.close();
+    renameSync(secondFile,secondFile+'.missing');
+    app=await electron.launch({executablePath:exe,args,env});
+    win=await app.firstWindow();win.setDefaultTimeout(10000);win.on('dialog',d=>d.accept());
+    await win.getByRole('heading',{name:'Workspace could not be opened'}).waitFor();
+    assert.equal(await win.getByRole('navigation',{name:'Main'}).count(),0);
+    await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]})},firstFile);
+    await win.getByRole('button',{name:'Open another valid workspace…',exact:true}).click();
+    await win.getByRole('navigation',{name:'Main'}).waitFor();
+    await win.getByRole('navigation',{name:'Main'}).getByRole('button',{name:'Settings'}).click();
+    assert.equal(await win.locator('#display-name').inputValue(),'File workspace A');
   });
 
   assert.deepEqual(errors, [], 'renderer errors:\n' + errors.join('\n'));
