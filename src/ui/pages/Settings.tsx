@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { WHERE, IS_DESKTOP, APP_VERSION } from '../platform';
+import { nativeFiles } from '../fileWorkspace';
 import { Download, Upload, Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { useStore, exportBackup } from '../store';
 import { BUILTIN_GROUPS } from '../../engine';
@@ -8,7 +9,7 @@ import { Hint, NumberField, PageHeader, TextField } from '../components/ui';
 import { OPTIONAL_COLUMNS } from '../components/FormulationTable';
 
 export function SettingsPage() {
-  const { db, setSettings, setCustomGroups, replaceDatabase, navigate, storageFraction, canUndoRestore, undoRestore } = useStore();
+  const { db, setSettings, setCustomGroups, replaceDatabase, navigate, storageFraction, canUndoRestore, undoRestore, fileWorkspace, selectWorkspace } = useStore();
   const s = db.settings;
   const [msg, setMsg] = useState<string>();
   const [gName, setGName] = useState('');
@@ -16,11 +17,14 @@ export function SettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const backup = () => exportBackup(db, setSettings);
-  const native = (window as Window & { polylabFiles?: {
-    backupToFolder: (data: string) => Promise<{file:string}|null>;
-    openBackup: () => Promise<{file:string;data:string}|null>;
-  }}).polylabFiles;
+  const native = nativeFiles();
   const [fileBusy,setFileBusy] = useState(false);
+  const changeWorkspace=async(mode:'create'|'open')=>{
+    setFileBusy(true);
+    try{const file=await selectWorkspace(mode);if(file)setMsg('Live workspace opened: '+file)}
+    catch(e){setMsg('Workspace not switched: '+String(e))}
+    finally{setFileBusy(false)}
+  };
   const backupFolder = async () => {
     if (!native) return;
     setFileBusy(true);
@@ -121,10 +125,16 @@ export function SettingsPage() {
 
       <section className="space-y-3 border-b border-slate-200 pb-6">
         <h2 className="font-semibold">Backup & restore</h2>
-        {native && <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2"><h3 className="font-semibold">Research data folder</h3><p className="text-sm text-slate-600">Save a dated, complete database snapshot in any folder. On a new computer, install PolyLab and open a backup from that folder. This is a backup location, not the live database.</p><div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={fileBusy} onClick={backupFolder}>Back up to folder…</button><button className="btn" disabled={fileBusy} onClick={openFolderBackup}>Open saved backup…</button></div></div>}
+        {native?.workspaceSelect && <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2" data-live-workspace>
+          <h3 className="font-semibold">Live research workspace</h3>
+          <p className="text-sm text-slate-700" data-workspace-location>{fileWorkspace?fileWorkspace.file:'Current database: local application storage'}</p>
+          <p className="text-xs text-slate-600">{fileWorkspace?'Every committed change is saved directly to this file. The previous revision and restore/undo copy are separate sidecar files. The remembered file opens on restart.':'Create a workspace from your current data, or open an existing workspace. The original local database is kept, not overwritten.'} Use a local disk; simultaneous editing and cloud/network synchronization are not supported.</p>
+          <div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={fileBusy} onClick={()=>changeWorkspace('create')}>Create live workspace…</button><button className="btn" disabled={fileBusy} onClick={()=>changeWorkspace('open')}>Open live workspace…</button></div>
+        </div>}
+        {native && <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2"><h3 className="font-semibold">Research data folder</h3><p className="text-sm text-slate-600">Save a dated complete database snapshot in a separate folder. A backup is not the active database.</p><div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={fileBusy} onClick={backupFolder}>Back up to folder…</button><button className="btn" disabled={fileBusy} onClick={openFolderBackup}>Open saved backup…</button></div></div>}
         <p className="text-sm text-slate-600">
-          Data are stored only {WHERE} (local storage, schema v{SCHEMA_VERSION}). {IS_DESKTOP ? 'Uninstalling keeps them; deleting the data folder (File → Open data folder) removes them.' : 'Clearing browser data deletes them.'} Last backup: {s.lastBackupAt ? new Date(s.lastBackupAt).toLocaleString() : 'never'}. Storage used: {Math.max(1, Math.round(storageFraction * 100))} % of about 5 MB
-          {storageFraction >= 0.7 && <strong className="text-amber-700"> — nearly full; export a backup and delete old formulations</strong>}.
+          {fileWorkspace?'File-based workspace (schema v'+SCHEMA_VERSION+'). Last backup: '+(s.lastBackupAt?new Date(s.lastBackupAt).toLocaleString():'never')+'.':<>Data are stored only {WHERE} (local storage, schema v{SCHEMA_VERSION}). {IS_DESKTOP ? 'Uninstalling keeps them; deleting the data folder (File → Open data folder) removes them.' : 'Clearing browser data deletes them.'} Last backup: {s.lastBackupAt ? new Date(s.lastBackupAt).toLocaleString() : 'never'}. Storage used: {Math.max(1, Math.round(storageFraction * 100))} % of about 5 MB
+          {storageFraction >= 0.7 && <strong className="text-amber-700"> — nearly full; export a backup and delete old formulations</strong>}.</>}
         </p>
         <div className="flex flex-wrap gap-2">
           <button className="btn-primary" onClick={backup}>
@@ -137,7 +147,7 @@ export function SettingsPage() {
             <button
               className="btn"
               onClick={() => {
-                if (confirm('Put back the data from before the last restore/reset? The current data are kept as the new undo copy.')) setMsg(undoRestore() ? 'Previous data put back.' : 'No earlier data found.');
+                if (confirm('Put back the data from before the last restore/reset? The current data are kept as the new undo copy.')) {try{setMsg(undoRestore() ? 'Previous data put back.' : 'No earlier data found.')}catch(e){setMsg('Undo failed: '+String(e))}}
               }}
             >
               Undo restore/reset
@@ -217,8 +227,8 @@ export function SettingsPage() {
           className="btn-danger"
           onClick={() => {
             if (confirm('Delete ALL local data? A copy is kept until the next restore or reset, but export a backup first.')) {
-              const { kept } = replaceDatabase(emptyDatabase());
-              setMsg(kept ? 'Database reset. “Undo restore/reset” in Backup & restore brings the previous data back.' : 'Database reset.');
+              try{const { kept } = replaceDatabase(emptyDatabase());
+              setMsg(kept ? 'Database reset. “Undo restore/reset” in Backup & restore brings the previous data back.' : 'Database reset.');}catch(e){setMsg('Reset failed: '+String(e))}
             }
           }}
         >
