@@ -694,6 +694,11 @@ export function groupLedger(f: Formulation, ev: Evaluation): Ledger {
   const reg = groupRegistry();
   const unresolved = f.reactions.map(r => mixedThiolEneScope(f, ev, r, ev.models[r.id])).filter((x): x is string => !!x);
   if (unresolved.length) return { rows: [], byproducts: [], stagesUsed: [], notes: ['Staged group-consumption ledger is withheld because at least one subsystem has an unresolved mixed radical mechanism. Initial feed equivalents are available in the reaction analysis.', ...unresolved] };
+  const invalidLedger=(message:string):Ledger=>({rows:[],byproducts:[],stagesUsed:[],notes:['Group-consumption ledger is withheld: '+message]});
+  for(const r of f.reactions) {
+    if(r.conversion!==undefined && !(r.conversion>=0 && r.conversion<=1))
+      return invalidLedger(`"${r.name}": conversion must be between 0 and 1.`);
+  }
   const groups = new Set<string>();
   f.lines.forEach((l) => l.chemical.groups.forEach((g) => groups.add(g.group)));
   const inv = new Map<string, { initial: number; frac: number; produced: number }>();
@@ -741,10 +746,16 @@ export function groupLedger(f: Formulation, ev: Evaluation): Ledger {
     if (m.mechanism === 'step') {
       const a = sideAvail(m.sideA?.sites, 'A');
       const b = sideAvail(m.sideB?.sites, 'B');
+      const totals=ev.reactions[r.id];
+      if(stated && (totals.eqA===undefined || totals.eqB===undefined))
+        return invalidLedger(`"${r.name}": required initial side equivalents are unknown.`);
+      if(stated && r.conversion!>0 && (!(a>0) || !(b>0)))
+        return invalidLedger(`"${r.name}": positive conversion requires available sites on both sides at this stage.`);
       if (a > 0 && b > 0) {
         const lim = Math.min(a, b);
         const conv = stepConversions(r, a, b);
-        bonds = conv && !conv.error ? conv.pA * a : lim;
+        if(conv?.error)return invalidLedger(`"${r.name}": ${conv.error}`);
+        bonds = conv ? Math.min(lim,conv.pA * a) : lim;
         for (const st of m.sideA?.sites ?? []) {
           const x = inv.get(st.group);
           if (x) x.frac *= 1 - bonds / a;
@@ -767,6 +778,8 @@ export function groupLedger(f: Formulation, ev: Evaluation): Ledger {
       const key = m.mechanism === 'self' ? 'A' : 'poly';
       const sites = m.mechanism === 'self' ? m.sideA?.sites : m.polymerizable;
       const a = sideAvail(sites, key);
+      if(stated && r.conversion!>0 && !(a>0))
+        return invalidLedger(`"${r.name}": positive conversion requires available reactive sites at this stage.`);
       if (stated && a > 0) {
         const consumed = r.conversion! * a;
         bonds = m.mechanism === 'self' ? consumed / 2 : consumed;
