@@ -128,6 +128,23 @@ app.on('second-instance', () => {
 function trusted(event) {
   if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame || !event.senderFrame.url.startsWith(ORIGIN + '/')) throw new Error('Untrusted backup request');
 }
+// Only native dialogs select paths; all subsequent operations use the manager's active file.
+const workspace=require('./workspace.cjs').createWorkspaceManager(app.getPath('userData'));
+const syncWorkspace=(channel,fn)=>ipcMain.on(channel,(event,...args)=>{
+  try{trusted(event);event.returnValue={ok:true,value:fn(...args)}}catch(e){event.returnValue={ok:false,error:String(e.message||e)}}
+});
+syncWorkspace('polylab:workspace-bootstrap',()=>workspace.bootstrap());
+syncWorkspace('polylab:workspace-activate',(token,data)=>workspace.activate(token,data));
+syncWorkspace('polylab:workspace-save',data=>workspace.save(data));
+syncWorkspace('polylab:workspace-keep-undo',data=>workspace.keepUndo(data));
+syncWorkspace('polylab:workspace-read-undo',()=>workspace.readUndo());
+ipcMain.handle('polylab:workspace-select',async(event,mode)=>{
+  trusted(event);
+  if(mode!=='open'&&mode!=='create')throw Error('Invalid workspace selection');
+  const choice=await dialog.showOpenDialog(win,mode==='create'?{title:'Create live PolyLab workspace in folder',properties:['openDirectory','createDirectory']}:{title:'Open live PolyLab workspace JSON',filters:[{name:'PolyLab JSON workspace',extensions:['json']}],properties:['openFile']});
+  if(choice.canceled)return null;
+  return workspace.prepare(mode==='create'?path.join(choice.filePaths[0],'polylab-workspace.json'):choice.filePaths[0],mode);
+});
 let lastBackupDirectory;
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 ipcMain.handle('polylab:backup-folder', async (event, data) => {
