@@ -101,7 +101,7 @@ export function defaultRoleFor(chem: Chemical): Role {
     case 'additive':
       return 'additive';
     case 'polymer':
-      return chem.groups.length ? 'reactive' : 'polymer';
+      return chem.groups.length || (chem.ahew !== undefined && chem.ahew > 0) ? 'reactive' : 'polymer';
     default:
       return 'reactive';
   }
