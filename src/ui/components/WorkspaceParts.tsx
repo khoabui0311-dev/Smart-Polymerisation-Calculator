@@ -166,7 +166,7 @@ export function LineEditor({ f, lineId, setLine, onClose }: { f: Formulation; li
               <option value="retained_liquid">Gel medium / liquid — retained</option>
             </select>
           </label>
-          <Hint>Applies to the material itself in this recipe only. Carrier and stock solvent follow their own settings. Retention is an assumed mass balance, not a swelling or evaporation prediction.</Hint>
+          <Hint>Applies to the material itself in this recipe only. A supplied dispersion carrier is assumed removed; stock solvent follows its own removal setting. Retention is an assumed mass balance, not a swelling or evaporation prediction.</Hint>
         </div>}
         <div>
           <label className="flex items-center gap-2 font-medium">
@@ -194,7 +194,7 @@ export function LineEditor({ f, lineId, setLine, onClose }: { f: Formulation; li
                 <TextField value={st.solventName} onCommit={(v) => setStock({ solventName: v || undefined })} />
               </div>
               <label className="flex items-end gap-1 pb-1">
-                <input type="checkbox" checked={st.solventVolatile ?? true} onChange={(e) => setStock({ solventVolatile: e.target.checked })} /> solvent is volatile
+                <input type="checkbox" checked={st.solventVolatile ?? true} onChange={(e) => setStock({ solventVolatile: e.target.checked })} /> remove stock solvent after processing
               </label>
               <p className="col-span-2 text-xs text-slate-500">The dispensed amount is the mass/volume of solution. For dilute solutions you may enter the solvent density as an approximation — record that assumption in the notes.</p>
             </div>
