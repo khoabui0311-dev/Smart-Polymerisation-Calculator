@@ -255,7 +255,8 @@ try {
     // reopen the most recent formulation
     await home();
     const first = page.locator('[aria-labelledby="recent-h"] button').first();
-    const name = (await first.locator('span').first().innerText()).trim();
+    const name = await first.getAttribute('title');
+    assert.ok(name, 'resume card exposes the full formulation name');
     await first.click();
     assert.equal(await page.getByLabel('Formulation name').inputValue(), name);
     rec('Reopen the most recent formulation', 1, 'Workspace → card under “Continue”');
