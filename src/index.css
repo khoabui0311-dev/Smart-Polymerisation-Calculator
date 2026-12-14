@@ -177,3 +177,41 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 @media (max-width: 639px) {
   .workspace-resume-primary { padding: 16px; min-height: 160px; }
 }
+
+
+/* UI-02: the editor is a working document, not a series of unrelated controls. */
+.recipe-header { background: var(--color-canvas); }
+.recipe-title-row { padding-bottom: 2px; }
+.recipe-metadata { font-size: 13px; }
+.recipe-tabs .tab { border-radius: 6px 6px 0 0; }
+.recipe-tabs .tab[aria-selected="true"] { background: #e7f1ee; color: #174e46; }
+.recipe-tabs .tab:not([aria-selected="true"]):hover { background: #fff; }
+.recipe-surface { min-width: 0; }
+.recipe-setup {
+  padding: 8px 10px;
+  background: #f7faf9;
+  border: 1px solid #e3ebe7;
+  border-radius: 9px;
+}
+.recipe-grid-heading > th { background: #eef4f1; color: #354e48; }
+.recipe-grid-heading > th:first-child { border-top-left-radius: 7px; }
+.recipe-grid-heading > th:last-child { border-top-right-radius: 7px; }
+.recipe-grid tbody tr.group:hover { background-color: #f6f9f8; }
+.recipe-grid-total > td { background: #f3f7f5; }
+.recipe-grid-total > td:first-child { border-bottom-left-radius: 7px; }
+.recipe-grid-total > td:last-child { border-bottom-right-radius: 7px; }
+.recipe-grid-total input { font-weight: 650; color: #174e46; }
+.analysis-key-result {
+  border: 1px solid #e3ebe7;
+  background: #f7faf9;
+  padding: 12px 14px;
+  border-radius: 10px;
+}
+@media (max-width: 767px) {
+  .recipe-header { position: static; }
+  .recipe-title-row { gap: 8px; }
+  .recipe-metadata { width: 100%; }
+  .recipe-actions { width: 100%; }
+  .recipe-tabs .tab { min-height: 42px; }
+  .recipe-setup { padding: 8px; }
+}
