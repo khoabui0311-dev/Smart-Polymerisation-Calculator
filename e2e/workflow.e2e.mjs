@@ -270,6 +270,7 @@ try {
     assert.match(await saved.innerText(), /N–H\/epoxide 1\.20 — S05/);
     await page.screenshot({ path: SHOTS + '06-series.png' });
     // regenerating makes a second, separate series; the first is untouched
+    await page.locator('.series-setup summary').click();
     await page.getByRole('button', { name: 'Generate series' }).click();
     await page.getByRole('button', { name: /Save 5 formulations/ }).click();
     await page.waitForFunction(() => document.querySelectorAll('[data-saved-series]').length === 2);
