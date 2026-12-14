@@ -164,6 +164,12 @@ try {
     assert.match(it, /ideal theory/);
     assert.match(await page.locator('[data-gel-text]').first().innerText(), /Gelation predicted at 0\.\d+ conversion/);
     assert.match(await page.locator('[data-gel-text]').first().innerText(), /may differ in either direction/);
+    const gelModels = page.locator('[data-gel-models]').first();
+    assert.match(await gelModels.innerText(), /Flory–Stockmayer/);
+    assert.match(await gelModels.innerText(), /Carothers \/ Pinner/);
+    assert.equal(await gelModels.locator('.gel-key-card').count(), 2);
+    assert.equal(await page.locator('.analysis-detail[open]').count(), 0, 'detailed scientific sections collapsed by default');
+    await shot('builder-analysis-key-parameters');
     const compositionBars = await page.locator('[data-composition-bars] [role="listitem"]').evaluateAll((items) =>
       items.map((item) => ({
         percent: Number(item.textContent.match(/([\d.]+) wt%/)?.[1]),
