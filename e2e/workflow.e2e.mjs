@@ -124,7 +124,7 @@ try {
   await step('workspace landing: two entry points and three navigation destinations', async () => {
     await page.getByRole('button', { name: 'Quick calculation', exact: true }).waitFor();
     await page.getByRole('button', { name: 'New formulation', exact: true }).waitFor();
-    assert.deepEqual(await page.getByRole('navigation', { name: 'Main' }).getByRole('button').allInnerTexts(), ['Workspace', 'Materials', 'Settings']);
+    assert.deepEqual(await page.getByRole('navigation', { name: 'Main' }).getByRole('button').allInnerTexts(), ['Workspace', 'Materials', 'Theory', 'Settings']);
   });
 
   const templates = ['Thiol–acrylate inverse design', 'Vinylogous urethane vitrimer', 'Epoxy–amine, off-stoichiometric', 'RAFT polymerization of MMA', 'Rubber compound (phr)', 'IPN: thiol–acrylate + VU networks'];
@@ -358,6 +358,17 @@ try {
     await nav('Settings');
     await page.getByRole('button', { name: 'Open scientific methods' }).click();
     await page.getByText('Reaction model registry').waitFor();
+    await page.getByRole('heading',{name:'Theory & Methods',exact:true}).waitFor();
+    await page.getByLabel('Search methods').fill('Carothers');
+    await page.getByRole('button',{name:'Carothers — linear step growth',exact:true}).click();
+    await page.locator('[data-example-xn]').waitFor();
+    const before=await page.locator('[data-example-xn]').innerText();
+    await page.getByRole('region',{name:'Carothers interactive example'}).getByRole('slider').first().focus();
+    await page.keyboard.press('End');
+    await page.waitForFunction(old=>document.querySelector('[data-example-xn]').textContent!==old,before);
+    await nav('Theory');
+    await page.getByRole('heading',{name:'Theory & Methods',exact:true}).waitFor();
+
     for (const h of ['#/saved', '#/screening', '#/home']) {
       await page.goto(APP_URL + h);
       await page.getByRole('heading', { name: 'Workspace' }).waitFor();
