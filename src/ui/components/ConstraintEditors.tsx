@@ -63,7 +63,7 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
   const [showAll, setShowAll] = useState(false);
   const hasReaction = f.reactions.some((r) => r.config.modelId !== 'none');
   const relevant = (k: SpecKind) =>
-    k === 'free' || k === 'amount' || k === 'wt' || k === 'molratio' || k === 'molpct' || k === 'molrel' || ((k === 'eqpct' || k === 'loading') && hasReaction);
+    k === 'free' || k === 'amount' || k === 'wt' || k === 'retainedwt' || k === 'molratio' || k === 'molpct' || k === 'molrel' || ((k === 'eqpct' || k === 'loading') && hasReaction);
   const set = (x: Partial<SpecParams>) => setP((o) => ({ ...o, ...x }));
   const reg = groupRegistry(db.customGroups);
   const presentGroups = [...new Set(f.lines.flatMap((l) => l.chemical.groups.map((g) => g.group)))];
@@ -136,6 +136,7 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
             </select>
           </div>
         )}
+        {kind === 'retainedwt' && <div className="space-y-2"><div className="flex items-center gap-2"><NumberField value={p.value} onCommit={v=>set({value:v})} min={0} autoFocus ariaLabel="Weight percent of final retained material"/><span className="text-sm">wt% of final retained material</span></div><Hint>Uses the retained fraction, not the as-weighed mass. Requires stated byproduct extent where relevant.</Hint></div>}
         {kind === 'phr' && (
           <div className="flex items-center gap-2">
             <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="phr" />
