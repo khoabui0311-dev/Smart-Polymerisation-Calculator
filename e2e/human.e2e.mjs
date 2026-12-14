@@ -161,7 +161,7 @@ try {
     await tab('Analysis');
     const it = await page.locator('[data-interpretation]').innerText();
     assert.match(it, /N–H limiting, Epoxide in 11\.1 % excess/);
-    assert.match(it, /ideal theory/);
+    assert.match(it, /ideal theory/i);
     assert.match(await page.locator('[data-gel-text]').first().innerText(), /Gelation predicted at 0\.\d+ conversion/);
     assert.match(await page.locator('[data-gel-text]').first().innerText(), /may differ in either direction/);
     const gelModels = page.locator('[data-gel-models]').first();
@@ -169,6 +169,8 @@ try {
     assert.match(await gelModels.innerText(), /Carothers \/ Pinner/);
     assert.equal(await gelModels.locator('.gel-key-card').count(), 2);
     assert.equal(await page.locator('.analysis-detail[open]').count(), 0, 'detailed scientific sections collapsed by default');
+    assert.match(await gelModels.innerText(), /60\.86%/);
+    assert.match(await gelModels.innerText(), /80\.56%/);
     await shot('builder-analysis-key-parameters');
     const compositionBars = await page.locator('[data-composition-bars] [role="listitem"]').evaluateAll((items) =>
       items.map((item) => ({
@@ -325,6 +327,11 @@ try {
     await page.getByRole('region',{name:/Side B/}).waitFor();
     const original = await total();
     await shot('builder-epoxy');
+    const batch = page.getByLabel('Builder batch mass (g)',{exact:true});
+    await batch.fill('25'); await batch.press('Tab');
+    await page.waitForFunction(() => document.querySelector('[data-cell="total:mass"]')?.value === '25.0000');
+    await page.getByRole('button',{name:'Undo',exact:true}).click();
+    await page.waitForFunction(v => document.querySelector('[data-cell="total:mass"]')?.value === v, original);
     await page.getByRole('button',{name:'Spreadsheet',exact:true}).click();
     assert.equal(await total(),original);
     await page.getByRole('button',{name:'Builder',exact:true}).click();
