@@ -4,9 +4,11 @@
  * Pure presentation of engine results; no chemistry is computed here beyond ratios of displayed numbers.
  */
 import type { Formulation, ReactionSystem } from '../../engine/types';
+import { useState } from 'react';
 import { NumberField } from './ui';
+import { residualSummary, conversionForBasis } from '../../engine/residual';
 import { networkSummary } from '../networkSummary';
-import { formatSig, getReactionModel, type CalculationResult } from '../../engine';
+import { formatSig, getReactionModel, groupRegistry, type CalculationResult, type Evaluation } from '../../engine';
 
 const lineLabel = (f: Formulation, i: number) => f.lines[i].chemical.abbreviation || f.lines[i].chemical.name;
 
@@ -32,9 +34,46 @@ function gelOf(ra: NonNullable<CalculationResult['reactions']>[number], limiting
   return { value: it?.value, label: it?.label, text: none?.text ?? items.find(x => x.key === 'gel')?.note, model: it?.model ?? none?.model };
 }
 
-function NetworkHighlights({ ra, r, onChange }: { ra: NonNullable<CalculationResult['reactions']>[number]; r: ReactionSystem; onChange: (patch:Partial<ReactionSystem>)=>void }) {
+function ResidualHighlights({ summary, multi }: { summary: ReturnType<typeof residualSummary>; multi:boolean }) {
+  const [unit,setUnit]=useState<'mmol'|'mol'>('mmol');
+  const factor=unit==='mmol'?1000:1;
+  const amount=(x:number)=>formatSig(x*factor,5);
+  return <section className="mt-4 border-t border-slate-200 pt-3" aria-label="Residual functional groups" data-residual-highlights>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="text-sm font-semibold text-slate-900">Residual functional groups <span className="text-xs font-normal text-slate-600">· Reactive-site balance</span></h3>
+      <select className="field w-auto" aria-label="Residual amount unit" value={unit} onChange={e=>setUnit(e.target.value as 'mmol'|'mol')}><option value="mmol">mmol</option><option value="mol">mol</option></select>
+    </div>
+    {multi && <p className="mt-2 text-xs text-slate-700">Independent subsystem calculation using its initial feed; not the inventory remaining after previous stages. Do not sum shared groups across subsystems.</p>}
+    {summary.state==='unavailable' ? <p className="mt-2 text-sm text-slate-700" data-residual-unavailable>{summary.reason}</p> : <>
+      <p className="mt-2 text-xs text-slate-600" data-residual-state>{summary.state==='limit'?'Theoretical limit: complete conversion of limiting groups.':'At the selected conversion above.'}</p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        {summary.populations.map(row=><div key={row.side} className="rounded border border-slate-200 p-3" data-residual-side={row.side}>
+          <div className="flex flex-wrap items-baseline justify-between gap-1">
+            <span className="text-sm font-medium text-slate-800">{row.label} sites</span>
+            <strong className="num text-lg text-slate-900" data-residual-remaining>{amount(row.remainingMolSites)} {unit}</strong>
+          </div>
+          <div className="mt-1 h-2 rounded-full bg-slate-200" aria-hidden="true"><div className="h-2 rounded-full" style={{width:100*(1-row.conversion)+'%',background:row.side==='A'?'#23568f':'#397a65'}}/></div>
+          <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-xs text-slate-700">
+            <span data-residual-conversion>{(100*row.conversion).toFixed(2)}% converted</span>
+            <span>{(100*(1-row.conversion)).toFixed(2)}% remaining</span>
+          </div>
+          <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 text-xs text-slate-700">
+            <dt>Initial</dt><dd className="num">{amount(row.initialMolSites)} {unit}</dd>
+            <dt>Consumed</dt><dd className="num">{amount(row.consumedMolSites)} {unit}</dd>
+            {row.remainingMolPerGram!==undefined && <><dt>Remaining / initial reacting mass</dt><dd className="num">{formatSig(row.remainingMolPerGram*1000,4)} mmol/g</dd></>}
+          </dl>
+        </div>)}
+      </div>
+      {summary.products.length>0 && <div className="mt-2 text-sm text-slate-700"><span className="font-medium">Ideal linkages formed:</span>{summary.products.map(p=><div key={p.group} className="flex flex-wrap justify-between gap-x-2" data-residual-product={p.group}><span>{groupRegistry().get(p.group)?.name??p.group}</span><span className="num">{amount(p.mol)} {unit}</span></div>)}</div>}
+      <p className="mt-2 text-xs text-slate-600">Amounts count reactive sites, not necessarily chemical group molecules. For epoxy–amine, remaining N–H sites do not identify the NH₂/NH/NR₃ distribution. Products assume the selected ideal reaction only.</p>
+    </>}
+  </section>;
+}
+
+function NetworkHighlights({ ra, r, ev, multi, onChange }: { ra: NonNullable<CalculationResult['reactions']>[number]; r: ReactionSystem; ev:Evaluation; multi:boolean; onChange: (patch:Partial<ReactionSystem>)=>void }) {
   const m=ra.model;
   const n=networkSummary(ra,r);
+  const residual=residualSummary(ra,r,ev);
   const items=[
     {label:'Effective crosslink density — active strands νₑ',item:n.strand,unit:'mmol/g'},
     {label:'Apparent molecular weight between crosslinks M꜀',item:n.mc,unit:'g/mol'},
@@ -45,11 +84,12 @@ function NetworkHighlights({ ra, r, onChange }: { ra: NonNullable<CalculationRes
     <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-700">
       <span>Evaluate at conversion</span>
       <NumberField className="field w-24" value={r.conversion} onCommit={v=>onChange({conversion:v})} min={0} placeholder="none" ariaLabel="Stated conversion"/>
-      {m.mechanism==='step' && <select className="field w-auto max-w-full" value={r.conversionOf??'limiting'} aria-label="Conversion of" onChange={e=>onChange({conversionOf:e.target.value as 'A'|'B'|'limiting'})}>
+      {m.mechanism==='step' && <select className="field w-auto max-w-full" value={r.conversionOf??'limiting'} aria-label="Conversion of" onChange={e=>{const basis=e.target.value as 'A'|'B'|'limiting';const p=conversionForBasis(residual,basis);onChange({conversionOf:basis, ...(p!==undefined?{conversion:p}:{})})}}>
         <option value="limiting">of limiting groups</option><option value="A">of {m.sideA?.label??'A'} groups</option><option value="B">of {m.sideB?.label??'B'} groups</option>
       </select>}
       <span className="text-xs text-slate-600">(0–1)</span>
     </div>
+    {m.mechanism==='step' && <p className="mt-1 text-xs text-slate-600">Switching basis preserves a valid evaluated reaction state.</p>}
     <p className="mt-2 text-sm font-medium text-slate-700" data-network-conversion>{n.conversionText}</p>
     <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
       {items.map(({label,item,unit})=><div key={label} className="gel-key-card" data-network-metric={item?.key??label}>
@@ -61,6 +101,7 @@ function NetworkHighlights({ ra, r, onChange }: { ra: NonNullable<CalculationRes
     {(!n.strand || !n.mc || !n.junction) && <p className="mt-2 text-xs text-slate-600" data-network-unavailable>{n.reason}</p>}
     {n.sol?.value!==undefined && <p className="mt-2 text-sm text-slate-700">Ideal sol fraction: <strong className="num">{formatSig(n.sol.value*100,4)} wt%</strong>{m.byproduct?' (precursor-weighted estimate; no correction for sol-phase byproduct loss)':''}.</p>}
     <p className="mt-2 text-xs text-slate-600">νₑ counts active strands; μₑ counts effective junctions. Mass basis: reacting components after theoretical byproduct loss, including sol fraction; excludes added gel medium and fillers. M꜀ = 1000/νₑ (νₑ in mmol/g) is an apparent mass per active strand on that basis, not an experimentally measured gel-strand molecular weight or crosslink density.</p>
+    {m.mechanism==='step' && <ResidualHighlights summary={residual} multi={multi}/>}
   </section>;
 }
 
@@ -151,7 +192,7 @@ export function Interpretation({ f, res, onReactionChange }: { f: Formulation; r
                   </div></details>}
                 </>;
               })()}
-              {r && ['step','self'].includes(m.mechanism) && <NetworkHighlights ra={ra} r={r} onChange={patch=>onReactionChange(r.id,patch)}/>}
+              {r && ['step','self'].includes(m.mechanism) && <NetworkHighlights ra={ra} r={r} ev={ev} multi={blocks.length>1} onChange={patch=>onReactionChange(r.id,patch)}/>}
             </div>
           </div>
         );
