@@ -2,7 +2,7 @@
   "name": "polylab-ai",
   "productName": "PolyLab AI",
   "private": true,
-  "version": "2.1.0-rc.1",
+  "version": "2.2.0-rc.1",
   "description": "PolyLab AI — Polymer Formulation & Reaction Design Studio",
   "type": "module",
   "scripts": {
