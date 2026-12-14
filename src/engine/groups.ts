@@ -37,6 +37,8 @@ export const BUILTIN_GROUPS: GroupDef[] = [
   { id: 'norbornene', name: 'Norbornene', symbol: 'Norbornene' },
   { id: 'maleimide', name: 'Maleimide', symbol: 'Maleimide' },
   { id: 'alkyne', name: 'Alkyne', symbol: 'C≡C' },
+  { id: 'organic_azide', name: 'Organic azide', symbol: 'N₃' },
+  { id: 'furan_diene', name: 'Furan (Diels–Alder diene)', symbol: 'Furan' },
   { id: 'acetoacetate', name: 'Acetoacetate (β-ketoester)', symbol: 'AcAc' },
   { id: 'aldehyde', name: 'Aldehyde', symbol: 'CHO' },
   { id: 'cyclic_carbonate', name: 'Cyclic carbonate (5-membered)', symbol: 'cCarbonate' },
@@ -65,6 +67,8 @@ export const BUILTIN_GROUPS: GroupDef[] = [
   { id: 'amide', name: 'Amide', symbol: 'Amide', product: true },
   { id: 'vinylogous_urethane', name: 'Vinylogous urethane', symbol: 'VU', product: true, dynamic: true },
   { id: 'imine', name: 'Imine', symbol: 'C=N', product: true, dynamic: true },
+  { id: 'triazole', name: '1,2,3-Triazole linkage', symbol: 'Triazole', product: true },
+  { id: 'furan_maleimide_adduct', name: 'Furan–maleimide cycloadduct', symbol: 'DA adduct', product: true, dynamic: true },
   { id: 'siloxane', name: 'Siloxane linkage', symbol: 'Si–O–Si', product: true },
   { id: 'carbosilane', name: 'Si–C linkage (hydrosilylation)', symbol: 'Si–C', product: true },
 ];
