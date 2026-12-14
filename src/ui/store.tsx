@@ -85,7 +85,7 @@ interface StoreValue {
   /** Fraction of the local-storage budget in use (0–1). */
   storageFraction: number;
   fileWorkspace?: FileWorkspace;
-  selectWorkspace: (mode:'create'|'open')=>Promise<string|undefined>;
+  selectWorkspace: (mode:'create'|'open'|'fork')=>Promise<string|undefined>;
   returnToLocalStorage:()=>boolean;
   /** Is there a copy from before the last restore/reset that can be put back? */
   canUndoRestore: boolean;
@@ -185,12 +185,12 @@ export function StoreProvider({ children, fileInitial }: { children: ReactNode; 
     setRoute(r);
   }, []);
 
-  const selectWorkspace=async(mode:'create'|'open')=>{
+  const selectWorkspace=async(mode:'create'|'open'|'fork')=>{
     const n=nativeFiles();if(!n?.workspaceSelect)throw Error('Live file workspaces require the desktop application.');
     const picked=await n.workspaceSelect(mode);if(!picked)return undefined;
-    const data=mode==='create'?dbRef.current:parseWorkspace(picked.data!);
-    if(!confirm(mode==='create'?'Create a live workspace using your current data? The existing database is kept.':'Open the selected database ('+data.formulations.length+' formulations)? The current database is kept at its existing location.'))return undefined;
-    const saved=saveCurrent(dbRef.current);if(!saved.ok)throw Error('Current data could not be saved: '+saved.error);
+    const data=mode==='open'?parseWorkspace(picked.data!):dbRef.current;
+    if(!confirm(mode==='fork'?'Save the current in-memory data to a new workspace without modifying the original file? This switches to the new copy.':mode==='create'?'Create a live workspace using your current data? The existing database is kept.':'Open the selected database ('+data.formulations.length+' formulations)? The current database is kept at its existing location.'))return undefined;
+    if(mode!=='fork'){const saved=saveCurrent(dbRef.current);if(!saved.ok)throw Error('Current data could not be saved: '+saved.error);}
     const next=n.workspaceActivate(picked.token,serializeWorkspace(data));
     const ws={file:next.file,hasUndo:next.hasUndo};
     workspaceRef.current=ws;dbRef.current=data;
