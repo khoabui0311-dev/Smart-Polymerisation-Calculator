@@ -298,3 +298,43 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   .recipe-setup input, .recipe-setup select, .recipe-metadata input { font-size: 16px; }
   .recipe-grid input { font-size: 16px; }
 }
+
+/* UI-07: mobile recipe uses the same editable cells and actions as the spreadsheet. */
+.recipe-header:has(+ div [data-subsystems]) .recipe-title-row { padding-bottom: 0; }
+@media screen and (max-width: 639px) {
+  .recipe-grid-wrap { overflow: visible; }
+  .recipe-grid, .recipe-grid thead, .recipe-grid tbody, .recipe-grid tfoot { display: block; width: 100%; }
+  .recipe-grid-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
+  .recipe-grid-heading > th:not(.recipe-head-mass):not(.recipe-head-actions) { display: none; }
+  .recipe-grid-heading > th { background: transparent; border: 0; }
+  .recipe-grid-heading .recipe-head-mass { text-align: left; }
+  .recipe-grid-heading .recipe-head-mass select { font-size: 16px; }
+  .recipe-grid tbody tr.group, .recipe-grid-total {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 10px;
+    align-items: start; border: 1px solid var(--color-line); border-radius: 10px;
+    padding: 10px; margin-bottom: 10px;
+  }
+  .recipe-grid tbody tr.group > td, .recipe-grid-total > td { min-width: 0; padding: 0; text-align: left; border: 0; }
+  .recipe-grid tbody .recipe-cell-index { display: none; }
+  .recipe-grid .recipe-cell-name { grid-column: 1 / -1; grid-row: 1; padding-right: 38px; }
+  .recipe-grid .recipe-cell-actions { grid-column: 2; grid-row: 1; justify-self: end; }
+  .recipe-grid .recipe-cell-actions > * > button { min-width: 36px; min-height: 36px; }
+  .recipe-material-name { display: block; max-width: 100%; }
+  .recipe-material-name button, .recipe-material-name span { display: block; white-space: normal; overflow-wrap: anywhere; }
+  .recipe-grid [data-mobile-label]::before { content: attr(data-mobile-label); display: block; margin-bottom: 3px; font-size: 12px; color: #455361; font-weight: 500; }
+  .recipe-grid .recipe-cell-mass { grid-column: 1 / -1; grid-row: 2; }
+  .recipe-grid .recipe-cell-mass input { font-size: 20px; font-weight: 600; }
+  .recipe-grid .recipe-cell-mass button { opacity: 1; min-height: 42px; min-width: 36px; }
+  .recipe-grid .recipe-cell-target { grid-column: 1 / -1; }
+  .recipe-grid .recipe-cell-target button { opacity: 1; white-space: normal; max-width: 100%; }
+  .recipe-grid input[data-cell] { min-width: 0; min-height: 44px; }
+  .recipe-grid .recipe-add-row { display: block; margin: 8px 0; }
+  .recipe-grid .recipe-add-row td:not(.recipe-cell-index) { display: block; padding: 0; }
+  .recipe-grid .recipe-add-row input { min-height: 44px; font-size: 16px; }
+  .recipe-grid-total { background: #f3f7f5; }
+  .recipe-grid-total > td:not(.recipe-total-label):not(.recipe-total-mass):not(.recipe-total-extra) { display: none; }
+  .recipe-grid-total .recipe-total-label, .recipe-grid-total .recipe-total-mass { grid-column: 1 / -1; }
+  .recipe-grid-total > td { background: transparent; }
+  .recipe-setup [data-target-row] { flex-wrap: wrap; max-width: 100%; }
+  .recipe-setup [data-target-row] > span { overflow-wrap: anywhere; }
+}
