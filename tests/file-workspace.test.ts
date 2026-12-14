@@ -62,6 +62,11 @@ describe('Native file workspace — actual filesystem',()=>{
     expect(next.bootstrap().hasUndo).toBe(true);
     expect(next.readUndo()).toBe(data('undo'));
   });
+  it('returns to local mode without removing or changing the workspace file',()=>{
+    const w=create();w.save(data('kept'));w.detach();
+    expect(createWorkspaceManager(profile).bootstrap().mode).toBe('local');
+    expect(readFileSync(file,'utf8')).toBe(data('kept'));
+  });
   it('rejects invalid data and creation races without replacing existing files',()=>{
     const w=createWorkspaceManager(profile),p=w.prepare(file,'create');
     writeFileSync(file,data('race'));
