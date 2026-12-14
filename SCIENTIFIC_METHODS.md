@@ -160,8 +160,7 @@ optional: chains from initiator `2 f n_I (1 − e^{−k_d t})`, livingness fract
 ## 11. Multi-reaction systems (IPN, semi-IPN, dual cure)
 
 Each reaction subsystem has its own model, stage number, conversion and byproduct fate. Lines are assigned to
-one or more subsystems. The **functional-group ledger** applies stages in order: groups consumed in stage 1
-reduce the population available for stage 2 (e.g. thiol–Michael with excess acrylate, then radical cure of
+one or more subsystems. The **functional-group ledger** tracks groups per participating material line and applies distinct stages in order: groups consumed in stage 1 reduce only the assigned populations available for stage 2 (e.g. thiol–Michael with excess acrylate, then radical cure of
 the remaining acrylate). Network mass ratios (e.g. 80 : 20 LCE : vitrimer) are imposed on the retained dry
 mass of each subsystem. Mixing precursors does not by itself demonstrate an IPN morphology.
 
@@ -194,6 +193,11 @@ activation yield` (yield user-supplied; never assumed 100 %). No relaxation-time
 | Vitrimer | Imine | step | implemented |
 | Click chemistry | CuAAC (organic azide + terminal alkyne) | step | implemented |
 | Reversible covalent networks | Furan–maleimide Diels–Alder | step | implemented |
+| Reversible covalent networks | Acylhydrazone, oxime | step | implemented |
+| Reversible covalent networks | Neutral boronic ester formation | step | implemented |
+| Reversible covalent networks | Activated pyridyl disulfide + thiol | step | implemented |
+| Condensation | Methyl / ethyl ester transesterification with alcohol | step | implemented |
+| Condensation | Acyl chloride–amine / alcohol | step | implemented |
 | Isocyanate-free | Cyclic carbonate–amine (NIPU, primary-selective) | step | validated |
 | Isocyanate-free | NIPU, primary + secondary amines (opt-in) | step | implemented |
 | Silicone | Hydrosilylation | step | validated |
@@ -229,7 +233,7 @@ off by their mass difference (negligible for DP ≫ 1). Đ is never predicted.
 - A non-integer average functionality (e.g. a polydisperse oligomer with a measured EW) is treated as one
   species with that functionality; the real functionality distribution is unknown.
 - Volume calculations assume additive volumes.
-- The existing group ledger is an idealized staged estimate, not a general species-resolved dual-cure solver. Residual highlights and network predictions of each subsystem use its initial feed independently; do not sum overlapping site populations. Invalid conversion states withhold the ledger rather than silently using complete conversion.
+- The group ledger now tracks each original material line's inventory. It remains an idealized staged estimate, not a general species-resolved dual-cure solver. Simultaneous overlapping stages, unresolved multisite transformations, and reuse of newly generated groups are withheld; intact NH₂ counts cannot be inferred from aggregate partial N–H conversion. Residual highlights and network predictions of each subsystem use its initial feed independently; do not sum overlapping site populations. Invalid conversion states withhold the ledger rather than silently using complete conversion.
 - No cyclization, unequal reactivity (e.g. primary vs secondary amine N–H) or substitution effects. Measured gel
   points, sol fractions and crosslink densities can therefore differ from the ideal values in either direction.
 - No kinetics, Tg (Fox, Gordon–Taylor, DiBenedetto), Flory–Huggins or Flory–Rehner swelling models yet.
@@ -251,3 +255,7 @@ off by their mass difference (negligible for DP ≫ 1). Đ is never predicted.
 13. Moad, G.; Rizzardo, E.; Thang, S. H. *Aust. J. Chem.* 2005, 58, 379; Matyjaszewski, K.; Xia, J. *Chem. Rev.* 2001, 101, 2921.
 14. IUPAC terminology: DOI 10.1515/pac-2021-0115 and DOI 10.1515/pac-2025-0490 (as provided in the project specification; consult for definitions of polymer and network terms).
 15. IUPAC standard atomic weights (abridged), used for formula molar masses.
+
+## 16. Extended reaction routes (WP4)
+
+Acylhydrazone and oxime models count aldehyde/ketone and hydrazide/aminooxy motifs respectively, one water per event. Neutral boronic ester formation uses one explicitly declared non-overlapping chelatable diol motif per boronic acid, producing two water molecules. The methyl/ethyl ester routes count only the corresponding declared ester motif and release one methanol/ethanol respectively. The acyl chloride routes count one amine group or one OH per acyl chloride and release one HCl equivalent, without modeling acid scavenger salts. Activated 2-pyridyl disulfide exchange with thiol releases one 2-pyridinethione per new disulfide connection. These models address net bond-forming reactions, not arbitrary pre-existing network exchange; they do not predict equilibrium, reaction kinetics or attainable conversion. See the in-app registry and RELEASE_2.2.0-rc.1.md for route-specific limitations.
