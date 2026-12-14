@@ -812,8 +812,19 @@ function StatusBox({ status, onAction, onNext }: { status: FriendlyStatus; onAct
           </div>
           {status.detail && !ok && <div className="mt-0.5 opacity-90">{status.detail}</div>}
           {status.why && <div className="mt-0.5 text-[13px] opacity-80" data-status-why>Why: {status.why}</div>}
+          {status.actions.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {status.actions.map((a, i) => (
+                <button key={i} className="rounded-md border border-current/20 bg-white/70 px-2.5 py-1 text-xs font-medium hover:bg-white" onClick={() => onAction(a)}>
+                  {a.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
           {ok && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-600" data-next-steps>
+            <div className="recipe-next-actions flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-600" data-next-steps>
               {onNext && (
                 <>
                   <span>Next: Start weighing, or</span>
@@ -830,17 +841,7 @@ function StatusBox({ status, onAction, onNext }: { status: FriendlyStatus; onAct
               </span>
             </div>
           )}
-          {status.actions.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-2">
-              {status.actions.map((a, i) => (
-                <button key={i} className="rounded-md border border-current/20 bg-white/70 px-2.5 py-1 text-xs font-medium hover:bg-white" onClick={() => onAction(a)}>
-                  {a.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+
       {status.notes.map((n, i) => (
         <div key={i} className={`flex gap-2.5 rounded-md px-3 py-2 text-sm ${TONE[n.tone].cls}`}>
           <AlertTriangle size={16} className="mt-0.5 shrink-0" />
