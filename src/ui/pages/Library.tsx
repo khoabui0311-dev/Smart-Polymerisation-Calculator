@@ -175,7 +175,7 @@ export function LibraryPage() {
                   <td className="td num text-right">{c.mn ? `Mn ${formatSig(c.mn, 5)}` : c.mw ? formatSig(c.mw, 6) : <span className="text-amber-700">unknown</span>}</td>
                   <td className="td num text-right">{c.density ?? <span className="text-slate-500">—</span>}</td>
                   <td className="td text-slate-600">{groupSummary(c, reg) || <span className="text-slate-500">—</span>}</td>
-                  <td className="td whitespace-nowrap text-right opacity-60 group-hover:opacity-100">
+                  <td className="td whitespace-nowrap text-right">
                     <button className="btn-ghost" title="Edit" aria-label={`Edit ${c.name}`} onClick={() => setEditing(structuredClone(c))}>
                       <Pencil size={15} />
                     </button>
