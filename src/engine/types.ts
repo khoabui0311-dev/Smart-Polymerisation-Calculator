@@ -105,6 +105,8 @@ export interface Chemical {
   /** Optional default stock solution applied when added to a formulation. */
   defaultStock?: StockSolution;
   supplier?: string;
+  /** Stable commercial-grade family identity. Older standalone records use their own id. */
+  gradeId?: string;
   lot?: string;
   reference?: string;
   costPerKg?: number;
