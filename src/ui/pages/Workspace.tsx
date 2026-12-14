@@ -19,6 +19,7 @@ import { WeighView } from '../components/WeighView';
 import { Interpretation } from '../components/Interpretation';
 import { assumptions, friendlyStatus, lineName, suggestReactions, type FriendlyStatus, type StatusAction } from '../friendly';
 import type { SpecKind } from '../specs';
+import { rescaleToTotal, rescaleNotice } from '../rescale';
 
 export function WorkspacePage({ id, tab }: { id: string; tab: WorkspaceTab }) {
   const { getFormulation, navigate } = useStore();
@@ -429,6 +430,19 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
             <div className={builderView ? 'builder-workbench' : ''}>
             <div className="recipe-setup grid items-start gap-x-4 gap-y-1 md:grid-cols-[5.5rem_minmax(0,1fr)]">
               {builderView && <h2 className="builder-system-heading">System &amp; targets</h2>}
+              {builderView && (() => {
+                const batch = f.constraints.find(c => !c.ownerLineId && c.type === 'value' && c.target.type === 'basis' && c.target.basis === 'total' && c.quantity === 'mass');
+                return <div className="builder-batch-field">
+                  <label className="text-xs font-medium text-slate-600">Total batch mass (g)</label>
+                  <NumberField className="field builder-batch-number" ariaLabel="Builder batch mass (g)" value={batch?.type === 'value' ? batch.value : res.evaluation?.totals.total} min={0} placeholder="Set batch size" onCommit={v => {
+                    if (v === undefined) return;
+                    const r = rescaleToTotal(f,v,'g');
+                    if (!r.ok) return setNotice(r.reason);
+                    apply(r.f); setNotice(rescaleNotice(r,`${v} g`));
+                  }}/>
+                  <span className="text-xs text-slate-600">Includes all materials as weighed.</span>
+                </div>;
+              })()}
               <div className="pt-1.5 text-sm font-medium text-slate-500" title="Choose the chemistry to get equivalents, ratios and network predictions. Leave as a physical mixture for dilutions and blends.">
                 {multi ? 'Networks' : 'Reaction'}
               </div>
@@ -886,6 +900,8 @@ function KeyResults({ f, res }: { f: Formulation; res: CalculationResult }) {
     if (m.mechanism === 'step' && t?.ratio !== undefined) {
       const lim = t.limiting === 'balanced' ? 'balanced' : `${(t.limiting === 'A' ? m.sideA?.label : m.sideB?.label) ?? t.limiting} limiting`;
       items.push({ label: `${t.ratioName ?? 'Ratio'}${f.reactions.length > 1 ? ` · ${r.name}` : ''}`, value: formatSig(t.ratio, 4), sub: lim });
+      const fn = res.reactions?.find(ra => ra.reactionId === r.id)?.sections.flatMap(s => s.items).find(x => x.key === 'fnAll');
+      if (fn?.value !== undefined && Number.isFinite(fn.value)) items.push({label: `Average functionality${f.reactions.length > 1 ? ` · ${r.name}` : ''}`, value: formatSig(fn.value,4), sub:'Molecule-number average · reactive species'});
     }
   }
   if (ev.totals.solvent > 1e-12) items.push({ label: 'Dry solids', value: `${((ev.totals.solids / ev.totals.total) * 100).toFixed(2)} wt%`, sub: `${ev.totals.solids.toFixed(dec)} g solids` });
