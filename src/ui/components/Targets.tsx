@@ -245,7 +245,7 @@ export function TargetsSection({
                     add(C.ratio(C.basis('solids'), 'mass', C.basis('total'), 'mass', 50, 'percent'));
                   }}
                 >
-                  Solids content
+                  {gel ? 'Matrix precursor content' : 'Solids content'}
                 </MenuItem>
                 {f.lines.length > 0 && <MenuItem onClick={()=>{close();setComposition({})}}>Composition ratio (molar / functional group / mass)</MenuItem>}
                 {f.lines.length > 0 && <div className="mt-1 border-t border-slate-100 px-2.5 pb-1 pt-2 text-xs font-medium text-slate-500">For a material</div>}
