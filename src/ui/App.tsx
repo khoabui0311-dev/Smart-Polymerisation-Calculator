@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { FlaskConical, AlertTriangle, X, Check, Download } from 'lucide-react';
+import { FlaskConical, AlertTriangle, X, Check, Download, FolderOpen, Database, Settings } from 'lucide-react';
 import { backupReminder } from '../storage/db';
 import { WHERE } from './platform';
 import { useStore, exportBackup, type Route } from './store';
@@ -25,32 +25,33 @@ export function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pageKey]);
-  const nav: { label: string; r: Route; active: boolean }[] = [
-    { label: 'Workspace', r: { page: 'home' }, active: route.page === 'home' || route.page === 'workspace' || route.page === 'compare' },
-    { label: 'Materials', r: { page: 'library' }, active: route.page === 'library' },
-    { label: 'Settings', r: { page: 'settings' }, active: route.page === 'settings' || route.page === 'methods' },
+  const nav: { label: string; r: Route; active: boolean; icon: typeof FlaskConical }[] = [
+    { label: 'Workspace', icon: FolderOpen, r: { page: 'home' }, active: route.page === 'home' || route.page === 'workspace' || route.page === 'compare' },
+    { label: 'Materials', icon: Database, r: { page: 'library' }, active: route.page === 'library' },
+    { label: 'Settings', icon: Settings, r: { page: 'settings' }, active: route.page === 'settings' || route.page === 'methods' },
   ];
   return (
-    <div className="min-h-full">
-      <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <div className="app-shell min-h-full">
+      <header className="app-header no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-12 max-w-[1400px] items-center gap-6 px-4 sm:px-6">
           <button className="flex items-center gap-1.5 text-[15px] font-semibold tracking-tight text-slate-900" onClick={() => navigate({ page: 'home' })}>
             <FlaskConical className="text-teal-700" size={20} />
             PolyLab <span className="text-teal-700">AI</span>
           </button>
-          <nav className="flex h-full items-stretch gap-1 overflow-x-auto" aria-label="Main">
+          <nav className="app-nav flex h-full items-stretch gap-1 overflow-x-auto" aria-label="Main">
             {nav.map((n) => (
               <button
                 key={n.label}
                 onClick={() => navigate(n.r)}
                 aria-current={n.active ? 'page' : undefined}
-                className={`whitespace-nowrap border-b-2 px-2.5 text-sm ${n.active ? 'border-teal-700 font-medium text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}
+                className={`app-nav-item whitespace-nowrap border-b-2 px-2.5 text-sm ${n.active ? 'border-teal-700 font-medium text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}
               >
+                <n.icon className="app-nav-icon" size={21} aria-hidden="true" />
                 {n.label}
               </button>
             ))}
           </nav>
-          <span className="ml-auto whitespace-nowrap text-xs" data-testid="save-state" title={`Data are stored only ${WHERE}; nothing is sent anywhere.`}>
+          <span className="app-save-state ml-auto whitespace-nowrap text-xs" data-testid="save-state" title={`Data are stored only ${WHERE}; nothing is sent anywhere.`}>
             {saveError ? (
               <span className="font-medium text-red-700">Not saved</span>
             ) : savedAt ? (
