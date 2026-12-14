@@ -235,10 +235,23 @@ try {
     await win.getByRole('navigation',{name:'Main'}).waitFor();
     await win.getByRole('navigation',{name:'Main'}).getByRole('button',{name:'Settings'}).click();
     assert.equal(await win.locator('#display-name').inputValue(),'File workspace A');
+    // A competing edit must never be silently overwritten; recover the in-memory edits elsewhere.
+    const external=JSON.parse(readFileSync(firstFile,'utf8'));external.settings.displayName='External change';
+    writeFileSync(firstFile,JSON.stringify(external));
+    await win.locator('#display-name').fill('Unsaved research edits');
+    await win.locator('#display-name').press('Enter');
+    await win.getByRole('button',{name:'Save recovery copy…',exact:true}).waitFor();
+    assert.equal(JSON.parse(readFileSync(firstFile,'utf8')).settings.displayName,'External change');
+    const recoveryDir=join(saveDir,'recovered');mkdirSync(recoveryDir);
+    await app.evaluate(({dialog},dir)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[dir]})},recoveryDir);
+    await win.getByRole('button',{name:'Save recovery copy…',exact:true}).click();
+    await win.getByText(/^Live workspace opened:.*recovered/).waitFor();
+    assert.equal(JSON.parse(readFileSync(join(recoveryDir,'polylab-workspace.json'),'utf8')).settings.displayName,'Unsaved research edits');
+    await win.getByTestId('save-state').getByText('Saved to workspace').waitFor();
     await win.getByRole('button',{name:'Return to local storage',exact:true}).click();
     await win.getByText(/^Returned to local application storage/).waitFor();
     assert.equal(await win.locator('#display-name').inputValue(),local.settings.displayName??'');
-    assert.equal(JSON.parse(readFileSync(firstFile,'utf8')).settings.displayName,'File workspace A');
+    assert.equal(JSON.parse(readFileSync(firstFile,'utf8')).settings.displayName,'External change');
     await app.close();({app,win}=await launch());
     await win.getByRole('navigation',{name:'Main'}).getByRole('button',{name:'Settings'}).click();
     await win.getByText('Current database: local application storage',{exact:true}).waitFor();
