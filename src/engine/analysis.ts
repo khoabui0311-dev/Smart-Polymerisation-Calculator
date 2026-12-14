@@ -583,15 +583,20 @@ export function analyzeReaction(f: Formulation, ev: Evaluation, r: ReactionSyste
 
 export function formulationResults(f: Formulation, ev: Evaluation): ResultSection[] {
   const t = ev.totals;
+  const gel = t.retainedLiquid > 0;
   const comp: ResultItem[] = [
     exact('total', 'Total formulation mass', t.total, 'g'),
     exact('reactive', 'Reactive component mass', t.reactive, 'g'),
-    exact('solids', 'Dry solids (non-volatile) mass', t.solids, 'g'),
-    exact('solvent', 'Solvent / volatile carrier mass', t.solvent, 'g'),
+    exact('solids', gel ? 'Matrix / other retained precursor mass (excluding gel medium)' : 'Dry solids (non-volatile) mass', t.solids, 'g'),
+    exact('solvent', gel ? 'Processing solvent / carrier to remove' : 'Solvent / volatile carrier mass', t.solvent, 'g'),
     exact('resin', 'Resin / rubber mass (phr reference)', t.resin, 'g'),
-    exact('solidsPct', 'Solids content (mass)', t.total > 0 ? (100 * t.solids) / t.total : undefined, 'wt%'),
+    exact('solidsPct', gel ? 'Matrix precursor content (of initial batch)' : 'Solids content (mass)', t.total > 0 ? (100 * t.solids) / t.total : undefined, 'wt%'),
   ];
-  if (Number.isFinite(t.retained) && t.retained !== t.solids) comp.push(theo('retained', 'Theoretical retained dry mass', t.retained, 'g', 'Stated reaction extent', 'Solids minus removed condensation byproduct'));
+  if (gel) {
+    comp.push(theo('retainedLiquid','Designated retained liquid mass',t.retainedLiquid,'g','User-stated retention','Assumes complete retention of the selected liquid fraction.'));
+    if (Number.isFinite(t.retained) && t.retained > 0) comp.push(theo('gelLiquidPct','Designated liquid content of final material',100*t.retainedLiquid/t.retained,'wt%','Theoretical mass balance','Does not include unclassified liquids or retained reaction byproducts; not a swelling prediction.'));
+  }
+  if (Number.isFinite(t.retained) && (gel || t.retained !== t.solids)) comp.push(theo('retained', gel ? 'Theoretical final material mass' : 'Theoretical retained dry mass', t.retained, 'g', 'Stated processing and reaction extent', 'Matrix + designated retained liquid − removed condensation byproduct'));
   if (t.volume !== undefined) comp.push({ key: 'volume', label: 'Total volume (ideal mixing)', value: t.volume, unit: 'mL', kind: 'theoretical', model: 'Additive volumes' });
   else comp.push(unknown('volume', 'Total volume', 'Density missing for at least one component.'));
   if (t.volume) comp.push({ key: 'density', label: 'Mixture density (ideal mixing)', value: t.total / t.volume, unit: 'g/mL', kind: 'theoretical', model: 'Additive volumes' });
@@ -609,7 +614,7 @@ export function formulationResults(f: Formulation, ev: Evaluation): ResultSectio
     return l.solidsMass / chem.density;
   });
   const svKnown = solidsVol.every((v) => v !== undefined);
-  if (t.volume && svKnown) {
+  if (!gel && t.volume && svKnown) {
     const vs = solidsVol.reduce<number>((a, v) => a + (v ?? 0), 0);
     coat.push({ key: 'volSolids', label: 'Volume solids', value: (100 * vs) / t.volume, unit: 'vol%', kind: 'theoretical', model: 'Additive volumes (no shrinkage)' });
     coat.push({ key: 'dryDensity', label: 'Theoretical dry/composite density', value: t.solids / vs, unit: 'g/mL', kind: 'theoretical', model: 'Rule of mixtures, void-free' });
