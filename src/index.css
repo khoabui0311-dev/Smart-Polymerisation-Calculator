@@ -338,3 +338,18 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   .recipe-setup [data-target-row] { flex-wrap: wrap; max-width: 100%; }
   .recipe-setup [data-target-row] > span { overflow-wrap: anywhere; }
 }
+
+/* Final visual refinement: preserve hierarchy without spending the viewport on decoration. */
+.workspace-resume-secondary { padding: 8px 12px; gap: 3px; }
+.workspace-resume-secondary > span:last-child { padding-top: 2px; }
+.workspace-resume-primary { padding: 16px; }
+.workspace-resume-action { margin-top: 6px; }
+.recipe-next-actions { padding: 2px 3px; }
+@media screen and (min-width: 1024px) {
+  .workspace-resume-primary { min-height: 0; }
+}
+@media screen and (max-width: 639px) {
+  .app-shell #main { min-width: 0; }
+  .recipe-next-actions .btn { min-height: 36px; }
+  .workspace-resume-secondary { padding: 12px; }
+}
