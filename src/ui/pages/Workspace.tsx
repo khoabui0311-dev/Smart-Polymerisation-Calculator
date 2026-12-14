@@ -642,7 +642,7 @@ function SubsystemBar({ f, res, value, onChange, onAdd }: { f: Formulation; res:
       </div>
       <p className="text-xs text-slate-500">
         {stages.size > 1 ? 'Different stage numbers are cured sequentially. ' : 'All networks are formulated in the same stage. '}
-        Shares refer to mass as weighed, not dry composition. Shared materials may be counted in more than one network. {ev && <>Weighed: <b className="num">{ev.totals.total.toFixed(4)} g</b> · reactive: <b className="num">{ev.totals.reactive.toFixed(4)} g</b> · theoretical dry: <b className="num">{ev.totals.retained.toFixed(4)} g</b>. </>}See Analysis for details. Composition does not establish morphology.
+        Shares: as-weighed precursors, including shared materials in each assigned network. Dry mass and composition: Analysis. Composition does not establish morphology. Composition does not establish morphology.
       </p>
       </>)}
     </div>
