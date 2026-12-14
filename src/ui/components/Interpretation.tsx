@@ -36,7 +36,7 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
   const t = ev.totals;
   const lines = ev.lines.map((a, i) => ({ i, wt: a.wtPercentTotal, mass: a.mass })).sort((a, b) => b.wt - a.wt);
   const solvent = t.solvent;
-  const byproductRemoved = t.solids - t.retained;
+  const byproductRemoved = t.solids + t.retainedLiquid - t.retained;
   return (
     <div className="space-y-6" data-interpretation>
       {blocks.map((ra) => {
@@ -155,6 +155,7 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
                 <span className="num">{solvent.toFixed(4)} g</span>
               </li>
             )}
+            {t.retainedLiquid > 1e-9 && <li className="flex justify-between gap-3 pl-4 text-slate-600"><span>of which designated retained liquid</span><span className="num">{t.retainedLiquid.toFixed(4)} g</span></li>}
             {byproductRemoved > 1e-9 && (
               <li className="flex justify-between gap-3 text-slate-600">
                 <span>− reaction byproduct removed</span>
@@ -162,8 +163,8 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
               </li>
             )}
             <li className="flex justify-between gap-3 border-t border-slate-200 pt-1">
-              <span className="font-medium">Theoretical retained dry mass</span>
-              <span className="num font-semibold">{t.retained.toFixed(4)} g</span>
+              <span className="font-medium">{t.retainedLiquid > 0 ? 'Theoretical final material mass' : 'Theoretical retained dry mass'}</span>
+              <span className="num font-semibold">{Number.isFinite(t.retained) ? t.retained.toFixed(4)+' g' : 'Unknown — set reaction extent'}</span>
             </li>
           </ol>
           <p className="mt-2 text-xs text-slate-500">These are predictions from the recipe; measured yields or masses belong in the Weigh records.</p>
