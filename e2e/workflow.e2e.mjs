@@ -226,7 +226,9 @@ try {
   await step('Analysis tab (one click): outputs, then traceability on demand', async () => {
     await tab('Analysis');
     await page.getByRole('heading', { name: 'Functional-group balance' }).waitFor();
-    await page.getByText(/Gel conversion/).first().waitFor();
+    await page.getByRole('heading', { name: /Critical gel conversion/ }).waitFor();
+    await page.locator('[data-gel-models]').first().getByText('Flory–Stockmayer',{exact:true}).waitFor();
+    await page.locator('[data-gel-models]').first().getByText('Carothers / Pinner',{exact:true}).waitFor();
     await page.getByText('Calculation traceability').click();
     await page.getByRole('tab', { name: 'Equations & solver' }).click();
     await page.getByText(/degrees of freedom left/).waitFor();
