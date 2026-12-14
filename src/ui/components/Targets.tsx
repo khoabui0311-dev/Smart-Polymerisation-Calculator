@@ -12,7 +12,7 @@ import { MenuItem, NumberField, Popover } from './ui';
 const BATCH_BASES: { id: Basis; label: string; title: string }[] = [
   { id: 'total', label: 'in total (whole batch)', title: 'Batch size: total mass of everything weighed, solvent included' },
   { id: 'reactive', label: 'of reactive components', title: 'Reactive mass: materials taking part in a reaction (monomers, crosslinkers, hardeners)' },
-  { id: 'solids', label: 'of dry solids', title: 'Dry solids mass: everything except solvent' },
+  { id: 'solids', label: 'of dry solids', title: 'Dry matrix / other retained precursor mass: excludes removed solvent and explicitly designated retained liquid' },
   { id: 'resin', label: 'of resin / rubber', title: 'Resin / rubber mass: the phr basis' },
   { id: 'retained', label: 'of final dry material', title: 'Retained dry mass: solids after removal of reaction byproducts (e.g. water, alcohol)' },
 ];
@@ -91,6 +91,7 @@ export function TargetsSection({
   const hasReaction = f.reactions.some((r) => r.config.modelId !== 'none');
   const [pending, setPending] = useState<SpecKind | null>(null);
   const [composition, setComposition] = useState<{ initial?: Constraint } | null>(null);
+  const gel = f.lines.some(l=>l.processingFate==='retained_liquid');
   const materialTargets = f.constraints.filter(c=>c.ownerLineId && (!only || f.lines.find(l=>l.id===c.ownerLineId)?.reactionIds?.includes(only) || (only===f.reactions[0]?.id && !f.lines.find(l=>l.id===c.ownerLineId)?.reactionIds)));
   const editTarget = (c: Constraint) => {
     if (readCompositionRatio(c)) setComposition({initial:c});
@@ -141,7 +142,7 @@ export function TargetsSection({
                   >
                     {BATCH_BASES.map((b) => (
                       <option key={b.id} value={b.id} title={b.title}>
-                        {b.label}
+                        {gel && b.id==='retained' ? 'of final material (including retained liquid)' : gel && b.id==='solids' ? 'of matrix precursors (excluding retained liquid)' : b.label}
                       </option>
                     ))}
                   </select>
