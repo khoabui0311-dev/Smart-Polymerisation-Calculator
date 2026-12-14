@@ -176,6 +176,26 @@ try {
     assert.equal(await page.locator('.analysis-detail[open]').count(), 0, 'detailed scientific sections collapsed by default');
     assert.match(await gelModels.innerText(), /60\.86%/);
     assert.match(await gelModels.innerText(), /80\.56%/);
+    const network = page.locator('[data-network-highlights]').first();
+    await network.getByText('Effective crosslink density — active strands νₑ',{exact:true}).waitFor();
+    await network.getByText('Apparent molecular weight between crosslinks M꜀',{exact:true}).waitFor();
+    const conversion = network.getByLabel('Stated conversion',{exact:true});
+    await conversion.fill('0.9');
+    await conversion.press('Enter');
+    await network.locator('[data-network-metric="p_nu"]').waitFor();
+    await network.locator('[data-network-metric="p_Mc"]').waitFor();
+    assert.match(await network.locator('[data-network-conversion]').innerText(),/At stated conversion/);
+    await shot('network-highlights-post-gel');
+    await conversion.fill('0.3');
+    await conversion.press('Enter');
+    await network.locator('[data-network-unavailable]').waitFor();
+    assert.equal(await network.locator('[data-network-metric="p_Mc"], [data-network-metric="full_Mc"]').count(),0);
+    assert.equal(await network.locator('[data-network-metric="p_nu"], [data-network-metric="full_nu"]').count(),0);
+    await shot('network-highlights-pre-gel');
+    await conversion.fill('');
+    await conversion.press('Enter');
+    await network.locator('[data-network-metric="full_Mc"]').waitFor();
+    assert.match(await network.locator('[data-network-conversion]').innerText(),/Theoretical limit/);
     await shot('builder-analysis-key-parameters');
     const compositionBars = await page.locator('[data-composition-bars] [role="listitem"]').evaluateAll((items) =>
       items.map((item) => ({
