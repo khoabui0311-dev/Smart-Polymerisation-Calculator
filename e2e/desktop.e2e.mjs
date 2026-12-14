@@ -110,12 +110,12 @@ try {
   await step('restore: reset the database, then restore the backup file', async () => {
     await win.getByRole('button', { name: 'Reset local database' }).click();
     await win.getByText('Database reset.').waitFor();
-    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Saved Projects' }).click();
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Workspace' }).click();
     assert.equal(await win.getByText('Desktop persistence check').count(), 0);
     await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click();
     await win.locator('input[type="file"][accept*="json"]').setInputFiles(backupFile);
     await win.getByText('Backup restored.').waitFor();
-    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Saved Projects' }).click();
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Workspace' }).click();
     await win.getByText('Desktop persistence check').first().waitFor();
   });
 
@@ -134,13 +134,22 @@ try {
     });
     console.log(`    window ${fit.b.width}×${fit.b.height} in work area ${fit.a.width}×${fit.a.height}, scale ${fit.scale}${fit.max ? ', maximised' : ''}`);
     assert.ok(fit.b.width <= fit.a.width + 16 && fit.b.height <= fit.a.height + 16, JSON.stringify(fit));
-    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Formulations' }).click();
-    await win.getByRole('button', { name: /Epoxy–amine, off/ }).click();
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Workspace' }).click();
+    await win.getByRole('button', { name: 'New formulation', exact: true }).click();
+    await win.getByRole('dialog', { name: 'New formulation' }).getByRole('menuitem', { name: /Epoxy–amine, off/ }).click();
     await win.getByText('Ready to weigh.').waitFor();
+    // a three-material recipe: targets, rows, total and status in the first view of the window
+    const fold = await win.evaluate(() =>
+      ['[data-target-row]', '[data-cell="total:mass"]', '[data-testid="calc-status"]', 'tbody tr.group'].map((q) => {
+        const r = [...document.querySelectorAll(q)].pop()?.getBoundingClientRect();
+        return r ? r.bottom <= innerHeight : false;
+      }),
+    );
+    console.log(`    initial view (targets, total, status, last row): ${fold.join(', ')}`);
     const overflow = await win.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 0, `horizontal overflow ${overflow}px`);
     // Dialogs open inside the window.
-    await win.getByRole('button', { name: 'Create series' }).click();
+    await win.getByRole('button', { name: 'DGEBA', exact: true }).click();
     const box = await win.getByRole('dialog').boundingBox();
     const vp = await win.evaluate(() => ({ w: innerWidth, h: innerHeight }));
     assert.ok(box && box.x >= 0 && box.x + box.width <= vp.w, `dialog outside the window: ${JSON.stringify(box)} in ${JSON.stringify(vp)}`);
@@ -148,7 +157,6 @@ try {
   });
 
   await step('screenshot of the desktop window', async () => {
-    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Formulations' }).click();
     await win.screenshot({ path: join(root, `e2e/screenshots/desktop-window${scale ? `-scale${scale}` : ''}.png`) });
   });
 

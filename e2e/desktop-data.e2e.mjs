@@ -6,7 +6,7 @@
  *   POLYLAB_APP=<exe> node e2e/desktop-data.e2e.mjs seed    → creates a formulation named MARKER
  *   POLYLAB_APP=<exe> node e2e/desktop-data.e2e.mjs check   → asserts that MARKER is still there
  *
- * The seed step only uses controls that exist since 1.2.0-rc.1, so it can seed with an older version
+ * The seed step only uses controls that exist since 1.2.0-rc.1 (the example buttons of an empty start page), so it can seed with an older version
  * and check with the new one (an upgrade test).
  */
 import { createRequire } from 'node:module';
@@ -36,7 +36,8 @@ try {
     await win.waitForTimeout(800);
     console.log(`seeded “${MARKER}”`);
   } else {
-    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Saved Projects' }).click();
+    // 'Saved Projects' up to 1.2, 'Workspace' from 1.3
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^(Saved Projects|Workspace)$/ }).click();
     await win.getByText(MARKER).first().waitFor();
     await win.getByText(MARKER).first().click();
     await win.getByText('Ready to weigh.').waitFor();

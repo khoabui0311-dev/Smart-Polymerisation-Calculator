@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Lock, LockOpen, MoreHorizontal, Columns3, ClipboardCopy, Plus, ArrowUp, ArrowDown, Trash2, Settings2, Target, Check, Star, Replace } from 'lucide-react';
 import type { Chemical, Constraint, Formulation, Role } from '../../engine/types';
 import { C, calculate, formatSig, fromBase, groupRegistry, newLine, toBase, type CalculationResult } from '../../engine';
@@ -235,6 +235,7 @@ export function FormulationTable({
   addRef,
   subsystem,
   onConfirmReplace,
+  afterTable,
 }: {
   f: Formulation;
   res: CalculationResult;
@@ -249,6 +250,8 @@ export function FormulationTable({
   subsystem?: string;
   /** Asked before an entry replaces a material's target; the change is applied only if confirmed. */
   onConfirmReplace?: (message: string, confirm: () => void) => void;
+  /** Rendered directly under the table (before the legend), e.g. the calculation status. */
+  afterTable?: ReactNode;
 }) {
   const { db, setSettings, upsertChemical } = useStore();
   const tableRef = useRef<HTMLTableElement>(null);
@@ -804,6 +807,7 @@ export function FormulationTable({
           <AddMaterial inputRef={{ current: null }} exclude={[]} onPick={(c) => replaceLine(replacing, c)} placeholder="Search the library…" label="Replacement material" autoFocus />
         </Modal>
       )}
+      {afterTable}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-3 w-3 rounded-sm bg-sky-100 ring-1 ring-sky-200" /> entered by you

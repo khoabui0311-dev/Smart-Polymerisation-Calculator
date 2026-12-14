@@ -455,8 +455,8 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
               addRef={addRef}
               subsystem={sub}
               onConfirmReplace={(text, run) => setMsg({ text, tone: 'warn', confirm: { label: 'Replace the target', run } })}
+              afterTable={<StatusBox status={status} onAction={onAction} />}
             />
-            <StatusBox status={status} onAction={onAction} />
             {assum.length > 0 && <Assumptions items={assum} f={f} onEdit={setPropsLine} />}
             {solved && (
               <p className="text-sm text-slate-500">
