@@ -1,6 +1,5 @@
 import type { Formulation, ReactionSystem } from './types';
 import type { Evaluation } from './evaluate';
-import { groupInventory } from './evaluate';
 import { groupEqPerGram } from './coefficients';
 import { groupRegistry } from './groups';
 import type { ReactionModel } from './reactions';
