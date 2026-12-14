@@ -951,11 +951,11 @@ function Assumptions({ items, f, onEdit }: { items: { text: string; lineIds: str
 
 function ASection({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
-    <section className="border-t border-slate-200 pt-4">
-      <h2 className="section-title">{title}</h2>
-      {note && <p className="mb-2 text-xs text-slate-500">{note}</p>}
-      <div className="mt-2">{children}</div>
-    </section>
+    <details className="analysis-detail">
+      <summary className="cursor-pointer font-semibold text-slate-900">{title}</summary>
+      {note && <p className="mt-2 text-xs text-slate-600">{note}</p>}
+      <div className="mt-3">{children}</div>
+    </details>
   );
 }
 
@@ -987,11 +987,18 @@ function AnalysisView({
   const hasRx = f.reactions.some((r) => r.config.modelId !== 'none');
   const mb = res.evaluation.massBalance;
   return (
-    <div className="space-y-6 pt-4" data-analysis>
+    <div className="space-y-4 pt-4" data-analysis>
       <section aria-labelledby="interpretation-heading">
-        <h2 id="interpretation-heading" className="text-xl font-semibold tracking-tight text-slate-900">What your recipe tells you</h2>
+        <h2 id="interpretation-heading" className="text-xl font-semibold tracking-tight text-slate-900">Key formulation parameters</h2>
         <p className="mb-3 mt-1 text-sm text-slate-600">Calculated from your formulation. Ideal-model results are not experimental measurements.</p>
         <KeyResults f={f} res={res} />
+        {((res.reactions ?? []).some(ra => ra.warnings.length > 0) || assum.some(a => a.warn)) && (
+          <details className="analysis-warning mt-3" open>
+            <summary className="cursor-pointer font-medium">Review model limitations</summary>
+            {(res.reactions ?? []).flatMap(ra => ra.warnings.map((w, i) => <p key={ra.reactionId + i} className="mt-1 text-sm">{ra.name}: {w}</p>))}
+            {assum.filter(a => a.warn).map((a,i) => <p key={i} className="mt-1 text-sm">{a.text}</p>)}
+          </details>
+        )}
         <div className="mt-5">
           <Interpretation f={f} res={res} />
         </div>
@@ -1000,6 +1007,7 @@ function AnalysisView({
           <p className="mt-2"><span className="text-indigo-700">Model</span> = idealised theoretical prediction under stated assumptions · <span className="text-amber-800">empirical</span> = uses your empirical parameters · <span className="text-rose-700">needs experiment</span> = cannot be predicted from the formulation. Unmarked values are arithmetic from the supplied recipe. A balanced recipe does not guarantee experimental success or safety.</p>
         </details>
       </section>
+      {(res.reactions ?? []).some(ra => ra.gelCurve?.some(p => p.pc !== null)) && <ASection title="Gel conversion versus stoichiometry" note="Flory–Stockmayer ideal curve; the marker indicates the current recipe."><GelTab res={res}/></ASection>}
       {hasRx && (
         <ASection title="Functional-group ledger" note="Initial, remaining and produced groups per reaction (exact arithmetic from the recipe; remaining amounts at the stated or complete conversion).">
           <LedgerTab res={res} reg={reg} />
@@ -1058,14 +1066,6 @@ function AnalysisView({
           </div>
         );
       })}
-          {(res.reactions ?? []).some((r) => r.gelCurve?.some((p) => p.pc !== null)) && (
-            <details>
-              <summary className="cursor-pointer text-sm font-medium text-slate-700">Ideal gel point versus ratio (chart)</summary>
-              <div className="mt-2">
-                <GelTab res={res} />
-              </div>
-            </details>
-          )}
           </div>
         </ASection>
       )}
