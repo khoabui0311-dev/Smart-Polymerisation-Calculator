@@ -168,6 +168,7 @@ with researchers.**
 | Desktop app, 1366 × 768 screen, 100 % | visible | — |
 | Desktop app, 125 % | visible | — |
 | Desktop app, 150 % | targets and rows visible; total and status need a short scroll | — |
+| Windows CI, 1024 × 768 screen: 100 % / 125 % / 150 % | all visible / total and status below / only targets visible | — |
 
 No horizontal page scroll at 683, 910, 1092, 1366, 1440 and 1920 px. Accessibility: axe-core (WCAG 2 A/AA rules)
 0 violations in 12 views of workflow.e2e.mjs and 4 of walkthroughs.e2e.mjs.

@@ -36,6 +36,21 @@ The scientific engine was not changed in 1.3 (no file under `src/engine/` other 
 | Weighing with 1 of 3 inside tolerance: separate counts, no "All materials weighed." | walkthroughs | pass |
 | Interaction counts (see docs/UX_SPEC_v2.md §8) | walkthroughs | 1 action for each of the 9 tasks |
 
+**Windows CI — run 49223416501 (commit ece08ed, windows-latest, screen 1024 × 768): success**
+
+| Step | Result |
+| --- | --- |
+| Type check and tests | 165 / 165 tests (10 files) |
+| Build installer and portable exe | `PolyLab-AI-Setup-1.3.0-rc.1.exe`, `PolyLab-AI-1.3.0-rc.1-portable.exe` |
+| Packaged app, 100 % (window 1040 × 736) | 10 / 10 steps; initial view of the 3-material recipe: targets, total, status, last row all visible |
+| Packaged app, 125 % (833 × 590) and 150 % (694 × 492) | 10 / 10 steps each; 125 %: targets and all rows visible, total and status below the fold; 150 %: targets visible, the rest below the fold |
+| Upgrade: silent install of **1.2.0-rc.2** (from run 49162111225) → seed data → silent install of 1.3.0-rc.1 | data found and still calculating |
+| Silent uninstall, then reinstall | data kept and found |
+| Portable exe | window opens, uses the same data folder |
+| SHA-256 | setup `a951579b39b002c5e7b3e3fb60b587373cf650969a87889c99b0a8c9aaf891c3`; portable `9c4270e8e628a745783932be7baf9f074fa524b4de4eef67d82e555edaf900d8` |
+
+An earlier run on commit 1622eca (49223036664) also passed all steps; ece08ed only changed two help texts and documentation.
+
 ## 1. Summary of runs
 
 | Check | Command | Result |

@@ -15,9 +15,11 @@
 
 ## UX v2 (1.3) — known gaps
 
-- **Initial viewport.** A three-material recipe shows targets, all rows, total and status without scrolling at
-  1366 × 768 at 100 % and 125 % scaling (also at 1440 × 900 and 1920 × 1080). At **150 %** scaling (≈ 911 × 512
-  CSS px) the total and status are below the fold and need a short scroll. The IPN example fits at 100 %.
+- **Initial viewport.** A three-material recipe shows targets, all rows, total and status without scrolling in
+  a browser window of 1366 × 768, 1440 × 900 or 1920 × 1080, and in the desktop app on a 1366 × 768 screen at
+  100 % and 125 % scaling (Linux build). On the 1024 × 768 Windows CI screen it fits at 100 %; at 125 % the total
+  and status need a short scroll, and at 150 % (1024 × 768 or 1366 × 768 screens, ≤ 911 × 512 CSS px) the total and
+  status are below the fold. The IPN example (5 materials, 2 networks) fits at 1366 × 768, 100 %.
 - **Subsystem view dims, not hides,** the rows of other networks, so keyboard navigation in the table stays
   continuous. Targets that refer to no reaction (e.g. the batch size) are shown in every network view.
 - **Per-material weighing tolerance** was not added (one tolerance per record).

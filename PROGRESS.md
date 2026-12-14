@@ -17,7 +17,7 @@ results: [docs/UX_SPEC_v2.md](docs/UX_SPEC_v2.md); runs: [VALIDATION_REPORT.md �
 | `npm run e2e:walkthroughs` | 12 / 12 steps (10 scenarios, interaction counts, narrow windows), 0 errors |
 | Desktop e2e (Linux build, Xvfb) | 10 / 10 steps at 100 / 125 / 150 % |
 | Desktop data seed/check (Linux build) | pass |
-| Windows CI | see VALIDATION_REPORT §0 |
+| Windows CI run 49223416501 (commit ece08ed) | success: 165 tests; packaged app 10 / 10 at 100 / 125 / 150 %; 1.2.0-rc.2 → 1.3.0-rc.1 upgrade keeps data; uninstall keeps data; reinstall; portable starts |
 
 ## Previous state (2026-12-13) — 1.2.0-rc.2 (release candidate 2: polish, UX, bug hunting)
 
