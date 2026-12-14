@@ -468,7 +468,7 @@ export const REACTION_MODELS: ReactionModel[] = [
   step({
     id: 'diels_alder_furan_maleimide',
     name: 'Diels–Alder (furan + maleimide)',
-    family: 'Vitrimer / reversible networks',
+    family: 'Reversible covalent networks',
     description: 'One furan diene and one maleimide dienophile form one reversible cycloadduct, with no stoichiometric small-molecule byproduct.',
     sideA: { label: 'Furan', sites: [{ group: 'furan_diene', sites: 1 }] },
     sideB: { label: 'Maleimide', sites: [{ group: 'maleimide', sites: 1 }] },
