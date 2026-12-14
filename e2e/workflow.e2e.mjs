@@ -118,6 +118,8 @@ try {
   await page.goto(APP_URL);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  // Preserve the established spreadsheet regression contract. Builder is tested separately.
+  await page.evaluate(() => sessionStorage.setItem('polylab.recipe.view','spreadsheet'));
 
   await step('workspace landing: two entry points and three navigation destinations', async () => {
     await page.getByRole('button', { name: 'Quick calculation', exact: true }).waitFor();
