@@ -27,7 +27,7 @@ function gelOf(ra: NonNullable<CalculationResult['reactions']>[number], limiting
   const key = limiting === 'B' ? 'pBc' : 'pAc';
   const it = items.find((x) => x.key === key && x.value !== undefined) ?? items.find((x) => x.key === 'gel' && x.value !== undefined);
   const none = items.find((x) => (x.key === 'fsGel' || x.key === 'gel') && x.value === undefined && x.text);
-  return { value: it?.value, label: it?.label, text: none?.text, model: it?.model ?? none?.model };
+  return { value: it?.value, label: it?.label, text: none?.text ?? items.find(x => x.key === 'gel')?.note, model: it?.model ?? none?.model };
 }
 
 export function Interpretation({ f, res }: { f: Formulation; res: CalculationResult }) {
@@ -82,11 +82,15 @@ export function Interpretation({ f, res }: { f: Formulation; res: CalculationRes
               )}
             </div>
             <div>
-              <h3 className="mb-2 text-base font-semibold text-slate-900">Critical gel conversion <span className="ml-1 text-xs font-normal text-slate-600">Ideal theory</span></h3>
+              <h3 className="mb-2 text-base font-semibold text-slate-900">{['living','chain','catalog'].includes(m.mechanism) ? 'Polymerization parameters' : 'Critical gel conversion'} <span className="ml-1 text-xs font-normal text-slate-600">Ideal theory</span></h3>
               {(() => {
                 const items = ra.sections.flatMap(section => section.items);
                 const car = items.find(x => x.key === 'carGel');
                 const isFS = m.mechanism === 'step';
+                if (m.mechanism === 'living' || m.mechanism === 'chain' || m.mechanism === 'catalog') {
+                  const keys = m.mechanism === 'living' ? ['MtoC','MnFull','DP','Mn'] : ['ccEq','xlMol','xlCC','initRatio'];
+                  return <div className="space-y-2"><div className="gel-key-grid">{items.filter(x => keys.includes(x.key) && x.value !== undefined && Number.isFinite(x.value)).map(x => <div key={x.key} className="gel-key-card"><span className="text-sm text-slate-700">{x.label}</span><strong className="num text-xl">{formatSig(x.value!,4)} {x.unit}</strong><span className="text-xs text-slate-600">{x.kind === 'theoretical' ? 'Ideal model' : 'Recipe arithmetic'}</span></div>)}</div><p className="text-xs text-slate-600" data-gel-text>{gel.text ?? 'No critical gel conversion is predicted by this model.'}</p></div>;
+                }
                 const limit = st?.limiting === 'B' ? labB : labA;
                 const models = [
                   { name: isFS ? 'Flory–Stockmayer' : gel.model ?? 'Model prediction', value: gel.value, reason: gel.text },
