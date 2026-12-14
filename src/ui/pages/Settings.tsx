@@ -16,9 +16,31 @@ export function SettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const backup = () => exportBackup(db, setSettings);
-  const restore = async (file: File) => {
+  const native = (window as Window & { polylabFiles?: {
+    backupToFolder: (data: string) => Promise<{file:string}|null>;
+    openBackup: () => Promise<{file:string;data:string}|null>;
+  }}).polylabFiles;
+  const [fileBusy,setFileBusy] = useState(false);
+  const backupFolder = async () => {
+    if (!native) return;
+    setFileBusy(true);
     try {
-      const data = JSON.parse(await file.text());
+      const t = new Date().toISOString();
+      const saved = await native.backupToFolder(JSON.stringify({...db,savedAt:t},null,2));
+      if(saved){setSettings({lastBackupAt:t,backupReminderSnoozedUntil:undefined});setMsg('Backup saved: '+saved.file);}
+    } catch(e){setMsg('Backup failed: '+String(e));} finally{setFileBusy(false);}
+  };
+  const openFolderBackup = async () => {
+    if (!native) return;
+    setFileBusy(true);
+    try {
+      const selected=await native.openBackup();
+      if(selected) await restoreText(selected.data);
+    } catch(e){setMsg('Could not open backup: '+String(e));} finally{setFileBusy(false);}
+  };
+  const restoreText = async (text: string) => {
+    try {
+      const data = JSON.parse(text);
       const v = validateDatabase(data);
       if (!v.ok) throw new Error(v.error);
       if (!confirm(`Replace the current database (${db.formulations.length} formulations, ${db.library.length} chemicals) with the backup (${v.db.formulations.length} formulations, ${v.db.library.length} chemicals)?`)) return;
@@ -27,6 +49,10 @@ export function SettingsPage() {
     } catch (e) {
       setMsg(`Restore failed — nothing was changed: ${e instanceof Error ? e.message : String(e)}`);
     }
+  };
+
+  const restore = async (file: File) => {
+    try { await restoreText(await file.text()); } catch(e){setMsg('Could not read backup: '+String(e));}
   };
 
   const used = (id: string) => db.library.some((c) => c.groups.some((g) => g.group === id)) || db.formulations.some((f) => f.lines.some((l) => l.chemical.groups.some((g) => g.group === id)));
@@ -95,6 +121,7 @@ export function SettingsPage() {
 
       <section className="space-y-3 border-b border-slate-200 pb-6">
         <h2 className="font-semibold">Backup & restore</h2>
+        {native && <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2"><h3 className="font-semibold">Research data folder</h3><p className="text-sm text-slate-600">Save a dated, complete database snapshot in any folder. On a new computer, install PolyLab and open a backup from that folder. This is a backup location, not the live database.</p><div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={fileBusy} onClick={backupFolder}>Back up to folder…</button><button className="btn" disabled={fileBusy} onClick={openFolderBackup}>Open saved backup…</button></div></div>}
         <p className="text-sm text-slate-600">
           Data are stored only {WHERE} (local storage, schema v{SCHEMA_VERSION}). {IS_DESKTOP ? 'Uninstalling keeps them; deleting the data folder (File → Open data folder) removes them.' : 'Clearing browser data deletes them.'} Last backup: {s.lastBackupAt ? new Date(s.lastBackupAt).toLocaleString() : 'never'}. Storage used: {Math.max(1, Math.round(storageFraction * 100))} % of about 5 MB
           {storageFraction >= 0.7 && <strong className="text-amber-700"> — nearly full; export a backup and delete old formulations</strong>}.
