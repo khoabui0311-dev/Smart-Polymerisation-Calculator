@@ -592,10 +592,10 @@ function SubsystemBar({ f, res, value, onChange, onAdd }: { f: Formulation; res:
               <th className="py-0.5 pr-3 font-medium">Network</th>
               <th className="py-0.5 pr-3 font-medium">Stage</th>
               <th className="py-0.5 pr-3 font-medium">Mechanism</th>
-              <th className="py-0.5 pr-3 text-right font-medium" title="Sum of the masses weighed for this network's materials (before reaction, solvent and stock-solution liquid included)">
-                Mass weighed (g)
+              <th className="whitespace-nowrap py-0.5 pr-3 text-right font-medium" title="Sum of the masses weighed for this network's materials (before reaction, solvent and stock-solution liquid included)">
+                Weighed (g)
               </th>
-              <th className="py-0.5 pr-3 font-medium" title="Precursor mass as a percentage of everything weighed — not the composition of the cured, dry material">
+              <th className="whitespace-nowrap py-0.5 pr-3 font-medium" title="Precursor mass as a percentage of everything weighed — not the composition of the cured, dry material">
                 Share of total weighed
               </th>
               <th className="py-0.5 pr-3 font-medium">Group ratio</th>
@@ -642,7 +642,7 @@ function SubsystemBar({ f, res, value, onChange, onAdd }: { f: Formulation; res:
       </div>
       <p className="text-xs text-slate-500">
         {stages.size > 1 ? 'Different stage numbers are cured sequentially. ' : 'All networks are formulated in the same stage. '}
-        Shares: as-weighed precursors, including shared materials in each assigned network. Dry mass and composition: Analysis. Composition does not establish morphology. Composition does not establish morphology.
+        Shares: as-weighed precursors; shared materials may count in multiple networks. Dry mass and composition: Analysis. Composition does not establish morphology.
       </p>
       </>)}
     </div>
