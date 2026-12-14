@@ -454,3 +454,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   .gel-key-card { padding:10px; }
   .gel-key-card strong { font-size:23px; }
 }
+
+
+/* Chemical browser: clear persistent selection, functional-group browsing, compact rows. */
+.builder-category-label { padding:8px 8px 3px; font-size:11px; font-weight:650; color:#526170; }
+.builder-browser-item[aria-pressed="true"] { background:#e7f1ee; box-shadow:inset 3px 0 #174e46; }
+.builder-selected { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding-top:10px; margin-top:10px; border-top:1px solid #dfe5e9; color:#34465a; }
+.builder-selected button { display:inline-flex; align-items:center; gap:6px; padding:4px 8px; border-radius:6px; background:#eef4f1; font-size:12px; color:#174e46; }
+@media screen and (max-width:639px) { .builder-category-label { flex-shrink:0; align-self:center; } }
