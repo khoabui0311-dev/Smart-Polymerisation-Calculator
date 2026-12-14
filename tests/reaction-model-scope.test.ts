@@ -35,3 +35,25 @@ describe('Reaction prediction applicability',()=>{
     expect(r.reactions![0].sections.flatMap(s=>s.items).find(x=>x.key==='pAc')?.value).toBeCloseTo(1/Math.sqrt(2));
   });
 });
+
+describe('Cycloaddition reaction library additions',()=>{
+  it.each([
+    ['cuaac','organic_azide','alkyne','triazole'],
+    ['diels_alder_furan_maleimide','furan_diene','maleimide','furan_maleimide_adduct']
+  ])('%s: one-to-one group balance, no condensation mass loss, ideal connectivity threshold',(model,a,b,product)=>{
+    const f=newFormulation('Cycloaddition fixture',model);
+    f.lines=[newLine(chem('A',a,2,200)),newLine(chem('B',b,3,300))];
+    f.constraints=[C.batch('total',20),C.stoich(f.reactions[0].id,'B',1)];
+    f.reactions[0].conversion=0.5;
+    const r=calculate(f);
+    expect(r.solve.status).toBe('solved');
+    expect(r.solve.masses![0]).toBeCloseTo(10,8);
+    expect(r.solve.masses![1]).toBeCloseTo(10,8);
+    expect(r.evaluation!.totals.retained).toBeCloseTo(20,8);
+    expect(r.evaluation!.reactions[f.reactions[0].id].ratio).toBeCloseTo(1,8);
+    expect(r.reactions![0].sections.flatMap(s=>s.items).find(x=>x.key==='pAc')?.value).toBeCloseTo(1/Math.sqrt(2));
+    expect(r.ledger?.rows.find(x=>x.group===product)?.produced).toBeCloseTo(0.05,8);
+    expect(r.ledger?.byproducts).toHaveLength(0);
+    expect(r.reactions![0].model.status).toBe('implemented');
+  });
+});
