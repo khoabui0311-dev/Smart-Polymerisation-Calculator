@@ -565,7 +565,7 @@ export function FormulationTable({
                     .flatMap((rc) => [rc.fA, rc.fB, rc.fPoly, rc.fCta])
                     .filter((x): x is number => x !== undefined && x > 0)
                 : [];
-              const sub = [l.role !== 'reactive' ? roleLabel(l.role) : '', l.stock ? `stock ${l.stock.value} ${l.stock.basis === 'wt_percent' ? 'wt%' : l.stock.basis === 'g_per_L' ? 'g/L' : 'mol/L'}` : '', l.chemical.solidsContent !== undefined && l.chemical.solidsContent < 100 ? `${l.chemical.solidsContent} % solids` : '']
+              const sub = [l.role !== 'reactive' ? roleLabel(l.role) : '', l.processingFate==='retained_liquid'?'retained liquid':l.processingFate==='removed'?'removed after processing':'', l.stock ? `stock ${l.stock.value} ${l.stock.basis === 'wt_percent' ? 'wt%' : l.stock.basis === 'g_per_L' ? 'g/L' : 'mol/L'}` : '', l.chemical.solidsContent !== undefined && l.chemical.solidsContent < 100 ? `${l.chemical.solidsContent} % solids` : '']
                 .filter(Boolean)
                 .join(' · ');
               const cell = (col: EditCol, display: string, raw: number | undefined, extra: { readOnly?: boolean; title?: string } = {}) => (
@@ -638,7 +638,7 @@ export function FormulationTable({
                   </td>
                   {cols.role && (
                     <td data-mobile-label="Role" className="border-b border-slate-100 px-2 py-1">
-                      <select className="rounded-md border-0 bg-transparent py-0.5 text-sm hover:bg-slate-100" value={l.role} onChange={(e) => apply({ ...f, lines: f.lines.map((x) => (x.id === l.id ? { ...x, role: e.target.value as Role } : x)) })} aria-label="Role">
+                      <select className="rounded-md border-0 bg-transparent py-0.5 text-sm hover:bg-slate-100" value={l.role} onChange={(e) => apply({ ...f, lines: f.lines.map((x) => (x.id === l.id ? { ...x, role: e.target.value as Role, processingFate: ['solvent','additive'].includes(e.target.value) ? x.processingFate : undefined } : x)) })} aria-label="Role">
                         {ROLES.map((r) => (
                           <option key={r} value={r}>
                             {roleLabel(r)}
@@ -730,7 +730,7 @@ export function FormulationTable({
                           <div className="my-1 border-t border-slate-100" />
                           <div className="px-2.5 pt-1 text-xs text-slate-500">Role</div>
                           {ROLES.map((r) => (
-                            <MenuItem key={r} onClick={() => (close(), apply({ ...f, lines: f.lines.map((x) => (x.id === l.id ? { ...x, role: r } : x)) }))}>
+                            <MenuItem key={r} onClick={() => (close(), apply({ ...f, lines: f.lines.map((x) => (x.id === l.id ? { ...x, role: r, processingFate: ['solvent','additive'].includes(r) ? x.processingFate : undefined } : x)) }))}>
                               <span className="w-3.5">{l.role === r && <Check size={14} />}</span>
                               {roleLabel(r)}
                             </MenuItem>
