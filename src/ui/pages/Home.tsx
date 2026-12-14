@@ -17,6 +17,8 @@ import {
   Trash2,
   Upload,
   Folder,
+  FlaskConical,
+  ArrowUpRight,
   Home,
   PanelLeftClose,
   PanelLeftOpen,
@@ -249,10 +251,10 @@ export function HomePage() {
   };
 
   return (
-    <div className="mx-auto flex max-w-[1400px] gap-6 px-4 pb-16 pt-5 sm:px-6">
+    <div className="mx-auto flex max-w-[1440px] gap-6 px-4 pb-16 pt-5 sm:px-6">
       {hasData && (
         <aside className={`no-print hidden shrink-0 lg:block ${sidebarCollapsed ? 'w-9' : 'w-56'}`} aria-label="Projects">
-          <div className="sticky top-16">
+          <div className="sticky top-16 rounded-xl border border-slate-200 bg-white p-2">
             <button
               className="icon-btn mb-1"
               onClick={() => setSettings({ sidebarCollapsed: !sidebarCollapsed })}
@@ -288,14 +290,15 @@ export function HomePage() {
         </aside>
       )}
       <div className="min-w-0 flex-1">
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto">
-          <p className="text-sm text-slate-500" data-greeting>
+          <p className="text-sm font-medium text-teal-700" data-greeting>
             {greeting}
           </p>
-          <h1 className="page-title">Workspace</h1>
+          <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-slate-900">Workspace</h1>
+          <p className="mt-1 text-sm text-slate-600">Pick up your research or design something new.</p>
         </div>
-        <label className="relative min-w-0 flex-1 sm:max-w-xs">
+        <label className="relative min-w-0 basis-full sm:order-none sm:basis-auto sm:flex-1 sm:max-w-xs">
           <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input className="field pl-8" placeholder="Search name, sample ID, project, series…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search formulations" />
         </label>
@@ -333,22 +336,32 @@ export function HomePage() {
               <h2 id="recent-h" className="eyebrow mb-2">
                 Continue where you left off
               </h2>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {recent.map((f) => {
+              <div className="grid gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+                {recent.map((f, index) => {
                   const st = statuses.get(f.id) ?? statusWord(f);
+                  const primary = index === 0;
+                  const weighing = f.actuals.some((a) => a.status !== 'final');
                   return (
                     <button
                       key={f.id}
-                      className="group flex min-w-0 flex-col items-start rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-left transition-colors hover:border-teal-600"
-                      onClick={() => navigate({ page: 'workspace', id: f.id })}
+                      className={primary ? 'workspace-resume workspace-resume-primary lg:row-span-3' : 'workspace-resume workspace-resume-secondary'}
+                      onClick={() => navigate({ page: 'workspace', id: f.id, ...(weighing ? { tab: 'weigh' as const } : {}) })}
+                      title={f.name}
                     >
-                      <span className="w-full truncate font-medium text-slate-900 group-hover:text-teal-800">{f.name}</span>
-                      <span className="mt-0.5 w-full truncate text-xs text-slate-500">{[f.project, reactionLabel(f), f.sampleId].filter(Boolean).join(' · ')}</span>
-                      <span className="mt-2 flex w-full items-center gap-1.5 text-xs">
-                        <span className={`inline-block h-1.5 w-1.5 rounded-full ${st.text === 'Ready' ? 'bg-emerald-600' : st.text === 'Incomplete' ? 'bg-slate-400' : 'bg-amber-500'}`} />
-                        <span className="min-w-0 truncate text-slate-700">{next(f)}</span>
-                        <span className="ml-auto shrink-0 whitespace-nowrap text-slate-500">{shortDate(f.updatedAt)}</span>
+                      {primary && <span className="workspace-resume-kicker"><FlaskConical size={18} /> Most recent</span>}
+                      <span className="flex w-full items-start gap-3">
+                        <span className="min-w-0 flex-1 whitespace-normal break-words font-semibold leading-snug">{f.name}</span>
+                        <ArrowUpRight size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
                       </span>
+                      <span className="w-full break-words text-xs opacity-85">{[f.project, reactionLabel(f), f.sampleId].filter(Boolean).join(' · ')}</span>
+                      <span className="mt-auto flex w-full flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-xs">
+                        <span className="flex items-center gap-1.5">
+                          <span className={`inline-block h-1.5 w-1.5 rounded-full ${primary ? 'bg-current' : st.text === 'Ready' ? 'bg-emerald-600' : st.text === 'Incomplete' ? 'bg-slate-400' : 'bg-amber-500'}`} />
+                          {next(f)}
+                        </span>
+                        <span className="opacity-80">{shortDate(f.updatedAt)}</span>
+                      </span>
+                      {primary && <span className="workspace-resume-action">{weighing ? 'Continue weighing' : 'Open formulation'} <ChevronRight size={16} aria-hidden="true" /></span>}
                     </button>
                   );
                 })}
@@ -357,7 +370,7 @@ export function HomePage() {
           )}
 
           {!q && scope === 'all' && (
-            <div className="mt-5 grid gap-4 lg:grid-cols-2">
+            <div className="mt-6 grid gap-4 rounded-xl border border-slate-200 bg-white p-4 lg:grid-cols-2">
               <section aria-labelledby="mat-h" data-my-materials>
                 <h2 id="mat-h" className="eyebrow mb-2">
                   Your materials
@@ -459,9 +472,9 @@ export function HomePage() {
             {list.length === 0 ? (
               <p className="msg msg-info">{q ? `No formulations match “${q}”.` : scope === 'archived' ? 'Nothing is archived.' : 'No formulations here yet.'}</p>
             ) : (
-              <div className="relative overflow-x-auto rounded-xl border border-slate-200 bg-white">
+              <div className="relative overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
                 <table className="w-full text-sm">
-                  <thead className="border-b border-slate-200">
+                  <thead className="border-b border-slate-200 bg-slate-50">
                     <tr>
                       <th className="th w-8">
                         <span className="sr-only">Select</span>
@@ -591,7 +604,7 @@ function NewMenu({ onCreate, onTemplate }: { onCreate: (f: Formulation) => void;
       }
       className="btn-primary"
       align="right"
-      panelClass="w-[22rem] p-3"
+      panelClass="w-[min(22rem,calc(100vw-2rem))] p-3"
       label="New formulation"
       panelRole="dialog"
     >
