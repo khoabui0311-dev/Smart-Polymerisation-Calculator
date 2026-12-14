@@ -9,7 +9,7 @@ import { Hint, NumberField, PageHeader, TextField } from '../components/ui';
 import { OPTIONAL_COLUMNS } from '../components/FormulationTable';
 
 export function SettingsPage() {
-  const { db, setSettings, setCustomGroups, replaceDatabase, navigate, storageFraction, canUndoRestore, undoRestore, fileWorkspace, selectWorkspace } = useStore();
+  const { db, setSettings, setCustomGroups, replaceDatabase, navigate, storageFraction, canUndoRestore, undoRestore, fileWorkspace, selectWorkspace, returnToLocalStorage } = useStore();
   const s = db.settings;
   const [msg, setMsg] = useState<string>();
   const [gName, setGName] = useState('');
@@ -129,7 +129,7 @@ export function SettingsPage() {
           <h3 className="font-semibold">Live research workspace</h3>
           <p className="text-sm text-slate-700" data-workspace-location>{fileWorkspace?fileWorkspace.file:'Current database: local application storage'}</p>
           <p className="text-xs text-slate-600">{fileWorkspace?'Every committed change is saved directly to this file. The previous revision and restore/undo copy are separate sidecar files. The remembered file opens on restart.':'Create a workspace from your current data, or open an existing workspace. The original local database is kept, not overwritten.'} Use a local disk; simultaneous editing and cloud/network synchronization are not supported.</p>
-          <div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={fileBusy} onClick={()=>changeWorkspace('create')}>Create live workspace…</button><button className="btn" disabled={fileBusy} onClick={()=>changeWorkspace('open')}>Open live workspace…</button></div>
+          <div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={fileBusy} onClick={()=>changeWorkspace('create')}>Create live workspace…</button><button className="btn" disabled={fileBusy} onClick={()=>changeWorkspace('open')}>Open live workspace…</button>{fileWorkspace&&<button className="btn" disabled={fileBusy} onClick={()=>{try{if(returnToLocalStorage())setMsg('Returned to local application storage. Workspace file preserved.')}catch(e){setMsg('Could not switch: '+String(e))}}}>Return to local storage</button>}</div>
         </div>}
         {native && <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2"><h3 className="font-semibold">Research data folder</h3><p className="text-sm text-slate-600">Save a dated complete database snapshot in a separate folder. A backup is not the active database.</p><div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={fileBusy} onClick={backupFolder}>Back up to folder…</button><button className="btn" disabled={fileBusy} onClick={openFolderBackup}>Open saved backup…</button></div></div>}
         <p className="text-sm text-slate-600">
