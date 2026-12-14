@@ -204,7 +204,7 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
   return (
     <div className="pb-16">
       {/* Formulation header: always visible */}
-      <div className="no-print sticky top-12 z-20 border-b border-slate-200 bg-[var(--color-canvas)]">
+      <div className="recipe-header no-print sticky top-12 z-20 border-b border-slate-200 bg-[var(--color-canvas)]">
         <div className="mx-auto max-w-[1400px] px-4 pt-2 sm:px-6">
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1">
@@ -233,12 +233,12 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
               <Redo2 size={16} />
             </button>
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <div className="min-w-[14rem] max-w-full flex-1 basis-[20rem]">
+          <div className="recipe-title-row flex flex-wrap items-center gap-x-4 gap-y-1">
+            <div className="min-w-0 max-w-full flex-1 basis-[20rem]">
               <h1 className="sr-only">{f.name}</h1>
               <TitleInput value={f.name} onCommit={(v) => apply({ ...f, name: v || 'Untitled formulation' })} />
             </div>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500">
+            <div className="recipe-metadata flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500">
             <label htmlFor="sample-id" className="shrink-0 whitespace-nowrap">
               Sample ID
             </label>
@@ -275,7 +275,7 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
               </span>
             )}
           </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="recipe-actions flex flex-wrap items-center gap-2">
               {tab === 'recipe' && (
                 <button className="btn-primary" onClick={() => setTab('weigh')} disabled={!solved} title={solved ? 'Go to the Weigh view to record actual amounts' : 'Available when every amount is determined'}>
                   <Scale size={15} /> Start weighing
@@ -347,7 +347,7 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
               </Popover>
             </div>
           </div>
-          <div role="tablist" aria-label="Formulation views" className="-mb-px mt-1 flex gap-1 overflow-x-auto">
+          <div role="tablist" aria-label="Formulation views" className="recipe-tabs -mb-px mt-1 flex gap-1 overflow-x-auto">
             {TABS.map((t) => (
               <button key={t.id} role="tab" id={`tab-${t.id}`} aria-controls="workspace-panel" aria-selected={tab === t.id} className="tab" title={t.hint} onClick={() => setTab(t.id)}>
                 <t.icon size={15} />
@@ -396,9 +396,9 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
       </div>
 
       <div className="mx-auto max-w-[1400px] px-2 pt-1.5 sm:px-4">
-      <div id="workspace-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="surface px-3 pb-5 sm:px-5">
+      <div id="workspace-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className={`surface recipe-surface px-3 pb-4 sm:px-5 ${tab === 'recipe' ? 'recipe-editor' : ''}`}>
         {tab === 'recipe' && (
-          <div className="space-y-2 pt-2.5">
+          <div className="space-y-2 pt-2.5" data-recipe-editor>
             {stale.length > 0 && (
               <div className="msg msg-info">
                 <Info size={16} className="mt-0.5 shrink-0" />
@@ -421,7 +421,7 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
                 </span>
               </div>
             )}
-            <div className="grid items-start gap-x-4 gap-y-1 md:grid-cols-[5.5rem_minmax(0,1fr)]">
+            <div className="recipe-setup grid items-start gap-x-4 gap-y-1 md:grid-cols-[5.5rem_minmax(0,1fr)]">
               <div className="pt-1.5 text-sm font-medium text-slate-500" title="Choose the chemistry to get equivalents, ratios and network predictions. Leave as a physical mixture for dilutions and blends.">
                 {multi ? 'Networks' : 'Reaction'}
               </div>
@@ -460,14 +460,6 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
               afterTable={<StatusBox status={status} onAction={onAction} onNext={setTab} />}
             />
             {assum.length > 0 && <Assumptions items={assum} f={f} onEdit={setPropsLine} />}
-            {solved && (
-              <p className="text-sm text-slate-500">
-                Equivalents, composition and network predictions:{' '}
-                <button className="font-medium text-teal-800 hover:underline" onClick={() => setTab('analysis')}>
-                  Analysis
-                </button>
-              </p>
-            )}
           </div>
         )}
         {tab === 'analysis' && <AnalysisView f={f} res={res} apply={apply} sig={sig} assum={assum} onEdit={(id) => (setTab('recipe'), setPropsLine(id))} />}
@@ -895,11 +887,11 @@ function KeyResults({ f, res }: { f: Formulation; res: CalculationResult }) {
     }
   }
   return (
-    <div className="flex flex-wrap gap-x-12 gap-y-4">
+    <div className="analysis-key-results grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3">
       {items.map((it, i) => (
-        <div key={i}>
-          <div className="text-xs text-slate-500">{it.label}</div>
-          <div className="num text-xl font-semibold text-slate-900">{it.value}</div>
+        <div key={i} className="analysis-key-result">
+          <div className="text-sm font-medium text-slate-600">{it.label}</div>
+          <div className="num text-2xl font-semibold tracking-tight text-slate-900">{it.value}</div>
           {it.sub && <div className="text-xs text-slate-500">{it.sub}</div>}
         </div>
       ))}
@@ -985,16 +977,18 @@ function AnalysisView({
   const mb = res.evaluation.massBalance;
   return (
     <div className="space-y-6 pt-4" data-analysis>
-      <div className="text-xs text-slate-500">
-        <span className="text-indigo-600">model</span> = idealised theoretical prediction under the stated assumptions · <span className="text-amber-700">empirical</span> = uses your empirical parameters ·{' '}
-        <span className="text-rose-700">needs experiment</span> = cannot be predicted from the formulation · unmarked values are exact arithmetic from the recipe.
-      </div>
-      <ASection title="Interpretation" note="What the recipe means chemically. Exact arithmetic unless marked ideal theory; nothing here is an experimental measurement, and a balanced recipe does not guarantee a successful or safe experiment.">
+      <section aria-labelledby="interpretation-heading">
+        <h2 id="interpretation-heading" className="text-xl font-semibold tracking-tight text-slate-900">What your recipe tells you</h2>
+        <p className="mb-3 mt-1 text-sm text-slate-600">Calculated from your formulation. Ideal-model results are not experimental measurements.</p>
         <KeyResults f={f} res={res} />
         <div className="mt-5">
           <Interpretation f={f} res={res} />
         </div>
-      </ASection>
+        <details className="mt-3 text-xs text-slate-600">
+          <summary className="cursor-pointer font-medium">How to read these results</summary>
+          <p className="mt-2"><span className="text-indigo-700">Model</span> = idealised theoretical prediction under stated assumptions · <span className="text-amber-800">empirical</span> = uses your empirical parameters · <span className="text-rose-700">needs experiment</span> = cannot be predicted from the formulation. Unmarked values are arithmetic from the supplied recipe. A balanced recipe does not guarantee experimental success or safety.</p>
+        </details>
+      </section>
       {hasRx && (
         <ASection title="Functional-group ledger" note="Initial, remaining and produced groups per reaction (exact arithmetic from the recipe; remaining amounts at the stated or complete conversion).">
           <LedgerTab res={res} reg={reg} />
