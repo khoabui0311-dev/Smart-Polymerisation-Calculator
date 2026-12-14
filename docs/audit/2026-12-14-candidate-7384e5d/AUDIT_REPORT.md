@@ -11,6 +11,11 @@ Production code, branches and releases were not changed. The candidate head was 
 
 ## 0. Verdict
 
+> **Update:** Part 2 (`AUDIT_REPORT_WP5-7.md`) completes WP5–WP7 and the UX and architecture assessments. It contains the consolidated final verdict: **not qualified**. The root cause of R-1 was identified there (D-9).
+>
+> **Correction to S-1:** a resin-line selector exists in the UI (`WorkspaceParts.tsx`). The finding concerns the unsafe default and the missing warning.
+
+
 **Candidate 7384e5d is NOT qualified for release.**
 
 1. **Blocking (release gate).** The candidate's own CI run 49386246421 **failed**, and no Windows installer was produced for this commit. The failure reproduces deterministically on Linux (R-1).
