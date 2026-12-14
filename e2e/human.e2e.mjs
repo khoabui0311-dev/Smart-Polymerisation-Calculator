@@ -355,7 +355,7 @@ try {
 
   await step('WP1: create, change basis, edit and remove composition ratio without leaving Builder', async () => {
     await home();
-    await page.getByRole('button',{name:'Quick calculation',exact:true}).click();
+    await page.locator('button[title="Materials and amounts only — no reaction needed (mixtures, dilutions)"]').click();
     await page.getByRole('button',{name:'Builder',exact:true}).click();
     await addMaterial('DGEBA');
     await addMaterial('IPDA');
