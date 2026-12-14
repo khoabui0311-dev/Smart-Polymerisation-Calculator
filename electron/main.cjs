@@ -7,8 +7,10 @@
  * normal "Save as" dialog. No network access, no Node.js in the page, no telemetry.
  */
 'use strict';
-const { app, BrowserWindow, Menu, dialog, net, protocol, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, screen, session, shell } = require('electron');
 const path = require('node:path');
+const fs = require('node:fs/promises');
+const { randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 
 const DIST = path.join(__dirname, '..', 'dist');
@@ -56,7 +58,7 @@ function createWindow() {
     title: `${PRODUCT} ${app.getVersion()}`,
     icon: path.join(__dirname, '..', 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     backgroundColor: '#ffffff',
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
   win.once('ready-to-show', () => {
     if (area.width < 1280 || area.height < 800) win.maximize();
@@ -120,6 +122,43 @@ app.on('second-instance', () => {
     if (win.isMinimized()) win.restore();
     win.focus();
   }
+});
+
+// Only the trusted main window can request user-authorized backup file operations.
+function trusted(event) {
+  if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame || !event.senderFrame.url.startsWith(ORIGIN + '/')) throw new Error('Untrusted backup request');
+}
+let lastBackupDirectory;
+const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
+ipcMain.handle('polylab:backup-folder', async (event, data) => {
+  trusted(event);
+  if (typeof data !== 'string' || Buffer.byteLength(data) > MAX_BACKUP_BYTES) throw new Error('Invalid or oversized backup');
+  const db = JSON.parse(data);
+  if (db.app !== 'PolyLab AI' || !Array.isArray(db.library) || !Array.isArray(db.formulations)) throw new Error('Invalid PolyLab database');
+  const choice = await dialog.showOpenDialog(win, {title:'Choose PolyLab backup folder',defaultPath:lastBackupDirectory || app.getPath('documents'),properties:['openDirectory','createDirectory']});
+  if (choice.canceled) return null;
+  const dir=choice.filePaths[0];
+  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+  const name='polylab-backup-'+stamp+'-'+randomUUID().slice(0,8)+'.json';
+  const file=path.join(dir,name);
+  const tmp=file+'.tmp';
+  try {
+    await fs.writeFile(tmp,data,{encoding:'utf8',flag:'wx'});
+    await fs.rename(tmp,file);
+  } catch(e) { await fs.unlink(tmp).catch(()=>{}); throw e; }
+  lastBackupDirectory=dir;
+  return {file};
+});
+ipcMain.handle('polylab:open-backup', async event => {
+  trusted(event);
+  const choice=await dialog.showOpenDialog(win,{title:'Open PolyLab database backup',defaultPath:lastBackupDirectory || app.getPath('documents'),filters:[{name:'PolyLab JSON backup',extensions:['json']}],properties:['openFile']});
+  if(choice.canceled)return null;
+  const file=choice.filePaths[0];
+  const stat=await fs.stat(file);
+  if(!stat.isFile()||stat.size>MAX_BACKUP_BYTES)throw new Error('Invalid or oversized backup file');
+  const data=await fs.readFile(file,'utf8');
+  lastBackupDirectory=path.dirname(file);
+  return {file,data};
 });
 
 app.whenReady().then(() => {
