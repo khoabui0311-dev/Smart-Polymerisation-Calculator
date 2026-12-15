@@ -40,7 +40,7 @@ export function groupSummary(c: Chemical, custom = groupRegistry()): string {
 }
 
 export function LibraryPage() {
-  const { db, upsertChemical, deleteChemical, setSettings } = useStore();
+  const { db, upsertChemical, importMaterials, deleteChemical, setSettings } = useStore();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<string>('all');
   const [view, setView] = useState<'all' | 'favorites' | 'recent'>('all');
@@ -78,6 +78,7 @@ export function LibraryPage() {
   const resetFilters = () => {setQ('');setCat('all');setGroupFilters([]);setView('all')};
 
   const importCsv = async (file: File) => {
+    try {
     const r = chemicalsFromRows(parseCSV(await file.text()), new Set(reg.keys()));
     if (r.legacy && r.chemicals.length && !confirm('Legacy CSV has no full material metadata. EW basis defaults to as supplied, count type is inferred, and grade/lot links, volatility and other properties may be absent. Import only if you will verify these properties before calculation. Continue?')) {
       setMsg('Legacy CSV import cancelled; no materials changed.');
@@ -88,8 +89,9 @@ export function LibraryPage() {
       if(existing.has(c.id)){r.skipped.push(c.name+': existing material ID kept unchanged.');return false;}
       existing.add(c.id);return true;
     });
-    incoming.forEach(upsertChemical);
+    importMaterials(incoming);
     setMsg(`Imported ${incoming.length} material${incoming.length === 1 ? '' : 's'}.${r.legacy ? ' Legacy CSV: verify material properties before calculating.' : ''}${r.skipped.length ? ' Notes: ' + r.skipped.slice(0, 5).join(' ') + (r.skipped.length > 5 ? ` (+${r.skipped.length - 5} more)` : '') : ''}`);
+    } catch(e) { setMsg('Import failed — '+String(e)+' Use a smaller import or a desktop file workspace if local storage is full.'); }
   };
 
   return (

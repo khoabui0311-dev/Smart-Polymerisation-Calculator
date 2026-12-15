@@ -6,6 +6,7 @@ import type { Chemical, CustomGroupDef, Formulation } from '../engine/types';
 import {
   duplicateFormulation,
   databaseIdentityErrors,
+  importMaterialsTransaction,
   loadDatabase,
   saveDatabase,
   keepBeforeRestore,
@@ -95,6 +96,7 @@ interface StoreValue {
   navigate: (r: Route) => void;
   // library
   upsertChemical: (c: Chemical) => void;
+  importMaterials: (materials:Chemical[])=>void;
   deleteChemical: (id: string) => void;
   setCustomGroups: (g: CustomGroupDef[]) => void;
   // formulations
@@ -263,6 +265,10 @@ export function StoreProvider({ children, fileInitial, localInitial }: { childre
         else lib.unshift(c);
         return { ...d, library: lib };
       }),
+    importMaterials: (materials)=>{
+      const next=importMaterialsTransaction(dbRef.current,materials,saveCurrent);
+      if(next!==dbRef.current){dbRef.current=next;flushSync(()=>{setDb(next);setSaveError(undefined);setSavedAt(nowIso());});}
+    },
     deleteChemical: (id) => setDb((d) => ({ ...d, library: d.library.filter((c) => c.id !== id) })),
     setCustomGroups: (g) => setDb((d) => ({ ...d, customGroups: g })),
     getFormulation: (id) => db.formulations.find((f) => f.id === id),

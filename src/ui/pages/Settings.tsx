@@ -137,6 +137,7 @@ export function SettingsPage() {
           {fileWorkspace?'File-based workspace (schema v'+SCHEMA_VERSION+'). Last backup: '+(s.lastBackupAt?new Date(s.lastBackupAt).toLocaleString():'never')+'.':<>Data are stored only {WHERE} (local storage, schema v{SCHEMA_VERSION}). {IS_DESKTOP ? 'Uninstalling keeps them; deleting the data folder (File → Open data folder) removes them.' : 'Clearing browser data deletes them.'} Last backup: {s.lastBackupAt ? new Date(s.lastBackupAt).toLocaleString() : 'never'}. Storage used: {Math.max(1, Math.round(storageFraction * 100))} % of an indicative 5-million-character budget
           {storageFraction >= 0.7 && <strong className="text-amber-700"> — nearly full; export a backup or use a desktop file workspace before adding more records</strong>}.</>}
         </p>
+        {!fileWorkspace && <p className="text-xs text-slate-600">Browser/local application storage is quota-limited; a 10,000-material library is not supported as a guaranteed capacity in this mode. Use a desktop live file workspace for larger databases (100 MB file limit). Export a full backup regularly.</p>}
         <div className="flex flex-wrap gap-2">
           <button className="btn-primary" onClick={backup}>
             <Download size={15} /> Export full backup (JSON)

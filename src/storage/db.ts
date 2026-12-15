@@ -264,6 +264,18 @@ export function saveDatabase(kv: KV, db: Database): { ok: boolean; error?: strin
   }
 }
 
+/** Stage an insert-only material import and publish it only after persistence succeeds.
+ * The caller supplies the active storage transaction. No mutation on quota or lock errors. */
+export function importMaterialsTransaction(db:Database,materials:Chemical[],persist:(next:Database)=>{ok:boolean;error?:string}):Database{
+  if(!materials.length)return db;
+  const next={...db,library:[...materials,...db.library]};
+  const errors=databaseIdentityErrors(next);
+  if(errors.length)throw Error(errors.join('; '));
+  const saved=persist(next);
+  if(!saved.ok)throw Error('Material import could not be saved: '+saved.error+'; no materials imported.');
+  return next;
+}
+
 /** Save a formulation, creating a revision snapshot of the previous stored version. */
 export function upsertFormulation(db: Database, f: Formulation, note?: string): Database {
   const idx = db.formulations.findIndex((x) => x.id === f.id);

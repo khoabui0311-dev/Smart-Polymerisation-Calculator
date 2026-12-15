@@ -138,3 +138,20 @@ describe('D-4/D-5: safe recovery and unsupported volumes',()=>{
     w.save(data('new'));expect(readFileSync(file,'utf8')).toBe(data('new'));
   });
 });
+
+describe('D-3: native file storage capacity',()=>{
+  it('persists and reopens 10,000 material records beyond typical browser quota',()=>{
+    const w=createWorkspaceManager(profile);
+    const records=Array.from({length:10000},(_,i)=>({id:'mat-'+i,name:'Synthetic material '+i,
+      kind:'small_molecule',category:'monomer',groups:[{group:'epoxide',count:2,ew:170,ewBasis:'active'}],
+      revision:1,createdAt:'2026-01-01',updatedAt:'2026-01-01',notes:'x'.repeat(420)}));
+    const raw=JSON.stringify({...JSON.parse(data('large')),library:records});
+    expect(Buffer.byteLength(raw)).toBeGreaterThan(6_000_000);
+    const p=w.prepare(file,'create');w.activate(p.token,raw);
+    const changed=JSON.stringify({...JSON.parse(raw),settings:{displayName:'edited'}});
+    w.save(changed);
+    expect(createWorkspaceManager(profile).bootstrap().data).toBe(changed);
+    expect(readFileSync(file+'.previous.json','utf8')).toBe(raw);
+    expect(JSON.parse(changed).library).toHaveLength(10000);
+  });
+});
