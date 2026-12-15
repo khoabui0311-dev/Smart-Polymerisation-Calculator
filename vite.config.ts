@@ -11,7 +11,7 @@ export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
-  server: { port: 3000, host: '0.0.0.0' },
+  server: { port: 3000, host: '127.0.0.1' },
   test: {
     globals: true,
     include: ['tests/**/*.test.ts'],

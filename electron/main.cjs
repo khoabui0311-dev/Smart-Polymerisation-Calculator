@@ -17,6 +17,9 @@ const DIST = path.join(__dirname, '..', 'dist');
 const DIST_URL = pathToFileURL(DIST).toString() + '/';
 const ORIGIN = 'app://polylab';
 const PRODUCT = 'PolyLab AI';
+// The installed renderer is offline. Inline styles are used for dynamic graph/layout
+// geometry; scripts must be packaged, and no plugins or nested frames are required.
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 // Automated tests only: isolated profile and save folder (never set in normal use).
 if (process.env.POLYLAB_TEST_USER_DATA) app.setPath('userData', process.env.POLYLAB_TEST_USER_DATA);
@@ -37,12 +40,19 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 let win = null;
 
 function serveDist() {
-  protocol.handle('app', (req) => {
+  protocol.handle('app', async (req) => {
     const url = new URL(req.url);
-    const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
+    if(url.hostname!=='polylab'||url.username||url.password||url.port) return new Response('Not found',{status:404});
+    let rel;
+    try{rel=decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';}
+    catch{return new Response('Bad path',{status:400});}
     const file = path.normalize(path.join(DIST, rel));
-    if (!file.startsWith(DIST + path.sep) && file !== DIST) return new Response('Not found', { status: 404 });
-    return net.fetch(pathToFileURL(file).toString());
+    if (!file.startsWith(DIST + path.sep) || rel.includes('\0')) return new Response('Not found', { status: 404 });
+    const response=await net.fetch(pathToFileURL(file).toString());
+    const headers=new Headers(response.headers);
+    headers.set('Content-Security-Policy',CSP);
+    headers.set('X-Content-Type-Options','nosniff');
+    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
   });
 }
 
@@ -78,9 +88,17 @@ function createWindow() {
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
     // The printable recipe / lab record opens in a blank child window and calls print().
-    if (url === '' || url === 'about:blank') return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, title: `${PRODUCT} — print` } };
+    if (url === '' || url === 'about:blank') return { action: 'allow', overrideBrowserWindowOptions: {
+      autoHideMenuBar: true, title: `${PRODUCT} — print`,
+      webPreferences:{contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true}
+    } };
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
+  });
+  // Print children may contain only the generated blank document; no navigation or nested popups.
+  win.webContents.on('did-create-window',child=>{
+    child.webContents.on('will-navigate',e=>e.preventDefault());
+    child.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   });
   // A file-mode save failure blocks normal closing/reload until the user explicitly discards.
   win.webContents.on('will-prevent-unload',(event)=>{
@@ -134,7 +152,8 @@ function trusted(event) {
   if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame || !event.senderFrame.url.startsWith(ORIGIN + '/')) throw new Error('Untrusted backup request');
 }
 // Only native dialogs select paths; all subsequent operations use the manager's active file.
-const workspace=require('./workspace.cjs').createWorkspaceManager(app.getPath('userData'));
+const {createWorkspaceManager,checked}=require('./workspace.cjs');
+const workspace=createWorkspaceManager(app.getPath('userData'));
 const syncWorkspace=(channel,fn)=>ipcMain.on(channel,(event,...args)=>{
   try{trusted(event);event.returnValue={ok:true,value:fn(...args)}}catch(e){event.returnValue={ok:false,error:String(e.message||e)}}
 });
@@ -156,8 +175,7 @@ const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 ipcMain.handle('polylab:backup-folder', async (event, data) => {
   trusted(event);
   if (typeof data !== 'string' || Buffer.byteLength(data) > MAX_BACKUP_BYTES) throw new Error('Invalid or oversized backup');
-  const db = JSON.parse(data);
-  if (db.app !== 'PolyLab AI' || !Array.isArray(db.library) || !Array.isArray(db.formulations)) throw new Error('Invalid PolyLab database');
+  checked(data);
   const choice = await dialog.showOpenDialog(win, {title:'Choose PolyLab backup folder',defaultPath:lastBackupDirectory || app.getPath('documents'),properties:['openDirectory','createDirectory']});
   if (choice.canceled) return null;
   const dir=choice.filePaths[0];

@@ -9,7 +9,35 @@ const hash=s=>createHash('sha256').update(s).digest('hex');
 function checked(data){
   if(typeof data!=='string'||Buffer.byteLength(data)>MAX)throw Error('Invalid or oversized workspace (100 MB maximum).');
   const db=JSON.parse(data);
-  if(db.app!=='PolyLab AI'||db.schemaVersion!==1||!Array.isArray(db.library)||!Array.isArray(db.formulations)||!Array.isArray(db.customGroups)||!db.settings||typeof db.settings!=='object')throw Error('Invalid or unsupported PolyLab workspace.');
+  const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+  const str=x=>typeof x==='string';
+  const num=x=>typeof x==='number'&&Number.isFinite(x);
+  const optionalNum=x=>x===undefined||num(x);
+  const fail=scope=>{throw Error('Invalid or unsupported PolyLab workspace: '+scope);};
+  const unique=(rows,scope)=>{
+    if(!Array.isArray(rows))fail(scope);
+    const seen=new Set();
+    for(const x of rows){
+      if(!object(x)||!str(x.id)||!x.id.trim()||seen.has(x.id))fail(scope+' (empty/duplicate ID)');
+      seen.add(x.id);
+    }
+  };
+  const chemical=x=>object(x)&&str(x.id)&&str(x.name)&&str(x.kind)&&str(x.category)&&num(x.revision)&&Array.isArray(x.groups)&&x.groups.every(g=>object(g)&&str(g.group)&&optionalNum(g.count)&&optionalNum(g.ew));
+  if(!object(db)||db.app!=='PolyLab AI'||db.schemaVersion!==1||!object(db.settings))fail('header');
+  unique(db.library,'material library');
+  if(!db.library.every(chemical))fail('material properties');
+  unique(db.customGroups,'custom groups');
+  if(!db.customGroups.every(g=>str(g.name)&&str(g.symbol)))fail('custom group properties');
+  unique(db.formulations,'formulations');
+  for(const f of db.formulations){
+    if(!str(f.name)||!num(f.revision)||!Array.isArray(f.actuals)||!Array.isArray(f.history))fail('recipe header');
+    unique(f.lines,'recipe lines');
+    unique(f.constraints,'recipe constraints');
+    unique(f.reactions,'recipe reactions');
+    if(!f.lines.every(l=>chemical(l.chemical)&&str(l.role)&&(l.processingFate===undefined||['removed','retained_liquid'].includes(l.processingFate))))fail('recipe line properties');
+    if(!f.constraints.every(c=>['value','ratio'].includes(c.type)&&num(c.value)))fail('constraint properties');
+    if(!f.reactions.every(r=>str(r.name)&&num(r.stage)&&object(r.config)&&str(r.config.modelId)))fail('reaction properties');
+  }
   return data;
 }
 function read(file){
@@ -131,4 +159,4 @@ function createWorkspaceManager(userData,now=()=>new Date()){
   function readUndo(){if(!active)return null;try{return read(active+'.before-restore.json')}catch(e){if(e.code==='ENOENT')return null;throw e}}
   return {bootstrap,prepare,activate,save,detach,keepUndo,readUndo,currentFile:()=>active};
 }
-module.exports={createWorkspaceManager};
+module.exports={createWorkspaceManager,checked};

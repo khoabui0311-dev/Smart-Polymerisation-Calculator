@@ -155,3 +155,16 @@ describe('D-3: native file storage capacity',()=>{
     expect(JSON.parse(changed).library).toHaveLength(10000);
   });
 });
+
+describe('L-1: native structural validation before persistence',()=>{
+  it('refuses malformed nested material and duplicate IDs without replacing a valid file',()=>{
+    const w=create();
+    const db=JSON.parse(data('invalid'));
+    for(const library of [[{id:'bad'}],[{id:'same',name:'A',kind:'small_molecule',category:'monomer',revision:1,groups:[]},{id:'same',name:'B',kind:'small_molecule',category:'monomer',revision:1,groups:[]}]]){
+      expect(()=>w.save(JSON.stringify({...db,library}))).toThrow(/Invalid or unsupported/);
+      expect(readFileSync(file,'utf8')).toBe(data('original'));
+    }
+    expect(()=>w.save(JSON.stringify({...db,formulations:[{id:'bad',name:'bad',revision:1,lines:[]}]}))).toThrow(/Invalid or unsupported/);
+    expect(readFileSync(file,'utf8')).toBe(data('original'));
+  });
+});

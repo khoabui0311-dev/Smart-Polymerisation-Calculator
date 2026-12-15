@@ -71,12 +71,20 @@ try {
     assert.equal(await win.evaluate(() => typeof window.require + typeof window.process), 'undefinedundefined');
   });
 
+  await step('desktop document enforces CSP and isolates blank print children', async () => {
+    const policy=await win.evaluate(async()=> (await fetch('app://polylab/index.html')).headers.get('Content-Security-Policy'));
+    assert.ok(policy?.includes("script-src 'self'")&&!policy.includes("'unsafe-eval'"));
+    const [popup]=await Promise.all([win.waitForEvent('popup'),win.evaluate(()=>{window.open('','_blank');})]);
+    try{assert.equal(await popup.evaluate(()=>typeof window.polylabFiles),'undefined');}
+    finally{await popup.close();}
+  });
+
   await step('offline: requests to the internet are refused', async () => {
     const r = await win.evaluate(() => fetch('https://example.com/').then(() => 'reached', () => 'blocked'));
     assert.equal(r, 'blocked');
     await win.waitForTimeout(200);
     // The refused request logs one expected console error; it is not an app error.
-    for (let i = errors.length - 1; i >= 0; i--) if (/ERR_BLOCKED_BY_CLIENT/.test(errors[i])) errors.splice(i, 1);
+    for (let i = errors.length - 1; i >= 0; i--) if (/ERR_BLOCKED_BY_CLIENT|example\.com.*Content Security Policy|Content Security Policy.*example\.com|example\.com.*violates/i.test(errors[i])) errors.splice(i, 1);
   });
 
   await step('open an example and calculate', async () => {

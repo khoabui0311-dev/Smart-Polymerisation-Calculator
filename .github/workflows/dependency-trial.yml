@@ -1,0 +1,42 @@
+name: Isolated dependency compatibility trial
+on:
+  push:
+    branches: ['chatgpt/visual-2.2-security-hardening']
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate scoped lockfile (trial only)
+        shell: bash
+        run: |
+          npm pkg set 'devDependencies.vitest=5.1.2' 'overrides.tar=8.0.2'
+          npm install --package-lock-only --ignore-scripts
+      - name: Capture proposed manifest, lock and full audit
+        shell: bash
+        run: |
+          mkdir -p trial-evidence
+          cp package.json package-lock.json trial-evidence/
+          npm audit --json > trial-evidence/npm-audit.json || true
+          git diff --stat
+          node -e "const a=JSON.parse(require('fs').readFileSync('trial-evidence/npm-audit.json','utf8')); console.log(JSON.stringify(a.metadata)); if(a.vulnerabilities) for(const [name,v] of Object.entries(a.vulnerabilities)) console.log(name,v.severity)"
+      - name: Upload trial inputs (not release artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-trial-inputs
+          path: trial-evidence/
+          if-no-files-found: error
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run desktop:win
+      - run: npm install --no-save playwright@1
+      - run: npm run e2e:desktop
