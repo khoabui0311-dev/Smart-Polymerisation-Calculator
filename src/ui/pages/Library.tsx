@@ -78,8 +78,17 @@ export function LibraryPage() {
 
   const importCsv = async (file: File) => {
     const r = chemicalsFromRows(parseCSV(await file.text()), new Set(reg.keys()));
-    r.chemicals.forEach(upsertChemical);
-    setMsg(`Imported ${r.chemicals.length} material${r.chemicals.length === 1 ? '' : 's'}.${r.skipped.length ? ' Notes: ' + r.skipped.slice(0, 5).join(' ') + (r.skipped.length > 5 ? ` (+${r.skipped.length - 5} more)` : '') : ''}`);
+    if (r.legacy && r.chemicals.length && !confirm('Legacy CSV has no full material metadata. EW basis defaults to as supplied, count type is inferred, and grade/lot links, volatility and other properties may be absent. Import only if you will verify these properties before calculation. Continue?')) {
+      setMsg('Legacy CSV import cancelled; no materials changed.');
+      return;
+    }
+    const existing = new Set(db.library.map(c=>c.id));
+    const incoming = r.chemicals.filter(c=>{
+      if(existing.has(c.id)){r.skipped.push(c.name+': existing material ID kept unchanged.');return false;}
+      existing.add(c.id);return true;
+    });
+    incoming.forEach(upsertChemical);
+    setMsg(`Imported ${incoming.length} material${incoming.length === 1 ? '' : 's'}.${r.legacy ? ' Legacy CSV: verify material properties before calculating.' : ''}${r.skipped.length ? ' Notes: ' + r.skipped.slice(0, 5).join(' ') + (r.skipped.length > 5 ? ` (+${r.skipped.length - 5} more)` : '') : ''}`);
   };
 
   return (
@@ -98,7 +107,7 @@ export function LibraryPage() {
                   <MenuItem onClick={() => (close(), download('polylab-chemicals.csv', toCSV(chemicalsToRows(list)), 'text/csv;charset=utf-8'))}>
                     <Download size={14} /> Export {list.length === db.library.length ? 'all' : 'shown'} as CSV
                   </MenuItem>
-                  <div className="px-3 pb-1.5 pt-1 text-xs text-slate-500">Columns: {CHEM_CSV_COLUMNS.join(', ')}. Groups as “amine_primary:2;hydroxyl:1”.</div>
+                  <div className="px-3 pb-1.5 pt-1 text-xs text-slate-500">Full-fidelity CSV v2: the JSON column preserves all material properties. Other columns are previews; edit materials in PolyLab. Legacy columns: {CHEM_CSV_COLUMNS.slice(0,-2).join(', ')}.</div>
                 </>
               )}
             </Popover>

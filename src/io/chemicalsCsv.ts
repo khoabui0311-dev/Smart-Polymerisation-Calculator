@@ -1,13 +1,42 @@
 import type { Chemical, ChemicalCategory, GroupEntry } from '../engine/types';
 import { uid, nowIso } from '../engine';
+import { z } from 'zod';
 
 /**
  * Columns of the chemical-library CSV (export and import). Groups: "id:count;id:count", with an
  * optional measured equivalent weight as "id:count@EW" (g/mol of group, e.g. "epoxide:2@187").
  */
-export const CHEM_CSV_COLUMNS = ['name', 'abbreviation', 'cas', 'category', 'formula', 'mw', 'mn', 'density', 'purity', 'solidsContent', 'groups', 'supplier', 'lot', 'propertySource', 'ahew'] as const;
+export const CHEM_CSV_COLUMNS = ['name', 'abbreviation', 'cas', 'category', 'formula', 'mw', 'mn', 'density', 'purity', 'solidsContent', 'groups', 'supplier', 'lot', 'propertySource', 'ahew', 'polylabMaterialVersion', 'polylabMaterialJSON'] as const;
 
 const CATS: ChemicalCategory[] = ['monomer', 'crosslinker', 'chain_extender', 'oligomer', 'polymer', 'catalyst', 'initiator', 'photoinitiator', 'raft_agent', 'atrp_initiator', 'ligand', 'solvent', 'filler', 'additive', 'other'];
+
+// Versioned exports carry the entire record. The original columns are readable previews;
+// never reconstruct a scientific record from lossy display columns when a payload is present.
+const finite = z.number().finite();
+const groupSchema = z.object({
+  group:z.string().min(1), count:finite.optional(), ew:finite.optional(),
+  countKind:z.enum(['nominal','measured']).optional(),
+  ewBasis:z.enum(['active','as_supplied']).optional(), ewSource:z.string().optional(),
+}).passthrough();
+const materialSchema = z.object({
+  id:z.string().min(1), name:z.string().min(1),
+  kind:z.enum(['small_molecule','oligomer','polymer','mixture']),
+  category:z.string().refine(c=>(CATS as string[]).includes(c)),
+  groups:z.array(groupSchema), revision:finite, createdAt:z.string(), updatedAt:z.string(),
+  abbreviation:z.string().optional(), cas:z.string().optional(), formula:z.string().optional(),
+  mw:finite.optional(), mn:finite.optional(), mwWeightAvg:finite.optional(), repeatUnitM:finite.optional(),
+  degreeOfFunctionalization:finite.optional(), solidsContent:finite.optional(), purity:finite.optional(),
+  density:finite.optional(), ahew:finite.optional(), costPerKg:finite.optional(),
+  carrierName:z.string().optional(), supplier:z.string().optional(), lot:z.string().optional(),
+  gradeId:z.string().optional(), reference:z.string().optional(), propertySource:z.string().optional(),
+  notes:z.string().optional(), volatile:z.boolean().optional(), vocExempt:z.boolean().optional(),
+  builtin:z.boolean().optional(),
+  latent:z.object({releasedSpecies:z.string(),perMolecule:finite,releasedM:finite.optional()}).passthrough().optional(),
+  defaultStock:z.object({
+    basis:z.enum(['wt_percent','g_per_L','mol_per_L']),value:finite,solutionDensity:finite.optional(),
+    solventName:z.string().optional(),solventVolatile:z.boolean().optional(),
+  }).passthrough().optional(),
+}).passthrough();
 
 /** RFC 4180-style CSV parser (quoted fields, doubled quotes, CRLF); also accepts ';' or tab delimiters. */
 export function parseCSV(text: string): string[][] {
@@ -64,6 +93,8 @@ export function chemicalsToRows(list: Chemical[]): (string | number)[][] {
       c.lot ?? '',
       c.propertySource ?? '',
       c.ahew ?? '',
+      2,
+      JSON.stringify(c),
     ]),
   ];
 }
@@ -71,6 +102,7 @@ export function chemicalsToRows(list: Chemical[]): (string | number)[][] {
 export interface ChemImport {
   chemicals: Chemical[];
   skipped: string[];
+  legacy?: boolean;
 }
 
 /**
@@ -86,6 +118,36 @@ export function chemicalsFromRows(rows: string[][], knownGroups: Set<string>): C
     out.skipped.push('No "name" column found.');
     return out;
   }
+  const versionCol = col('polylabMaterialVersion');
+  const payloadCol = col('polylabMaterialJSON');
+  if (versionCol >= 0 || payloadCol >= 0) {
+    if (versionCol < 0 || payloadCol < 0) {
+      out.skipped.push('Incomplete versioned material CSV: both metadata columns are required.');
+      return out;
+    }
+    const ids = new Set<string>();
+    for (const [k,r] of rows.slice(1).entries()) {
+      try {
+        if (r[versionCol] !== '2') throw Error('Unsupported or missing material format version.');
+        const parsed = materialSchema.safeParse(JSON.parse(r[payloadCol] ?? ''));
+        if (!parsed.success) throw Error('Invalid full material record: '+parsed.error.issues[0]?.message);
+        const c = parsed.data as Chemical;
+        if (c.groups.some(g=>!knownGroups.has(g.group))) throw Error('Unknown functional group; import its definition first.');
+        if (ids.has(c.id)) throw Error('Duplicate material ID in CSV: '+c.id);
+        // Reject edits to preview cells instead of ignoring them or changing record semantics.
+        const canonical = chemicalsToRows([c])[1];
+        for (const [i,h] of CHEM_CSV_COLUMNS.entries()) {
+          if (h === 'polylabMaterialJSON' || h === 'polylabMaterialVersion') continue;
+          const j=col(h);
+          if (j>=0 && (r[j]??'')!==String(canonical[i])) throw Error('Preview column '+h+' differs from full record; edit the material in PolyLab.');
+        }
+        ids.add(c.id);
+        out.chemicals.push(c);
+      } catch(e) { out.skipped.push('Row '+(k+2)+': '+String(e)); }
+    }
+    return out;
+  }
+  out.legacy = true;
   const num = (r: string[], name: string): number | undefined => {
     const i = col(name);
     if (i < 0) return undefined;
