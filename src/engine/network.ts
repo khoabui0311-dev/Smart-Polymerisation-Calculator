@@ -140,7 +140,7 @@ function positiveRoot(h:(q:number)=>number):number|undefined {
   if(!Number.isFinite(h0)||!Number.isFinite(h1))return undefined;
   if(h0<=0)return h0===0?undefined:0;
   if(h0<=CRITICAL_MARGIN)return undefined;
-  if(h1===0)return 1;
+  if(Math.abs(h1)<=4*Number.EPSILON)return 1;
   if(h1>0)return undefined;
   let lo=0,hi=1;
   for(let i=0;i<80;i++){
@@ -238,7 +238,7 @@ export function macoskoMillerPostGelAA(A: Species[], p: number): PostGel {
   const F=sitesOf(A),a=A.map(x=>x.n*x.f/F);
   const q=positiveRoot(q=>p*A.reduce((s,x,i)=>s+a[i]*survivalRatio(q,x.f-1),0)-1);
   if(q===undefined)return unavailablePostGel('Post-gel root is too close to the ideal gel threshold or cannot be bracketed; finite network values withheld.');
-  return postGelResult(A,[],q,0);
+  return postGelResult(A,[],q,q);
 }
 
 /**

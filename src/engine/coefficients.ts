@@ -1,4 +1,4 @@
-import type { Basis, Formulation, FormulationLine, ReactionSystem } from './types';
+import type { Basis, Chemical, Formulation, FormulationLine, ReactionSystem } from './types';
 import { getReactionModel, type ReactionModel, type SideDef } from './reactions';
 
 /**
@@ -80,6 +80,24 @@ export function reactionContext(f: Formulation): CoefficientContext {
   };
 }
 
+/** Validate physical input domains independently of which constraint happens to use them. */
+export function materialPropertyErrors(c:Chemical):string[] {
+  const issues:string[]=[];
+  const range=(name:string,value:number|undefined,min:number,inclusive:boolean,max=Infinity)=>{
+    if(value!==undefined&&(!Number.isFinite(value)||(inclusive?value<min:value<=min)||value>max))
+      issues.push(`${name} must be ${inclusive?'at least':'greater than'} ${min}${Number.isFinite(max)?' and at most '+max:''}.`);
+  };
+  range('Purity (%)',c.purity,0,false,100);
+  range('Solids content (%)',c.solidsContent,0,false,100);
+  range('Degree of functionalization (%)',c.degreeOfFunctionalization,0,true,100);
+  range('AHEW (g/eq)',c.ahew,0,false);
+  for(const g of c.groups){
+    range(g.group+' count',g.count,0,true);
+    range(g.group+' equivalent weight (g/eq)',g.ew,0,false);
+  }
+  return issues;
+}
+
 interface MassParts {
   materialFraction: number;
   activeFraction: number;
@@ -140,6 +158,15 @@ function sideEq(
   if (usesAhew) {
     present = true;
     eq += parts.materialFraction / chem.ahew!; // AHEW is quoted on the as-supplied material
+    const groupEntries=chem.groups.filter(g=>amine.has(g.group));
+    const groupSiteAmounts=groupEntries.map(g=>groupEq(line,g.group,g.group==='amine_primary'?2:1,parts).eq);
+    if(groupEntries.length&&groupSiteAmounts.every((v):v is number=>v!==undefined&&Number.isFinite(v))){
+      const implied=groupSiteAmounts.reduce((sum,v)=>sum+v,0);
+      if(Math.abs(implied-eq)>0.05*Math.max(implied,eq)){
+        const basis=groupEntries.every(g=>g.ew!==undefined||g.countKind==='measured')?'measured group data':'group data including nominal counts';
+        issues.push(`"${chem.name}": AHEW ${chem.ahew} g/eq (as supplied) differs by more than 5% in N–H site concentration from ${basis} (implied AHEW ${implied>0?(parts.materialFraction/implied).toPrecision(5):'not finite'} g/eq). Enter consistent lot properties. Entered AHEW takes precedence for this N–H stoichiometry; network functionality remains an estimate.`);
+      }
+    }
   }
   for (const site of side.sites) {
     if (usesAhew && amine.has(site.group)) continue;

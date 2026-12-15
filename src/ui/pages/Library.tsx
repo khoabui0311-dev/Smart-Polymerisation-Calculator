@@ -6,6 +6,7 @@ import { CHEM_CSV_COLUMNS, chemicalsFromRows, chemicalsToRows, parseCSV } from '
 import type { Chemical, ChemicalCategory, ChemicalKind, GroupEntry } from '../../engine/types';
 import { groupRegistry, industrial, REACTION_MODELS, uid, nowIso, formatSig } from '../../engine';
 import { tryMolarMass } from '../../engine/formula';
+import { materialPropertyErrors } from '../../engine/coefficients';
 import { newMaterialLot, materialGradeId } from '../../engine/materialLots';
 import { materialMatches, groupMaterialGrades } from '../materialSearch';
 import { Modal, NumberField, TextField, Hint, PageHeader, Empty, Popover, MenuItem } from '../components/ui';
@@ -303,6 +304,7 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot =
     (x) => x !== undefined && x !== false && x !== '',
   ).length;
   const polymeric = c.kind !== 'small_molecule';
+  const physicalErrors=materialPropertyErrors(c);
 
   return (
     <Modal
@@ -314,13 +316,14 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot =
           <button className="btn" onClick={onCancel}>
             Cancel
           </button>
-          <button className="btn-primary" disabled={!valid} onClick={() => onSave({ ...c, name: c.name.trim(), lot: c.lot?.trim() || undefined, updatedAt: nowIso() })}>
+          <button className="btn-primary" disabled={!valid || physicalErrors.length>0} onClick={() => onSave({ ...c, name: c.name.trim(), lot: c.lot?.trim() || undefined, updatedAt: nowIso() })}>
             Save material
           </button>
         </>
       }
     >
       <p className="mb-4 text-sm text-slate-500">Only the name is required. Molar mass is needed for moles; functional groups for reaction ratios. Leave unknown values empty — they are flagged, never guessed.</p>
+      {physicalErrors.length>0 && <div role="alert" className="mb-2 text-sm text-red-700">{physicalErrors.map((message,i)=><p key={i}>{message}</p>)}</div>}
       {duplicateLot && <p className="mb-2 text-sm text-red-700">This commercial grade already has a record for this lot number. Edit the existing lot instead.</p>}
       {requireLot && <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3"><p className="mb-2 text-sm text-slate-700">New independent lot. Previous batch measurements have not been copied. Enter the new CoA values; existing formulations are unchanged.</p><label className="label" htmlFor="new-lot-number">Lot / batch number *</label><input id="new-lot-number" className="field" value={c.lot ?? ""} onChange={e=>set({lot:e.target.value})}/></div>}
       <div className="grid gap-x-4 gap-y-3 md:grid-cols-4">

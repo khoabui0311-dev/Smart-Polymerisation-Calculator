@@ -1,5 +1,5 @@
 import type { Basis, Constraint, Formulation, Quantity, Selector } from './types';
-import { computeLineCoefficients, groupEqPerGram, reactionContext, type LineCoefficients } from './coefficients';
+import { computeLineCoefficients, groupEqPerGram, materialPropertyErrors, reactionContext, type LineCoefficients } from './coefficients';
 import type { ReactionModel } from './reactions';
 import { analyzeLinearSystem } from './linalg';
 import { describeConstraint } from './describe';
@@ -291,6 +291,9 @@ export function solveFormulation(f: Formulation): SolveResult {
   // A contradictory material role/fate is not merely a missing optional property.
   // Never publish a solved recipe with a reactive ingredient classified as a removed/retained medium.
   for (const line of f.lines) {
+    for(const message of materialPropertyErrors(line.chemical)) diagnostics.push({
+      severity:'error',code:'invalid-material-property',message:'"'+line.chemical.name+'": '+message,lineIds:[line.id],
+    });
     if (line.chemical.volatile === false && (line.role === 'solvent' || line.chemical.category === 'solvent') &&
         line.processingFate === undefined) {
       diagnostics.push({severity:'error',code:'nonvolatile-medium-fate',
@@ -310,6 +313,7 @@ export function solveFormulation(f: Formulation): SolveResult {
       degreesOfFreedom: { unknowns: 0, independent: 0, constraints: f.constraints.length },
     };
   }
+  if(diagnostics.some(d=>d.code==='invalid-material-property')) return {status:'invalid',diagnostics,coefficients:coefs,models,degreesOfFreedom:{unknowns:n,independent:0,constraints:f.constraints.length}};
   const compiled = compileConstraints(f, coefs);
   diagnostics.push(...compiled.diagnostics);
   const rows = compiled.rows;
