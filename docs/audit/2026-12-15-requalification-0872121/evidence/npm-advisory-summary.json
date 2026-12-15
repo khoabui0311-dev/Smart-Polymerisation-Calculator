@@ -1,0 +1,142 @@
+{
+ "metadata": {
+  "info": 0,
+  "low": 0,
+  "moderate": 11,
+  "high": 0,
+  "critical": 0,
+  "total": 11
+ },
+ "packages": {
+  "@electron/asar": {
+   "severity": "moderate",
+   "isDirect": false,
+   "via": [
+    "glob"
+   ],
+   "effects": [
+    "@electron/universal",
+    "app-builder-lib",
+    "electron-winstaller"
+   ]
+  },
+  "@electron/universal": {
+   "severity": "moderate",
+   "isDirect": false,
+   "via": [
+    "@electron/asar",
+    "minimatch"
+   ],
+   "effects": [
+    "app-builder-lib"
+   ]
+  },
+  "app-builder-lib": {
+   "severity": "moderate",
+   "isDirect": false,
+   "via": [
+    "@electron/asar",
+    "@electron/universal",
+    "dmg-builder",
+    "electron-builder-squirrel-windows",
+    "minimatch"
+   ],
+   "effects": [
+    "dmg-builder",
+    "electron-builder",
+    "electron-builder-squirrel-windows"
+   ]
+  },
+  "dmg-builder": {
+   "severity": "moderate",
+   "isDirect": false,
+   "via": [
+    "app-builder-lib"
+   ],
+   "effects": [
+    "electron-builder"
+   ]
+  },
+  "electron-builder": {
+   "severity": "moderate",
+   "isDirect": true,
+   "via": [
+    "app-builder-lib",
+    "dmg-builder"
+   ],
+   "effects": []
+  },
+  "electron-builder-squirrel-windows": {
+   "severity": "moderate",
+   "isDirect": false,
+   "via": [
+    "app-builder-lib",
+    "electron-winstaller"
+   ],
+   "effects": []
+  },
+  "electron-winstaller": {
+   "severity": "moderate",
+   "isDirect": false,
+   "via": [
+    "@electron/asar",
+    "temp"
+   ],
+   "effects": [
+    "electron-builder-squirrel-windows"
+   ]
+  },
+  "glob": {
+   "severity": "moderate",
+   "isDirect": false,
+   "via": [
+    {
+     "source": "https://github.com/advisories/GHSA-c6wh-w8c3-cv3g",
+     "range": "<=14.0.5"
+    }
+   ],
+   "effects": [
+    "@electron/asar",
+    "rimraf"
+   ]
+  },
+  "minimatch": {
+   "severity": "moderate",
+   "isDirect": false,
+   "via": [
+    {
+     "source": "https://github.com/advisories/GHSA-g3hv-75wg-m249",
+     "range": ">=7.0.0 <11.0.1"
+    },
+    {
+     "source": "https://github.com/advisories/GHSA-c859-jr93-m5j4",
+     "range": ">=7.4.0 <=11.0.7"
+    }
+   ],
+   "effects": [
+    "@electron/universal",
+    "app-builder-lib"
+   ]
+  },
+  "rimraf": {
+   "severity": "moderate",
+   "isDirect": false,
+   "via": [
+    "glob"
+   ],
+   "effects": [
+    "temp"
+   ]
+  },
+  "temp": {
+   "severity": "moderate",
+   "isDirect": false,
+   "via": [
+    "rimraf"
+   ],
+   "effects": [
+    "electron-winstaller"
+   ]
+  }
+ }
+}

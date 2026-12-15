@@ -1,0 +1,15 @@
+14
+/build
+/build/icon.ico
+/build/icon.png
+/dist
+/dist/assets
+/dist/assets/index-B5dDQxQH.js
+/dist/assets/index-Cvsjggod.css
+/dist/favicon.png
+/dist/index.html
+/electron
+/electron/main.cjs
+/electron/preload.cjs
+/electron/workspace.cjs
+/package.json

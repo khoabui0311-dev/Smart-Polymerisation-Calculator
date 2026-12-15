@@ -1,0 +1,10 @@
+import { it } from 'vitest'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createRequire } from 'node:module';
+import { emptyDatabase, validateDatabase } from '../src/storage/db';
+const { createWorkspaceManager } = createRequire(import.meta.url)('../electron/workspace.cjs');
+it('native 10k', () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'polylab-rq10k-')); const ud = path.join(dir, 'ud'); fs.mkdirSync(ud); const file = path.join(dir, 'ws.json');
+  const d = emptyDatabase(); const t = d.library.find((c) => c.id === 'builtin_dgeba')!;
+  for (let i = 0; i < 10000; i++) d.library.push({ ...structuredClone(t), id: 'n_' + i, name: 'Native ' + i, notes: 'p'.repeat(200) } as any);
+  const json = JSON.stringify(d); const m = createWorkspaceManager(ud); const p = m.prepare(file, 'create'); m.activate(p.token, json);
+  d.settings = { ...d.settings, displayName: 'changed' } as any; const j2 = JSON.stringify(d); m.save(j2);
+  const m2 = createWorkspaceManager(ud); const b = m2.bootstrap(); const v = validateDatabase(JSON.parse(b.data));
+  console.log('RQ-NATIVE10K|chars=' + j2.length + '|mode=' + b.mode + '|valid=' + v.ok + '|lib=' + (v.ok ? v.db.library.length : 0) + '|name=' + JSON.parse(b.data).settings.displayName + '|backups=' + fs.readdirSync(file + '.backups').length); });

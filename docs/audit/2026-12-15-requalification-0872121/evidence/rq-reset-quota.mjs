@@ -1,0 +1,20 @@
+// REQUALIFICATION — web: Reset local database when the undo copy cannot fit in storage (quota). Run from worktree root after build.
+import { createRequire } from 'module'; const { chromium } = createRequire(import.meta.url)('playwright');
+import { createServer } from 'vite';
+const csv = process.argv[2];
+const server = await createServer({ configFile: false, root: 'dist', server: { port: 4433 }, logLevel: 'silent' }); await server.listen();
+const browser = await chromium.launch(); const errors = [];
+const page = await browser.newPage({ viewport: { width: 1366, height: 768 } }); page.on('pageerror', (e) => errors.push(e.message)); page.on('dialog', (d) => d.accept());
+await page.goto('http://localhost:4433/'); await page.waitForTimeout(800);
+const nav = (n) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: n }).click();
+const info = () => page.evaluate(() => ({ lib: JSON.parse(localStorage.getItem('polylab.db.v1')).library.length, keys: Object.keys(localStorage), chars: Object.keys(localStorage).reduce((a, k) => a + k.length + localStorage.getItem(k).length, 0) }));
+await nav('Materials'); await page.waitForTimeout(300);
+await page.locator('input[type=file][accept*=".csv"]').setInputFiles(csv); await page.waitForTimeout(6000);
+const before = await info();
+await nav('Settings'); await page.waitForTimeout(400);
+await page.getByRole('button', { name: 'Reset local database' }).click(); await page.waitForTimeout(1500);
+const msg = (await page.locator('main').innerText()).split('\n').find((l) => /Reset failed|Database reset/.test(l)) || '(none)';
+const after = await info();
+await page.reload(); await page.waitForTimeout(1500); const reload = await info();
+console.log(`RQ-RESET-QUOTA|before=${JSON.stringify(before)}|msg=${JSON.stringify(msg.slice(0, 260))}|after=${JSON.stringify(after)}|afterReload=${JSON.stringify(reload)}|errors=${JSON.stringify(errors)}`);
+await browser.close(); await server.close();
