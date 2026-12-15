@@ -58,6 +58,7 @@ export function formulationRows(f: Formulation, res: CalculationResult, decimals
     rows.push(['Reactive mass (g)', '', '', '', +ev.totals.reactive.toFixed(decimals)]);
     rows.push([ev.totals.retainedLiquid>0?'Matrix precursor mass (g)':'Dry solids mass (g)', '', '', '', +ev.totals.solids.toFixed(decimals)]);
     rows.push(['Solvent / volatile mass (g)', '', '', '', +ev.totals.solvent.toFixed(decimals)]);
+    if(ev.totals.removedNonvolatile>0)rows.push(['Nonvolatile material removed (g)','','','',+ev.totals.removedNonvolatile.toFixed(decimals)]);
     if(ev.totals.retainedLiquid>0){rows.push(['Designated retained liquid (g)','','','',+ev.totals.retainedLiquid.toFixed(decimals)]);rows.push(['Theoretical final material mass (g)','','','',Number.isFinite(ev.totals.retained)?+ev.totals.retained.toFixed(decimals):'Unknown']);}
   }
   return rows;
@@ -217,7 +218,7 @@ export function recipeHTML(f: Formulation, res: CalculationResult, opts: { actua
     m?.assumptions.forEach((a) => assumptions.add(a));
   }
   const bases = ev
-    ? `<table class="kv"><tr><td>Total formulation mass</td><td>${ev.totals.total.toFixed(d)} g</td></tr><tr><td>Reactive component mass</td><td>${ev.totals.reactive.toFixed(d)} g</td></tr><tr><td>${ev.totals.retainedLiquid>0?'Matrix precursor mass':'Dry solids mass'}</td><td>${ev.totals.solids.toFixed(d)} g</td></tr>${ev.totals.retainedLiquid>0?`<tr><td>Designated retained liquid</td><td>${ev.totals.retainedLiquid.toFixed(d)} g</td></tr><tr><td>Theoretical final material mass</td><td>${Number.isFinite(ev.totals.retained)?ev.totals.retained.toFixed(d)+' g':'Unknown'}</td></tr>`:''}<tr><td>Solvent / volatile mass</td><td>${ev.totals.solvent.toFixed(d)} g</td></tr><tr><td>Additive reference basis "${BASIS_LABEL.resin}"</td><td>${ev.totals.resin.toFixed(d)} g</td></tr></table>`
+    ? `<table class="kv"><tr><td>Total formulation mass</td><td>${ev.totals.total.toFixed(d)} g</td></tr><tr><td>Reactive component mass</td><td>${ev.totals.reactive.toFixed(d)} g</td></tr><tr><td>${ev.totals.retainedLiquid>0?'Matrix precursor mass':'Dry solids mass'}</td><td>${ev.totals.solids.toFixed(d)} g</td></tr>${ev.totals.retainedLiquid>0?`<tr><td>Designated retained liquid</td><td>${ev.totals.retainedLiquid.toFixed(d)} g</td></tr><tr><td>Theoretical final material mass</td><td>${Number.isFinite(ev.totals.retained)?ev.totals.retained.toFixed(d)+' g':'Unknown'}</td></tr>`:''}<tr><td>Solvent / volatile mass</td><td>${ev.totals.solvent.toFixed(d)} g</td></tr>${ev.totals.removedNonvolatile>0?`<tr><td>Nonvolatile material removed</td><td>${ev.totals.removedNonvolatile.toFixed(d)} g</td></tr>`:''}<tr><td>Additive reference basis "${BASIS_LABEL.resin}"</td><td>${ev.totals.resin.toFixed(d)} g</td></tr></table>`
     : '<p><b>Formulation is not solved.</b></p>';
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Recipe — ${h(f.name)}</title><style>
 body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111;margin:24px;font-size:12px}

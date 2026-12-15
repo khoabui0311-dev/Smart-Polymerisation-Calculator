@@ -236,6 +236,7 @@ export function Interpretation({ f, res, onReactionChange }: { f: Formulation; r
                 <span className="num">{solvent.toFixed(4)} g</span>
               </li>
             )}
+            {t.removedNonvolatile > 1e-9 && <li className="flex justify-between gap-3 text-slate-600"><span>− nonvolatile material removed</span><span className="num">{t.removedNonvolatile.toFixed(4)} g</span></li>}
             {t.retainedLiquid > 1e-9 && <li className="flex justify-between gap-3 pl-4 text-slate-600"><span>of which designated retained liquid</span><span className="num">{t.retainedLiquid.toFixed(4)} g</span></li>}
             {byproductRemoved > 1e-9 && (
               <li className="flex justify-between gap-3 text-slate-600">

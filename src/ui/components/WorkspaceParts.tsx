@@ -164,11 +164,11 @@ export function LineEditor({ f, lineId, setLine, onClose }: { f: Formulation; li
           <label className="block font-medium">Material fate after processing
             <select className="field mt-1 w-full" value={l.processingFate??'default'} onChange={e=>setLine(l.id,{processingFate:e.target.value==='default'?undefined:e.target.value as 'removed'|'retained_liquid'})}>
               <option value="default">Use material default</option>
-              <option value="removed">Processing solvent — removed</option>
+              <option value="removed">Material — removed during processing</option>
               <option value="retained_liquid">Gel medium / liquid — retained</option>
             </select>
           </label>
-          <Hint>Applies to the material itself in this recipe only. A supplied dispersion carrier is assumed removed; stock solvent follows its own removal setting. Retention is an assumed mass balance, not a swelling or evaporation prediction.</Hint>
+          <Hint>Applies to the material itself in this recipe only. Removal does not imply volatility; set the material's Volatile property explicitly. A supplied dispersion carrier is assumed removed; stock solvent follows its own removal setting. Retention is an assumed mass balance, not a swelling or evaporation prediction.</Hint>
         </div>}
         <div>
           <label className="flex items-center gap-2 font-medium">

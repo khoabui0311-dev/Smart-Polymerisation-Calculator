@@ -65,7 +65,7 @@ function selectorContains(outer: Selector, inner: Selector, f: Formulation): boo
     if (outer.basis === 'total') return true;
     if (outer.basis === 'reactive') return line.role === 'reactive';
     if (outer.basis === 'resin') return f.resinLineIds ? f.resinLineIds.includes(line.id) : line.role === 'reactive' || line.role === 'polymer';
-    if (outer.basis === 'solvent') return line.processingFate==='removed' || (line.processingFate!=='retained_liquid' && line.role==='solvent');
+    if (outer.basis === 'solvent') return line.processingFate!=='retained_liquid' && (line.chemical.volatile ?? (line.role==='solvent'||line.chemical.category==='solvent'));
     if (outer.basis === 'retained' && line.processingFate==='retained_liquid') return true;
     if (outer.basis === 'solids' || outer.basis === 'retained') return line.processingFate===undefined && line.role !== 'solvent';
   }

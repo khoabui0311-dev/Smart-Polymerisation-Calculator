@@ -291,6 +291,11 @@ export function solveFormulation(f: Formulation): SolveResult {
   // A contradictory material role/fate is not merely a missing optional property.
   // Never publish a solved recipe with a reactive ingredient classified as a removed/retained medium.
   for (const line of f.lines) {
+    if (line.chemical.volatile === false && (line.role === 'solvent' || line.chemical.category === 'solvent') &&
+        line.processingFate === undefined) {
+      diagnostics.push({severity:'error',code:'nonvolatile-medium-fate',
+        message:`"${line.chemical.name}" is explicitly nonvolatile. Specify its processing fate (retained liquid or removed) in material properties; it cannot be assumed to evaporate.`,lineIds:[line.id]});
+    }
     if (line.processingFate !== undefined && !['solvent', 'additive'].includes(line.role)) {
       diagnostics.push({ severity: 'error', code: 'invalid-material-fate', message: `"${line.chemical.name}" has a processing fate that requires a solvent or additive role. Correct its role or reset its fate.`, lineIds: [line.id] });
     }

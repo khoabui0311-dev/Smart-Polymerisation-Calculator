@@ -17,6 +17,7 @@ export interface LineAmounts {
   solidsMass: number;
   solventMass: number;
   retainedLiquidMass: number;
+  removedNonvolatileMass: number;
   /** eq per reaction subsystem. */
   eq: Record<string, { A?: number; B?: number; poly?: number; cta?: number }>;
   wtPercentTotal: number;
@@ -43,7 +44,7 @@ export interface Evaluation {
   lines: LineAmounts[];
   coefficients: LineCoefficients[];
   models: Record<string, ReactionModel>;
-  totals: Record<Basis, number> & { retainedLiquid: number; volume?: number; volumeComplete: boolean; molesReactive?: number; cost?: number; costComplete: boolean };
+  totals: Record<Basis, number> & { retainedLiquid: number; removedNonvolatile: number; volume?: number; volumeComplete: boolean; molesReactive?: number; cost?: number; costComplete: boolean };
   reactions: Record<string, SideTotals>;
   massBalance: { sumLines: number; solidsPlusSolvent: number; accountedMass: number; ok: boolean };
 }
@@ -75,6 +76,7 @@ export function evaluateMasses(f: Formulation, masses: number[]): Evaluation {
       solidsMass: lc.basis.solids * m,
       solventMass: lc.basis.solvent * m,
       retainedLiquidMass: lc.retainedLiquidFraction * m,
+      removedNonvolatileMass: lc.removedNonvolatileFraction * m,
       eq,
       wtPercentTotal: total > 0 ? (100 * m) / total : 0,
       cost: chem.costPerKg !== undefined ? (chem.costPerKg * lc.materialFraction * m) / 1000 : undefined,
@@ -125,6 +127,7 @@ export function evaluateMasses(f: Formulation, masses: number[]): Evaluation {
   const solvent = sumBasis('solvent');
   const retainedRaw = sumBasis('retained');
   const retainedLiquid = lines.reduce((a,l)=>a+l.retainedLiquidMass,0);
+  const removedNonvolatile = lines.reduce((a,l)=>a+l.removedNonvolatileMass,0);
   return {
     lines,
     coefficients: coefs,
@@ -137,6 +140,7 @@ export function evaluateMasses(f: Formulation, masses: number[]): Evaluation {
       solvent,
       retained: retainedRaw,
       retainedLiquid,
+      removedNonvolatile,
       volume,
       volumeComplete,
       molesReactive,
@@ -147,8 +151,8 @@ export function evaluateMasses(f: Formulation, masses: number[]): Evaluation {
     massBalance: {
       sumLines: total,
       solidsPlusSolvent: solids + solvent,
-      accountedMass: solids + solvent + retainedLiquid,
-      ok: Math.abs(solids + solvent + retainedLiquid - total) <= 1e-9 * Math.max(1, total),
+      accountedMass: solids + solvent + retainedLiquid + removedNonvolatile,
+      ok: Math.abs(solids + solvent + retainedLiquid + removedNonvolatile - total) <= 1e-9 * Math.max(1, total),
     },
   };
 }

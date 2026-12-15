@@ -141,7 +141,7 @@ export function Details({ f, res }: { f: Formulation; res: CalculationResult }) 
             ))}
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            Σ line masses = {ev.massBalance.sumLines.toFixed(6)} g; solids + solvent = {ev.massBalance.solidsPlusSolvent.toFixed(6)} g → {ev.massBalance.ok ? 'balanced' : 'NOT balanced'}. Retained dry mass subtracts condensation byproducts only when
+            Σ line masses = {ev.massBalance.sumLines.toFixed(6)} g; accounted mass (matrix + volatile + retained liquid + nonvolatile removed) = {ev.massBalance.accountedMass.toFixed(6)} g → {ev.massBalance.ok ? 'balanced' : 'NOT balanced'}. Retained dry mass subtracts condensation byproducts only when
             their fate is “removed” and an extent is stated.
           </p>
         </div>

@@ -52,6 +52,8 @@ export interface LineCoefficients {
   removedByproductPerGram?: number;
   /** Explicitly retained liquid portion, separate from matrix solids and removed solvent. */
   retainedLiquidFraction: number;
+  /** Processing removal without assumed evaporation (not VOC). */
+  removedNonvolatileFraction: number;
   basis: Record<Basis, number>;
   soluteIn: Record<Basis, boolean>;
   isReactive: boolean;
@@ -268,7 +270,11 @@ export function computeLineCoefficients(f: Formulation, ctx: CoefficientContext 
     const fate = line.processingFate;
     if (fate && !['solvent','additive'].includes(line.role)) issues.push(`Processing fate of "${chem.name}" requires solvent or additive role.`);
     const retainedLiquid = fate === 'retained_liquid';
-    const volatileChem = fate === 'removed' || (!retainedLiquid && (line.role === 'solvent' || (chem.volatile ?? chem.category === 'solvent')));
+    // Volatility and processing removal are separate. Explicit false takes precedence.
+    const volatileChem = !retainedLiquid && (chem.volatile ?? (line.role === 'solvent' || chem.category === 'solvent'));
+    const removedNonvolatile = fate === 'removed' && !volatileChem;
+    if (fate === 'removed' && chem.volatile === undefined && !volatileChem) notes.push(`"${chem.name}" is processing-removed; volatility not specified, treated as nonvolatile removal (not included in VOC).`);
+    if (chem.volatile === false && line.role === 'additive' && chem.category !== 'solvent' && !fate) issues.push(`"${chem.name}" is nonvolatile; phase is unspecified. Treated as matrix precursor unless designated as retained liquid or processing-removed.`);
     const carrier = materialFraction * (1 - solidsContent);
     const stockSolvent = 1 - materialFraction;
     const solventFrac = (volatileChem ? materialFraction : carrier) + (stockVolatile ? stockSolvent : 0);
@@ -276,9 +282,10 @@ export function computeLineCoefficients(f: Formulation, ctx: CoefficientContext 
     // not polymer matrix. Leave the legacy no-fate behavior unchanged.
     const retainedLiquidFraction = (retainedLiquid ? materialFraction - carrier : 0) + (fate && !stockVolatile ? stockSolvent : 0);
     if (fate) notes.push(`Processing fate of "${chem.name}": ${fate === 'retained_liquid' ? 'material assumed retained as liquid' : 'material assumed removed'}; stock solvent follows its own setting.`);
-    const solidsFrac = 1 - solventFrac - retainedLiquidFraction;
+    const removedNonvolatileFraction = removedNonvolatile ? materialFraction - carrier : 0;
+    const solidsFrac = 1 - solventFrac - retainedLiquidFraction - removedNonvolatileFraction;
     const inResin = resinIds ? resinIds.includes(line.id) : line.role === 'reactive' || line.role === 'polymer';
-    const nonVolatileMaterial = volatileChem || retainedLiquid ? 0 : materialFraction - carrier;
+    const nonVolatileMaterial = volatileChem || retainedLiquid || removedNonvolatile ? 0 : materialFraction - carrier;
     const basis: Record<Basis, number> = {
       total: 1,
       solvent: solventFrac,
@@ -290,10 +297,10 @@ export function computeLineCoefficients(f: Formulation, ctx: CoefficientContext 
     const soluteIn: Record<Basis, boolean> = {
       total: true,
       solvent: volatileChem,
-      solids: !volatileChem && !retainedLiquid,
-      reactive: line.role === 'reactive' && !volatileChem && !retainedLiquid,
-      resin: inResin && !volatileChem && !retainedLiquid,
-      retained: !volatileChem,
+      solids: !volatileChem && !retainedLiquid && !removedNonvolatile,
+      reactive: line.role === 'reactive' && !volatileChem && !retainedLiquid && !removedNonvolatile,
+      resin: inResin && !volatileChem && !retainedLiquid && !removedNonvolatile,
+      retained: !volatileChem && !removedNonvolatile,
     };
     if (purityAssumed && (line.role === 'reactive' || line.role === 'control_agent' || line.role === 'catalyst' || line.role === 'initiator')) {
       notes.push(`Purity of "${chem.name}" not specified — treated as 100 %.`);
@@ -313,6 +320,7 @@ export function computeLineCoefficients(f: Formulation, ctx: CoefficientContext 
       rx,
       removedByproductPerGram: removedUnknown ? undefined : removed,
       retainedLiquidFraction,
+      removedNonvolatileFraction,
       basis,
       soluteIn,
       isReactive: line.role === 'reactive',

@@ -618,11 +618,12 @@ export function formulationResults(f: Formulation, ev: Evaluation): ResultSectio
     exact('resin', 'Resin / rubber mass (phr reference)', t.resin, 'g'),
     exact('solidsPct', gel ? 'Matrix precursor content (of initial batch)' : 'Solids content (mass)', t.total > 0 ? (100 * t.solids) / t.total : undefined, 'wt%'),
   ];
+  if (t.removedNonvolatile > 0) comp.push(theo('removedNonvolatile','Nonvolatile material removed during processing',t.removedNonvolatile,'g','User-stated removal','Not volatile solvent or VOC.'));
   if (gel) {
     comp.push(theo('retainedLiquid','Designated retained liquid mass',t.retainedLiquid,'g','User-stated retention','Assumes complete retention of the selected liquid fraction.'));
     if (Number.isFinite(t.retained) && t.retained > 0) comp.push(theo('gelLiquidPct','Designated liquid content of final material',100*t.retainedLiquid/t.retained,'wt%','Theoretical mass balance','Does not include unclassified liquids or retained reaction byproducts; not a swelling prediction.'));
   }
-  if (Number.isFinite(t.retained) && (gel || t.retained !== t.solids)) comp.push(theo('retained', gel ? 'Theoretical final material mass' : 'Theoretical retained dry mass', t.retained, 'g', 'Stated processing and reaction extent', 'Matrix + designated retained liquid − removed condensation byproduct'));
+  if (Number.isFinite(t.retained) && (gel || t.removedNonvolatile > 0 || t.retained !== t.solids)) comp.push(theo('retained', gel ? 'Theoretical final material mass' : 'Theoretical retained dry mass', t.retained, 'g', 'Stated processing and reaction extent', 'Matrix + designated retained liquid − removed condensation byproduct'));
   if (t.volume !== undefined) comp.push({ key: 'volume', label: 'Total volume (ideal mixing)', value: t.volume, unit: 'mL', kind: 'theoretical', model: 'Additive volumes' });
   else comp.push(unknown('volume', 'Total volume', 'Density missing for at least one component.'));
   if (t.volume) comp.push({ key: 'density', label: 'Mixture density (ideal mixing)', value: t.total / t.volume, unit: 'g/mL', kind: 'theoretical', model: 'Additive volumes' });
@@ -640,7 +641,7 @@ export function formulationResults(f: Formulation, ev: Evaluation): ResultSectio
     return l.solidsMass / chem.density;
   });
   const svKnown = solidsVol.every((v) => v !== undefined);
-  if (!gel && t.volume && svKnown) {
+  if (!gel && t.removedNonvolatile === 0 && t.volume && svKnown) {
     const vs = solidsVol.reduce<number>((a, v) => a + (v ?? 0), 0);
     coat.push({ key: 'volSolids', label: 'Volume solids', value: (100 * vs) / t.volume, unit: 'vol%', kind: 'theoretical', model: 'Additive volumes (no shrinkage)' });
     coat.push({ key: 'dryDensity', label: 'Theoretical dry/composite density', value: t.solids / vs, unit: 'g/mL', kind: 'theoretical', model: 'Rule of mixtures, void-free' });
@@ -650,11 +651,11 @@ export function formulationResults(f: Formulation, ev: Evaluation): ResultSectio
     if (f.analysis.wetFilmThickness) {
       coat.push({ key: 'dft', label: 'Theoretical dry film thickness', value: (f.analysis.wetFilmThickness * vs) / t.volume, unit: 'µm', kind: 'theoretical', model: 'DFT = WFT × volume solids', note: 'No shrinkage beyond solvent loss; uniform film' });
     }
-    // Volatile content per litre
+  }
+  // Estimate only the volatile fraction, never processing-removed nonvolatile mass.
+  if (t.volume && t.solvent > 0) {
     const voc = f.lines.reduce((a, l, j) => a + (l.chemical.vocExempt ? 0 : ev.lines[j].solventMass), 0);
-    if (t.solvent > 0) {
-      coat.push({ key: 'volatile', label: 'Volatile content (excluding exempt solvents) per litre of formulation', value: (voc / t.volume) * 1000, unit: 'g/L', kind: 'theoretical', model: 'Mass of volatiles / ideal volume', note: 'Informational estimate. Not a regulatory VOC determination (method, exempt list and reaction volatiles not considered).' });
-    }
+    coat.push({ key: 'volatile', label: 'Volatile content (excluding exempt solvents) per litre of formulation', value: (voc / t.volume) * 1000, unit: 'g/L', kind: 'theoretical', model: 'Mass of assumed removed volatiles / ideal volume', note: 'Informational estimate, not a regulatory VOC determination. Nonvolatile removal and retained liquids excluded; carrier exemptions are not independently modelled.' });
   }
   if (coat.length) sections.push({ title: 'Volume-based (coatings / composites)', items: coat });
 
