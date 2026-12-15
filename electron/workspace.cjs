@@ -26,10 +26,37 @@ function atomic(file,data,create=false){
     else fs.renameSync(tmp,file);
   }finally{if(fd!==undefined)fs.closeSync(fd);try{fs.unlinkSync(tmp)}catch(e){if(e.code!=='ENOENT')throw e}}
 }
+// Exclusive creation must remain atomic. Do not fall back to a partial copy or
+// overwrite-prone rename when the target volume lacks hard links.
+function probeExclusiveCreate(directory){
+  const first=path.join(directory,'.polylab-probe-'+randomUUID()+'.tmp');
+  const second=first+'.link';
+  let fd,created=false,linked=false;
+  try{
+    fd=fs.openSync(first,'wx',0o600);created=true;
+    fs.writeFileSync(fd,'PolyLab workspace capability probe','utf8');
+    fs.closeSync(fd);fd=undefined;
+    fs.linkSync(first,second);linked=true;
+  }catch(e){
+    throw Error('Workspace folder cannot safely create exclusive hard links: '+directory+' ('+(e.code||e.message)+'). Use a supported local disk (e.g. NTFS). FAT/exFAT and network/cloud folders are not supported.');
+  }finally{
+    if(fd!==undefined)fs.closeSync(fd);
+    if(linked)fs.unlinkSync(second);
+    if(created)fs.unlinkSync(first);
+  }
+}
+function preflight(file){
+  probeExclusiveCreate(path.dirname(file));
+  const backups=file+'.backups';
+  if(fs.existsSync(backups)){
+    if(!fs.lstatSync(backups).isDirectory())throw Error('Workspace backup directory is not a regular directory.');
+    probeExclusiveCreate(backups);
+  }
+}
 function withLock(file,fn){
   const lock=file+'.write-lock';
   let fd;
-  try{fd=fs.openSync(lock,'wx',0o600)}catch(e){if(e.code==='EEXIST')throw Error('Workspace write lock exists. Close other writers; after a crash, inspect the lock before manually removing it.');throw e}
+  try{fd=fs.openSync(lock,'wx',0o600)}catch(e){if(e.code==='EEXIST')throw Error('Workspace write lock exists. Another writer may be active or a previous session may have crashed. Keep the lock and use Settings → Save recovery copy in a different supported local folder. Never remove an active or unverified lock.');throw e}
   try{return fn()}finally{fs.closeSync(fd);fs.unlinkSync(lock)}
 }
 function createWorkspaceManager(userData,now=()=>new Date()){
@@ -41,7 +68,7 @@ function createWorkspaceManager(userData,now=()=>new Date()){
     active=undefined;expected=undefined;
     const file=location();
     if(!file){active=undefined;expected=undefined;return {mode:'local'}}
-    const data=read(file);active=file;expected=hash(data);
+    const data=read(file);preflight(file);active=file;expected=hash(data);
     return {mode:'file',file,data,hasUndo:fs.existsSync(file+'.before-restore.json')};
   }
   function prepare(file,mode){
@@ -49,6 +76,7 @@ function createWorkspaceManager(userData,now=()=>new Date()){
     file=path.resolve(file);
     if(mode!=='open'&&fs.existsSync(file))throw Error('This folder already contains a workspace. Use Open workspace instead.');
     const data=mode==='open'?read(file):undefined;
+    preflight(file);
     pending={token:randomUUID(),file,mode,original:data===undefined?undefined:hash(data)};
     return {token:pending.token,file,data};
   }
@@ -58,6 +86,7 @@ function createWorkspaceManager(userData,now=()=>new Date()){
     if(!p||p.token!==token)throw Error('Workspace selection expired.');
     // Preserve the current file before switching. Never switch away from a conflicted or missing file.
     if(p.mode!=='fork' && active && hash(read(active))!==expected)throw Error('Current workspace changed externally. Export your unsaved work before resolving the conflict.');
+    preflight(p.file); // Recheck because media or permissions may change after selection.
     withLock(p.file,()=>{
       if(p.mode==='create'||p.mode==='fork')atomic(p.file,data,true);
       else {
@@ -80,8 +109,11 @@ function createWorkspaceManager(userData,now=()=>new Date()){
       // First changed save of each UTC day retains the pre-change database. Never prune user backups.
       const directory=active+'.backups';
       fs.mkdirSync(directory,{recursive:true});
+      if(!fs.lstatSync(directory).isDirectory())throw Error('Workspace backup directory is not a regular directory.');
       const daily=path.join(directory,now().toISOString().slice(0,10)+'.json');
-      if(!fs.existsSync(daily))atomic(daily,old,true);
+      if(!fs.existsSync(daily)){
+        try{atomic(daily,old,true)}catch(e){throw Error('Daily backup could not be created; live workspace unchanged. '+String(e)+' Use Save recovery copy on a supported local disk.');}
+      }
       atomic(active+'.previous.json',old);
       atomic(active,data);expected=hash(data);
       return {file:active};

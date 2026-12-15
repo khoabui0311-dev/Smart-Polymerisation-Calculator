@@ -1,8 +1,9 @@
-import { describe,it,expect,beforeEach,afterEach } from 'vitest';
+import { describe,it,expect,beforeEach,afterEach,vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { mkdtempSync,mkdirSync,readFileSync,writeFileSync,renameSync,existsSync,rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+const fs=createRequire(import.meta.url)('node:fs') as typeof import('node:fs');
 
 const {createWorkspaceManager}=createRequire(import.meta.url)('../electron/workspace.cjs') as {
   createWorkspaceManager:(dir:string,now?:()=>Date)=>any
@@ -98,5 +99,42 @@ describe('Native file workspace — actual filesystem',()=>{
     expect(existsSync(file+'.write-lock')).toBe(false);
     expect(w.bootstrap().mode).toBe('local');
     expect(()=>w.prepare(file+'.bad','open')).toThrow();
+  });
+});
+
+describe('D-4/D-5: safe recovery and unsupported volumes',()=>{
+  it('forks after a stale or unknown lock without touching the original lock or workspace',()=>{
+    const w=create();const lock=file+'.write-lock';writeFileSync(lock,'unknown writer');
+    expect(()=>w.save(data('unsaved'))).toThrow(/Save recovery copy/);
+    const recovery=join(folder,'recovery.json');
+    const p=w.prepare(recovery,'fork');w.activate(p.token,data('unsaved'));
+    expect(readFileSync(file,'utf8')).toBe(data('original'));
+    expect(readFileSync(lock,'utf8')).toBe('unknown writer');
+    expect(readFileSync(recovery,'utf8')).toBe(data('unsaved'));
+    w.save(data('continued'));
+    expect(readFileSync(recovery,'utf8')).toBe(data('continued'));
+  });
+  it('rejects unsupported hard links at selection, activation and startup without replacing data',()=>{
+    const w=create(),recovery=join(folder,'recovery.json');
+    const p=w.prepare(recovery,'fork');
+    const spy=vi.spyOn(fs,'linkSync').mockImplementation(()=>{throw Object.assign(Error('no hard links'),{code:'EPERM'})});
+    try{
+      expect(()=>w.prepare(join(folder,'new.json'),'create')).toThrow(/supported local disk/);
+      expect(()=>w.activate(p.token,data('unsaved'))).toThrow(/supported local disk/);
+      expect(()=>createWorkspaceManager(profile).bootstrap()).toThrow(/supported local disk/);
+      expect(existsSync(recovery)).toBe(false);
+      expect(readFileSync(file,'utf8')).toBe(data('original'));
+      expect(fs.readdirSync(folder).filter(n=>n.startsWith('.polylab-probe-'))).toEqual([]);
+    }finally{spy.mockRestore()}
+  });
+  it('preserves live bytes when first daily backup fails after activation',()=>{
+    const w=create();
+    const spy=vi.spyOn(fs,'linkSync').mockImplementation(()=>{throw Object.assign(Error('no hard links'),{code:'EPERM'})});
+    try{
+      expect(()=>w.save(data('new'))).toThrow(/Daily backup could not be created/);
+      expect(readFileSync(file,'utf8')).toBe(data('original'));
+      expect(existsSync(file+'.write-lock')).toBe(false);
+    }finally{spy.mockRestore()}
+    w.save(data('new'));expect(readFileSync(file,'utf8')).toBe(data('new'));
   });
 });

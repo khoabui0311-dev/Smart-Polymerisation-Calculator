@@ -203,6 +203,8 @@ export function StoreProvider({ children, fileInitial, localInitial }: { childre
     const data=mode==='open'?parseWorkspace(picked.data!):dbRef.current;
     if(!confirm(mode==='fork'?'Save the current in-memory data to a new workspace without modifying the original file? This switches to the new copy.':mode==='create'?'Create a live workspace using your current data? The existing database is kept.':'Open the selected database ('+data.formulations.length+' formulations)? The current database is kept at its existing location.'))return undefined;
     if(mode!=='fork'){const saved=saveCurrent(dbRef.current);if(!saved.ok)throw Error('Current data could not be saved: '+saved.error);}
+    const errors=databaseIdentityErrors(data);
+    if(errors.length)throw Error(errors.join('; '));
     const next=n.workspaceActivate(picked.token,serializeWorkspace(data));
     const ws={file:next.file,hasUndo:next.hasUndo};
     workspaceRef.current=ws;dbRef.current=data;
@@ -246,6 +248,8 @@ export function StoreProvider({ children, fileInitial, localInitial }: { childre
       const prev=workspaceRef.current?(raw?{db:parseWorkspace(raw)}:undefined):kv?readBeforeRestore(kv):undefined;
       if (!prev) return false;
       if(!keepUndo(dbRef.current))throw Error('Cannot keep the current database as an undo copy. Export it and free storage or use a file workspace before undoing.');
+      const saved=saveCurrent(prev.db);
+      if(!saved.ok)throw Error('Undo could not be saved: '+saved.error+'; current database unchanged.');
       setDb(prev.db);
       return true;
     },
