@@ -586,8 +586,55 @@ function analyzeLiving(f: Formulation, ev: Evaluation, r: ReactionSystem, model:
   return { reactionId: r.id, name: r.name, model, sections, warnings };
 }
 
+/** Independent subsystem analysis is not a staged-inventory or selectivity model.
+ * Detect shared line populations and possible generated groups before reporting a conversion.
+ * Raw feed equivalents remain available in Evaluation for formulation arithmetic only.
+ */
+function stagedScope(f: Formulation, ev: Evaluation, r: ReactionSystem): string | undefined {
+  const model = ev.models[r.id];
+  const groups = (m: ReactionModel) => new Set([
+    ...(m.sideA?.sites??[]), ...(m.sideB?.sites??[]), ...(m.polymerizable??[]),
+  ].filter(s=>s.sites>0).map(s=>s.group));
+  const target = groups(model);
+  if(model.controlGroup)target.add(model.controlGroup);
+  if(!target.size)return undefined;
+  const amine = new Set(['amine_primary','amine_secondary']);
+  for(const other of f.reactions) {
+    if(other.id===r.id)continue;
+    const om=ev.models[other.id];
+    const og=groups(om);
+    if(om.controlGroup)og.add(om.controlGroup);
+    const earlier=other.stage<r.stage;
+    const same=other.stage===r.stage;
+    if(!earlier&&!same)continue;
+    if(earlier && other.conversion!==0) {
+      const generated=(om.produces??[]).filter(p=>p.perBond>0&&target.has(p.group));
+      const totals=ev.reactions[other.id];
+      const possible=om.mechanism==='step' ? (totals.eqA??1)>0&&(totals.eqB??1)>0 :
+        om.mechanism==='self' ? (totals.eqA??1)>0 : (totals.eqPoly??1)>0;
+      if(generated.length&&possible)return `Uses groups potentially generated in stage ${other.stage} ("${other.name}"): ${generated.map(p=>p.group).join(', ')}. The generated population and its allocation are not quantified by the independent feed model; stage predictions are withheld.`;
+    }
+    const shared=f.lines.filter((l,j)=>{
+      if(!(ev.lines[j].mass>0)||!ev.lines[j].eq[r.id]||!ev.lines[j].eq[other.id])return false;
+      const has=l.chemical.groups.some(g=>target.has(g.group)&&og.has(g.group)&&(g.count!==0||g.ew!==undefined));
+      const ahew=!!l.chemical.ahew&&[...target].some(g=>amine.has(g))&&[...og].some(g=>amine.has(g));
+      return has||ahew;
+    });
+    if(shared.length) {
+      const names=shared.map(l=>l.chemical.name).join(', ');
+      return same ? `Overlapping simultaneous stages: "${r.name}" and "${other.name}" share a functional-group population on ${names}. Independent consumption predictions would double-count these sites. A coupled allocation/selectivity model is required; stage predictions are withheld.`
+        : `Stage ${r.stage} reuses a population from stage ${other.stage} ("${other.name}") on ${names}. Its remaining inventory differs from the initial feed; independent stage predictions are withheld. Consult the staged ledger where supported.`;
+    }
+  }
+  return undefined;
+}
+
 export function analyzeReaction(f: Formulation, ev: Evaluation, r: ReactionSystem): ReactionAnalysis {
   const model = ev.models[r.id];
+  const scope=stagedScope(f,ev,r);
+  if(scope)return {reactionId:r.id,name:r.name,model,warnings:[scope],sections:[
+    {title:'Staged model applicability',items:[unknown('network','Stage conversion, residual groups and network predictions',scope)]},
+  ]};
   switch (model.mechanism) {
     case 'step':
       return analyzeStep(f, ev, r, model);

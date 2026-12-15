@@ -76,9 +76,9 @@ function NetworkHighlights({ ra, r, ev, multi, onChange, onExplain }: { ra: NonN
   const n=networkSummary(ra,r);
   const residual=residualSummary(ra,r,ev);
   const items=[
-    {label:'Effective crosslink density — active strands νₑ',item:n.strand,unit:'mmol/g'},
+    {label:'Ideal elastically active strand density νₑ',item:n.strand,unit:'mmol/g'},
     {label:'Apparent molecular weight between crosslinks M꜀',item:n.mc,unit:'g/mol'},
-    {label:'Effective junction density μₑ',item:n.junction,unit:'mmol/g'},
+    {label:'Ideal elastically effective junction density μₑ',item:n.junction,unit:'mmol/g'},
   ];
   return <section className="mt-4 border-t border-slate-200 pt-3" aria-label="Network properties at conversion" data-network-highlights>
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold text-slate-900">Network properties <span className="text-xs font-normal text-slate-600">· Ideal model</span></h3><button className="text-xs font-medium text-teal-800 hover:underline" onClick={()=>onExplain('macosko-miller')}>Explain network properties</button></div>
@@ -124,6 +124,13 @@ export function Interpretation({ f, res, onReactionChange }: { f: Formulation; r
         const explain=(topic:string)=>navigate({page:'methods',topic,formulationId:f.id,reactionId:ra.reactionId});
         const gel = gelOf(ra, st?.limiting);
         const scopeReason=ra.sections.flatMap(sec=>sec.items).find(x=>x.key==='network' && x.kind==='unknown')?.note;
+        if (scopeReason && ra.sections.some(s=>s.title==='Staged model applicability')) return (
+          <section key={ra.reactionId} className="analysis-reaction-summary p-4" data-interpret-reaction>
+            <h3 className="text-sm font-semibold">{r!.name} — staged analysis unavailable</h3>
+            <p className="mt-2 text-sm text-slate-700" role="status">{scopeReason}</p>
+            <p className="mt-2 text-xs text-slate-600">Recipe quantities still refer to the initial weighed feed, not the available sites at this stage.</p>
+          </section>
+        );
         const labA = m.sideA?.label ?? 'A';
         const labB = m.sideB?.label ?? 'B';
         const excessPct = step && st.eqA! > 0 && st.eqB! > 0 ? (100 * Math.max(st.eqA!, st.eqB!)) / Math.min(st.eqA!, st.eqB!) - 100 : undefined;

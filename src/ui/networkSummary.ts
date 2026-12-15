@@ -22,7 +22,7 @@ export function networkSummary(ra: RA, r: ReactionSystem) {
     return x?.kind==='theoretical' && typeof x.value==='number' && Number.isFinite(x.value) && x.value>=0 ? x : undefined;
   };
   const strand = finite('nu'), junction = finite('mu'), mc = finite('Mc'), sol = finite('wsol');
-  const conversionText = section?.title ?? (stated ? 'At stated conversion — unavailable' : step ? 'Theoretical limit: complete conversion of limiting groups' : 'Set a conversion to evaluate network properties');
+  const conversionText = scope ? 'Model prediction unavailable' : section?.title ?? (stated ? 'At stated conversion — unavailable' : step ? 'Theoretical limit: complete conversion of limiting groups' : 'Set a conversion to evaluate network properties');
   const reason = scope?.note ?? (!section ? (stated ? 'No valid prediction at the stated conversion. Check conversion and model limitations.' : 'Set a conversion to evaluate network properties.') : get('nu')?.note ?? 'No effective network property is available at this conversion (pre-gel, no reachable gel, or insufficient model inputs).');
   return {stated, conversionText, strand, junction, mc, sol, reason, available: !!section && !scope};
 }

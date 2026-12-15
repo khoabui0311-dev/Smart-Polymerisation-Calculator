@@ -66,6 +66,8 @@ Unknowns: the dispensed mass `x_j` of every line (g). Every supported quantity o
   per-litre 10⁻³). Molar ratios a : b, mol % substitutions, eq %, catalyst loading per functional group,
   wt %/vol % of a basis, phr and concentrations are all ratio constraints.
 
+For phr involving reactive components, the base resin/rubber lines must be explicitly confirmed; a hardener is not automatically part of the denominator. The numerator must be outside the reference and the reference mass positive. Polymer-only rubber recipes retain their polymer-role default.
+
 Bases: total, reactive components, dry solids (non-volatile), resin/rubber (for phr; user-selectable lines),
 solvent/volatile, retained final mass (matrix precursor mass + designated retained liquid − removed condensation byproduct at a stated extent). The basis
 is always shown; the solver never switches basis silently.
