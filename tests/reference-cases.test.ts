@@ -478,3 +478,25 @@ describe('IPN — two subsystems with a retained dry-mass ratio', () => {
     void ac;
   });
 });
+
+describe('Final mass presentation: retained or unknown reaction byproducts',()=>{
+  function fixture(){
+    const f=form('polyesterification');
+    const acid=add(f,chem('Adipic acid',{mw:146.14,groups:[{group:'carboxylic_acid',count:2}]}));
+    add(f,chem('Glycerol',{mw:92.1,groups:[{group:'hydroxyl',count:3}]}));
+    f.constraints=[C.fixedMass(acid.id,14.614),C.stoich(f.reactions[0].id,'B',1)];
+    return f;
+  }
+  it('states that final mass is unknown without a removed-byproduct extent',()=>{
+    const r=calculate(fixture());
+    expect(r.solve.status).toBe('solved');
+    expect(item(r.composition,'retained')).toBeDefined();
+    expect(item(r.composition,'retained')?.value).toBeUndefined();
+  });
+  it('reports retained byproduct separately without adding it to final mass again',()=>{
+    const f=fixture(),rx=f.reactions[0];rx.byproductFate='retained';rx.byproductExtent=1;
+    const r=calculate(f);expect(r.solve.status).toBe('solved');
+    close(item(r.composition,'retainedBP_'+rx.id)?.value,3.603,1e-8);
+    close(item(r.composition,'retained')?.value,r.evaluation!.totals.total,1e-8);
+  });
+});

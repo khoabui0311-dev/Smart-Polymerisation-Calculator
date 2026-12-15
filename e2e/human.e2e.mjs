@@ -398,6 +398,9 @@ try {
     const original = await total();
     await shot('builder-epoxy');
     const batch = page.getByLabel('Builder batch mass (g)',{exact:true});
+    assert.match(await batch.inputValue(), /^\d+\.\d{4}$/, 'calculated total respects default four decimal places');
+    await batch.focus();await batch.press('Tab');
+    assert.equal(await total(),original,'blurring the rounded computed total does not rescale the recipe');
     await batch.fill('25'); await batch.press('Tab');
     await page.waitForFunction(() => document.querySelector('[data-cell="total:mass"]')?.value === '25.0000');
     await page.getByRole('button',{name:'Undo',exact:true}).click();

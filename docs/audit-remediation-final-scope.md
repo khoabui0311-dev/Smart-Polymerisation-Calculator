@@ -15,7 +15,7 @@ The following seven DOI/title pairs from the independent audit were matched agai
 | 10.1002/marc.201900359 | [Wiley](https://onlinelibrary.wiley.com/doi/abs/10.1002/marc.201900359) | CuAAC review |
 | 10.1021/acsmacrolett.2c00255 | [ACS](https://pubs.acs.org/doi/abs/10.1021/acsmacrolett.2c00255) | Masked primary amines and vitrimer flow |
 
-PMC8347837 matches the furan/maleimide stoichiometry article (Polymers 2021, 13, 2522; DOI 10.3390/polym13152522). PMC8369847 direct access returned a browser challenge; still unverified in this check. Classic references and full scientific applicability remain subject to independent review.
+PMC8347837 matches the furan/maleimide stoichiometry article (Polymers 2021, 13, 2522; DOI 10.3390/polym13152522). PMC8369847 was subsequently matched through [PubMed 34402603](https://pubmed.ncbi.nlm.nih.gov/34402603/): Bhagia et al., ChemistryOpen 2021, 10, 830–841, DOI 10.1002/open.202100171. Classic references and full scientific applicability remain subject to independent review.
 
 ## Remaining scope / design decisions
 - A-2: defer broad UI component refactoring until after the pilot; no feature expansion.

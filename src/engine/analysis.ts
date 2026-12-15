@@ -691,8 +691,9 @@ export function formulationResults(f: Formulation, ev: Evaluation): ResultSectio
     if(!model?.byproduct || r.byproductFate!=='retained')continue;
     const extent=r.byproductExtent;
     const potential=ev.coefficients.reduce((sum,c,j)=>sum+(c.rx[r.id]?.byproductMolPerGram??0)*ev.lines[j].mass,0)*model.byproduct.M;
+    const known=ev.coefficients.every((c,j)=>ev.lines[j].mass===0||!c.rx[r.id]||(c.rx[r.id].eqA!==undefined&&c.rx[r.id].eqB!==undefined))&&!stagedScope(f,ev,r);
     const label='Retained reaction byproduct ('+r.name+': '+model.byproduct.name+')';
-    comp.push(extent!==undefined&&extent>=0&&extent<=1&&Number.isFinite(potential)?theo('retainedBP_'+r.id,label,extent*potential,'g','Stated byproduct extent','Already included in final material mass; not additional mass.'):unknown('retainedBP_'+r.id,label,'State the byproduct extent; retained byproduct quantity is not known.'));
+    comp.push(known&&extent!==undefined&&extent>=0&&extent<=1&&Number.isFinite(potential)?theo('retainedBP_'+r.id,label,extent*potential,'g','Stated byproduct extent','Already included in final material mass; not additional mass.'):unknown('retainedBP_'+r.id,label,'State the byproduct extent and provide known independent group inventories; retained byproduct quantity is not known.'));
   }
   if (t.volume !== undefined) comp.push({ key: 'volume', label: 'Total volume (ideal mixing)', value: t.volume, unit: 'mL', kind: 'theoretical', model: 'Additive volumes' });
   else comp.push(unknown('volume', 'Total volume', 'Density missing for at least one component.'));
