@@ -127,13 +127,25 @@ describe('Full backup round trip', () => {
     expect(m.schemaVersion).toBe(SCHEMA_VERSION);
   });
 
-  it('corrupt storage is kept aside and the app starts with a working database', () => {
+  it('invalid local storage blocks startup and preserves the original and earlier recovery copy', () => {
     const kv = new MemKV();
-    kv.setItem(STORAGE_KEY, JSON.stringify({ schemaVersion: 1, library: 'oops' }));
-    const r = loadDatabase(kv);
-    expect(r.notices[0]).toMatch(/could not be read/);
-    expect(kv.getItem(`${STORAGE_KEY}.corrupt`)).toContain('oops');
-    expect(r.db.library.length).toBe(lib.length);
+    const raw = JSON.stringify({ schemaVersion: 1, library: 'oops' });
+    kv.setItem(STORAGE_KEY, raw);
+    kv.setItem(`${STORAGE_KEY}.corrupt`, 'earlier copy');
+    kv.quota = 0;
+    expect(() => loadDatabase(kv)).toThrow(/could not be read/);
+    expect(kv.getItem(STORAGE_KEY)).toBe(raw);
+    expect(kv.getItem(`${STORAGE_KEY}.corrupt`)).toBe('earlier copy');
+  });
+
+  it('future local schema is refused even when the shape has changed, without touching bytes', () => {
+    const kv = new MemKV();
+    const raw = JSON.stringify({ schemaVersion: SCHEMA_VERSION + 1, newShape: true });
+    kv.setItem(STORAGE_KEY, raw);
+    kv.quota = 0;
+    expect(() => loadDatabase(kv)).toThrow(/newer PolyLab AI/);
+    expect(kv.getItem(STORAGE_KEY)).toBe(raw);
+    expect(kv.getItem(`${STORAGE_KEY}.corrupt`)).toBeNull();
   });
 });
 

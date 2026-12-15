@@ -181,18 +181,36 @@ export interface KV {
   removeItem(k: string): void;
 }
 
+/** A failed load is not an empty database. Preserve the original storage key and block editing. */
+export class LocalDatabaseRecoveryError extends Error {
+  constructor(public readonly reason: 'future-schema' | 'corrupt', public readonly raw: string, message: string) {
+    super(message);
+    this.name = 'LocalDatabaseRecoveryError';
+  }
+}
+
 export function loadDatabase(kv: KV): { db: Database; notices: string[] } {
   const notices: string[] = [];
   const raw = kv.getItem(STORAGE_KEY);
-  if (raw) {
+  if (raw !== null) {
+    let parsed: unknown;
     try {
-      const v = validateDatabase(JSON.parse(raw));
-      if (v.ok) return { db: v.db, notices };
-      notices.push(`Stored data could not be read (${v.error}). A copy was kept under "${STORAGE_KEY}.corrupt".`);
-    } catch (e) {
-      notices.push(`Stored data is not valid JSON. A copy was kept under "${STORAGE_KEY}.corrupt".`);
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new LocalDatabaseRecoveryError('corrupt', raw, 'Stored data is not valid JSON.');
     }
-    kv.setItem(`${STORAGE_KEY}.corrupt`, raw);
+    const version = (parsed as { schemaVersion?: unknown } | null)?.schemaVersion;
+    if (typeof version === 'number' && version > SCHEMA_VERSION) {
+      throw new LocalDatabaseRecoveryError('future-schema', raw,
+        `Stored data was made with a newer PolyLab AI (schema ${version}). Open it with a compatible version.`);
+    }
+    try {
+      const v = validateDatabase(parsed);
+      if (v.ok) return { db: v.db, notices };
+      throw new Error(v.error);
+    } catch (e) {
+      throw new LocalDatabaseRecoveryError('corrupt', raw, `Stored data could not be read (${String(e)}).`);
+    }
   }
   const db = emptyDatabase();
   const legacy = kv.getItem('materials');

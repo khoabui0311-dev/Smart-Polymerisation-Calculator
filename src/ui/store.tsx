@@ -113,10 +113,19 @@ interface StoreValue {
 
 const Ctx = createContext<StoreValue | null>(null);
 
-const kv = typeof window !== 'undefined' ? window.localStorage : undefined;
+function localKV() {
+  try { return typeof window !== 'undefined' ? window.localStorage : undefined; }
+  catch { return undefined; }
+}
 
-export function StoreProvider({ children, fileInitial }: { children: ReactNode; fileInitial?: {db:Database;workspace:FileWorkspace} }) {
-  const initial = useMemo(() => fileInitial ? {db:fileInitial.db,notices:[]} : (kv ? loadDatabase(kv) : { db: undefined as unknown as Database, notices: [] }), []);
+export function StoreProvider({ children, fileInitial, localInitial }: { children: ReactNode; fileInitial?: {db:Database;workspace:FileWorkspace}; localInitial?: ReturnType<typeof loadDatabase> }) {
+  const kv = useMemo(localKV, []);
+  const initial = useMemo(() => {
+    if (fileInitial) return {db:fileInitial.db,notices:[]};
+    if (localInitial) return localInitial;
+    if (!kv) throw Error('Local storage unavailable.');
+    return loadDatabase(kv);
+  }, []);
   const [fileWorkspace,setFileWorkspace]=useState(fileInitial?.workspace);
   const workspaceRef=useRef(fileInitial?.workspace);
   const saveCurrent=(data:Database)=>{
@@ -194,7 +203,12 @@ export function StoreProvider({ children, fileInitial }: { children: ReactNode; 
     const next=n.workspaceActivate(picked.token,serializeWorkspace(data));
     const ws={file:next.file,hasUndo:next.hasUndo};
     workspaceRef.current=ws;dbRef.current=data;
-    flushSync(()=>{setFileWorkspace(ws);setDb(data);setCanUndoRestore(ws.hasUndo);setStorageFraction(0)});
+    // Native activation has succeeded. A fork may retain the identical React database reference.
+    // Record the completed save explicitly; never clear errors before activation succeeds.
+    flushSync(()=>{
+      setFileWorkspace(ws);setDb(data);setCanUndoRestore(ws.hasUndo);setStorageFraction(0);
+      setSaveError(undefined);setSavedAt(nowIso());
+    });
     // If opening a different workspace, clear any recipe route from the previous database.
     navigate({page:'settings'});
     return ws.file;

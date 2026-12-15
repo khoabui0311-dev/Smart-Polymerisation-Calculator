@@ -512,6 +512,39 @@ try {
     await axe('material library group filters');
   });
 
+  await step('D-6/D-7: future and corrupt local data are preserved, editing blocked, raw export available', async () => {
+    const key = 'polylab.db.v1';
+    for (const [raw, message] of [
+      [JSON.stringify({schemaVersion:2,newShape:true}), /newer PolyLab AI/],
+      ['{'+ 'x'.repeat(2700000), /not valid JSON/],
+    ]) {
+      const isolated = await browser.newContext({acceptDownloads:true});
+      const p = await isolated.newPage();
+      try {
+        // Seed the isolated profile exactly once before application startup.
+        await p.addInitScript(({key,raw})=>{
+          if(location.protocol==='http:' && !sessionStorage.getItem('audit-seeded')){
+            localStorage.setItem(key,raw);
+            sessionStorage.setItem('audit-seeded','1');
+          }
+        },{key,raw});
+        await p.goto(APP_URL);
+        await p.getByRole('heading',{name:'Workspace could not be opened'}).waitFor();
+        assert.match(await p.getByRole('alert').innerText(),message);
+        assert.equal(await p.getByRole('navigation',{name:'Main'}).count(),0);
+        const downloadPromise=p.waitForEvent('download');
+        await p.getByRole('button',{name:'Export original data'}).click();
+        const exported=await downloadPromise;
+        assert.equal(readFileSync(await exported.path(),'utf8'),raw);
+        await p.waitForTimeout(5000);
+        assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),raw);
+        await p.reload();
+        await p.getByRole('heading',{name:'Workspace could not be opened'}).waitFor();
+        assert.equal(await p.evaluate(k=>localStorage.getItem(k),key),raw);
+      } finally { await isolated.close(); }
+    }
+  });
+
   await step('reduced motion: animations are disabled when the user asks for it', async () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const d = await page.evaluate(() => {

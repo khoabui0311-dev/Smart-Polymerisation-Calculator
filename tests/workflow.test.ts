@@ -135,13 +135,13 @@ describe('Case 14 — save, reload, duplicate, version history and export', () =
     expect(calculate(db.formulations[0]).evaluation!.lines[0].moles).toBe(before);
     expect(staleLines(db, db.formulations[0])).toHaveLength(1);
   });
-  it('rejects invalid backups and keeps corrupt data aside', () => {
+  it('rejects invalid backups and blocks startup without replacing corrupt data', () => {
     expect(validateDatabase({ foo: 1 }).ok).toBe(false);
     const kv = new MemKV();
     kv.setItem(STORAGE_KEY, '{not json');
-    const r = loadDatabase(kv);
-    expect(r.notices[0]).toMatch(/not valid JSON/);
-    expect(kv.getItem(`${STORAGE_KEY}.corrupt`)).toBe('{not json');
+    expect(() => loadDatabase(kv)).toThrow(/not valid JSON/);
+    expect(kv.getItem(STORAGE_KEY)).toBe('{not json');
+    expect(kv.getItem(`${STORAGE_KEY}.corrupt`)).toBeNull();
   });
   it('migrates materials from the earlier prototype', () => {
     const kv = new MemKV();
