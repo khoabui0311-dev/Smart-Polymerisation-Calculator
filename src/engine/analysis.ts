@@ -670,20 +670,30 @@ export function analyzeReaction(f: Formulation, ev: Evaluation, r: ReactionSyste
 export function formulationResults(f: Formulation, ev: Evaluation): ResultSection[] {
   const t = ev.totals;
   const gel = t.retainedLiquid > 0;
+  const condensation=f.reactions.some(r=>!!ev.models[r.id]?.byproduct);
   const comp: ResultItem[] = [
     exact('total', 'Total formulation mass', t.total, 'g'),
     exact('reactive', 'Reactive component mass', t.reactive, 'g'),
-    exact('solids', gel ? 'Matrix / other retained precursor mass (excluding gel medium)' : 'Dry solids (non-volatile) mass', t.solids, 'g'),
+    exact('solids', gel ? 'Matrix / other retained precursor mass (excluding gel medium)' : condensation ? 'Nonvolatile precursor mass (before reaction)' : 'Dry solids (non-volatile) mass', t.solids, 'g'),
     exact('solvent', gel ? 'Processing solvent / carrier to remove' : 'Solvent / volatile carrier mass', t.solvent, 'g'),
     exact('resin', 'Resin / rubber mass (phr reference)', t.resin, 'g'),
-    exact('solidsPct', gel ? 'Matrix precursor content (of initial batch)' : 'Solids content (mass)', t.total > 0 ? (100 * t.solids) / t.total : undefined, 'wt%'),
+    exact('solidsPct', gel || condensation ? 'Matrix precursor content (of initial batch)' : 'Solids content (mass)', t.total > 0 ? (100 * t.solids) / t.total : undefined, 'wt%'),
   ];
   if (t.removedNonvolatile > 0) comp.push(theo('removedNonvolatile','Nonvolatile material removed during processing',t.removedNonvolatile,'g','User-stated removal','Not volatile solvent or VOC.'));
   if (gel) {
     comp.push(theo('retainedLiquid','Designated retained liquid mass',t.retainedLiquid,'g','User-stated retention','Assumes complete retention of the selected liquid fraction.'));
     if (Number.isFinite(t.retained) && t.retained > 0) comp.push(theo('gelLiquidPct','Designated liquid content of final material',100*t.retainedLiquid/t.retained,'wt%','Theoretical mass balance','Does not include unclassified liquids or retained reaction byproducts; not a swelling prediction.'));
   }
-  if (Number.isFinite(t.retained) && (gel || t.removedNonvolatile > 0 || t.retained !== t.solids)) comp.push(theo('retained', gel ? 'Theoretical final material mass' : 'Theoretical retained dry mass', t.retained, 'g', 'Stated processing and reaction extent', 'Matrix + designated retained liquid − removed condensation byproduct'));
+  if (!Number.isFinite(t.retained)) comp.push(unknown('retained','Theoretical final material mass','State the removed reaction byproduct extent; no final mass is inferred.'));
+  else if (gel || condensation || t.removedNonvolatile > 0 || t.retained !== t.solids) comp.push(theo('retained', 'Theoretical final material mass', t.retained, 'g', 'Stated processing and reaction extent', 'Nonvolatile precursor + designated retained liquid − removed condensation byproduct. Retained reaction byproducts remain included, not added a second time.'));
+  for(const r of f.reactions){
+    const model=ev.models[r.id];
+    if(!model?.byproduct || r.byproductFate!=='retained')continue;
+    const extent=r.byproductExtent;
+    const potential=ev.coefficients.reduce((sum,c,j)=>sum+(c.rx[r.id]?.byproductMolPerGram??0)*ev.lines[j].mass,0)*model.byproduct.M;
+    const label='Retained reaction byproduct ('+r.name+': '+model.byproduct.name+')';
+    comp.push(extent!==undefined&&extent>=0&&extent<=1&&Number.isFinite(potential)?theo('retainedBP_'+r.id,label,extent*potential,'g','Stated byproduct extent','Already included in final material mass; not additional mass.'):unknown('retainedBP_'+r.id,label,'State the byproduct extent; retained byproduct quantity is not known.'));
+  }
   if (t.volume !== undefined) comp.push({ key: 'volume', label: 'Total volume (ideal mixing)', value: t.volume, unit: 'mL', kind: 'theoretical', model: 'Additive volumes' });
   else comp.push(unknown('volume', 'Total volume', 'Density missing for at least one component.'));
   if (t.volume) comp.push({ key: 'density', label: 'Mixture density (ideal mixing)', value: t.total / t.volume, unit: 'g/mL', kind: 'theoretical', model: 'Additive volumes' });

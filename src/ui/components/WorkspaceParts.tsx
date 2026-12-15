@@ -168,6 +168,7 @@ export function LineEditor({ f, lineId, setLine, onClose }: { f: Formulation; li
               <option value="retained_liquid">Gel medium / liquid — retained</option>
             </select>
           </label>
+          {l.chemical.volatile===false && !l.processingFate && <p className="text-xs text-amber-800">This material is nonvolatile. Explicitly classify a retained liquid or a removed material; the solvent role alone does not imply evaporation.</p>}
           <Hint>Applies to the material itself in this recipe only. Removal does not imply volatility; set the material's Volatile property explicitly. A supplied dispersion carrier is assumed removed; stock solvent follows its own removal setting. Retention is an assumed mass balance, not a swelling or evaporation prediction.</Hint>
         </div>}
         <div>

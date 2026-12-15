@@ -16,6 +16,7 @@ export function NumberField({
   ariaLabel,
   autoFocus,
   step,
+  displayDecimals,
 }: {
   value: number | undefined;
   onCommit: (v: number | undefined) => void;
@@ -25,15 +26,19 @@ export function NumberField({
   ariaLabel?: string;
   autoFocus?: boolean;
   step?: string;
+  /** Format calculated values without changing their underlying precision. */
+  displayDecimals?: number;
 }) {
-  const [text, setText] = useState(value === undefined || Number.isNaN(value) ? '' : String(value));
+  const display = value === undefined || Number.isNaN(value) ? '' : displayDecimals === undefined || !Number.isFinite(value) ? String(value) : value !== 0 && Math.abs(value) < 0.5 * 10**(-displayDecimals) ? value.toExponential(displayDecimals) : value.toFixed(displayDecimals);
+  const [text, setText] = useState(display);
   const [invalid, setInvalid] = useState(false);
   const focused = useRef(false);
   useEffect(() => {
-    if (!focused.current) setText(value === undefined || Number.isNaN(value) ? '' : String(value));
-  }, [value]);
+    if (!focused.current) setText(display);
+  }, [display]);
   const commit = () => {
     const t = text.trim().replace(',', '.');
+    if (t === display) { setInvalid(false); return; } // untouched rounded display must not rescale the recipe
     if (t === '') {
       setInvalid(false);
       if (value !== undefined) onCommit(undefined);

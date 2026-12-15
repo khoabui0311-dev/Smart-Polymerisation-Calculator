@@ -56,10 +56,11 @@ export function formulationRows(f: Formulation, res: CalculationResult, decimals
     rows.push([]);
     rows.push(['Total formulation mass (g)', '', '', '', +ev.totals.total.toFixed(decimals)]);
     rows.push(['Reactive mass (g)', '', '', '', +ev.totals.reactive.toFixed(decimals)]);
-    rows.push([ev.totals.retainedLiquid>0?'Matrix precursor mass (g)':'Dry solids mass (g)', '', '', '', +ev.totals.solids.toFixed(decimals)]);
+    rows.push([ev.totals.retainedLiquid>0||f.reactions.some(r=>ev.models[r.id]?.byproduct)?'Nonvolatile precursor mass (g)':'Dry solids mass (g)', '', '', '', +ev.totals.solids.toFixed(decimals)]);
     rows.push(['Solvent / volatile mass (g)', '', '', '', +ev.totals.solvent.toFixed(decimals)]);
     if(ev.totals.removedNonvolatile>0)rows.push(['Nonvolatile material removed (g)','','','',+ev.totals.removedNonvolatile.toFixed(decimals)]);
-    if(ev.totals.retainedLiquid>0){rows.push(['Designated retained liquid (g)','','','',+ev.totals.retainedLiquid.toFixed(decimals)]);rows.push(['Theoretical final material mass (g)','','','',Number.isFinite(ev.totals.retained)?+ev.totals.retained.toFixed(decimals):'Unknown']);}
+    if(ev.totals.retainedLiquid>0)rows.push(['Designated retained liquid (g)','','','',+ev.totals.retainedLiquid.toFixed(decimals)]);
+    if(ev.totals.retainedLiquid>0||ev.totals.removedNonvolatile>0||f.reactions.some(r=>ev.models[r.id]?.byproduct))rows.push(['Theoretical final material mass (g)','','','',Number.isFinite(ev.totals.retained)?+ev.totals.retained.toFixed(decimals):'Unknown — state byproduct extent']);
   }
   return rows;
 }
@@ -220,7 +221,7 @@ export function recipeHTML(f: Formulation, res: CalculationResult, opts: { actua
   const bases = ev
     ? `<table class="kv"><tr><td>Total formulation mass</td><td>${ev.totals.total.toFixed(d)} g</td></tr><tr><td>Reactive component mass</td><td>${ev.totals.reactive.toFixed(d)} g</td></tr><tr><td>${ev.totals.retainedLiquid>0?'Matrix precursor mass':'Dry solids mass'}</td><td>${ev.totals.solids.toFixed(d)} g</td></tr>${ev.totals.retainedLiquid>0?`<tr><td>Designated retained liquid</td><td>${ev.totals.retainedLiquid.toFixed(d)} g</td></tr><tr><td>Theoretical final material mass</td><td>${Number.isFinite(ev.totals.retained)?ev.totals.retained.toFixed(d)+' g':'Unknown'}</td></tr>`:''}<tr><td>Solvent / volatile mass</td><td>${ev.totals.solvent.toFixed(d)} g</td></tr>${ev.totals.removedNonvolatile>0?`<tr><td>Nonvolatile material removed</td><td>${ev.totals.removedNonvolatile.toFixed(d)} g</td></tr>`:''}<tr><td>Additive reference basis "${BASIS_LABEL.resin}"</td><td>${ev.totals.resin.toFixed(d)} g</td></tr></table>`
     : '<p><b>Formulation is not solved.</b></p>';
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Recipe — ${h(f.name)}</title><style>
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><title>Recipe — ${h(f.name)}</title><style>
 body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111;margin:24px;font-size:12px}
 h1{font-size:18px;margin:0}h2{font-size:13px;margin:18px 0 6px;border-bottom:1px solid #999;padding-bottom:2px}
 table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:4px 6px;vertical-align:top}th{background:#eee;text-align:left}

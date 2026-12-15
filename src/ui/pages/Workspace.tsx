@@ -434,7 +434,7 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
                 const batch = f.constraints.find(c => !c.ownerLineId && c.type === 'value' && c.target.type === 'basis' && c.target.basis === 'total' && c.quantity === 'mass');
                 return <div className="builder-batch-field">
                   <label className="text-xs font-medium text-slate-600">Total batch mass (g)</label>
-                  <NumberField className="field builder-batch-number" ariaLabel="Builder batch mass (g)" value={batch?.type === 'value' ? batch.value : res.evaluation?.totals.total} min={0} placeholder="Set batch size" onCommit={v => {
+                  <NumberField className="field builder-batch-number" ariaLabel="Builder batch mass (g)" value={batch?.type === 'value' ? batch.value : res.evaluation?.totals.total} displayDecimals={batch?.type === 'value' ? undefined : dec} min={0} placeholder="Set batch size" onCommit={v => {
                     if (v === undefined) return;
                     const r = rescaleToTotal(f,v,'g');
                     if (!r.ok) return setNotice(r.reason);

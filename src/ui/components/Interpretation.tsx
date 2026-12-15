@@ -252,7 +252,7 @@ export function Interpretation({ f, res, onReactionChange }: { f: Formulation; r
               </li>
             )}
             <li className="flex justify-between gap-3 border-t border-slate-200 pt-1">
-              <span className="font-medium">{t.retainedLiquid > 0 ? 'Theoretical final material mass' : 'Theoretical retained dry mass'}</span>
+              <span className="font-medium">{'Theoretical final material mass'}</span>
               <span className="num font-semibold">{Number.isFinite(t.retained) ? t.retained.toFixed(4)+' g' : 'Unknown — set reaction extent'}</span>
             </li>
           </ol>

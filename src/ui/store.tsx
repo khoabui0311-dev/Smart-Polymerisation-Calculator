@@ -332,6 +332,8 @@ export function openPrint(html: string) {
     download('recipe.html', html, 'text/html');
     return;
   }
+  // The print document contains no scripts. Break its access to the parent before writing it.
+  w.opener = null;
   w.document.write(html);
   w.document.close();
   setTimeout(() => w.print(), 300);
