@@ -177,7 +177,7 @@ try {
     assert.match(await gelModels.innerText(), /60\.86%/);
     assert.match(await gelModels.innerText(), /80\.56%/);
     const network = page.locator('[data-network-highlights]').first();
-    await network.getByText('Effective crosslink density — active strands νₑ',{exact:true}).waitFor();
+    await network.getByText('Ideal elastically active strand density νₑ',{exact:true}).waitFor();
     await network.getByText('Apparent molecular weight between crosslinks M꜀',{exact:true}).waitFor();
     const conversion = network.getByLabel('Stated conversion',{exact:true});
     await conversion.fill('0.9');

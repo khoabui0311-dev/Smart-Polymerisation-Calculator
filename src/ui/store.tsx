@@ -5,6 +5,7 @@ import { nativeFiles, parseWorkspace, serializeWorkspace, type FileWorkspace } f
 import type { Chemical, CustomGroupDef, Formulation } from '../engine/types';
 import {
   duplicateFormulation,
+  databaseIdentityErrors,
   loadDatabase,
   saveDatabase,
   keepBeforeRestore,
@@ -129,6 +130,8 @@ export function StoreProvider({ children, fileInitial, localInitial }: { childre
   const [fileWorkspace,setFileWorkspace]=useState(fileInitial?.workspace);
   const workspaceRef=useRef(fileInitial?.workspace);
   const saveCurrent=(data:Database)=>{
+    const errors=databaseIdentityErrors(data);
+    if(errors.length)return {ok:false,error:errors.join('; ')};
     if(workspaceRef.current){try{nativeFiles()!.workspaceSave(serializeWorkspace(data));return {ok:true}}catch(e){return {ok:false,error:String(e)}}}
     return kv?saveDatabase(kv,data):{ok:false,error:'Storage unavailable'};
   };
@@ -157,8 +160,8 @@ export function StoreProvider({ children, fileInitial, localInitial }: { childre
         }
       }
       const saved=saveCurrent(dbRef.current);
-      if(!saved.ok && workspaceRef.current && event.type==='beforeunload'){
-        event.preventDefault();(event as BeforeUnloadEvent).returnValue='Unsaved workspace changes';
+      if(!saved.ok && event.type==='beforeunload'){
+        event.preventDefault();(event as BeforeUnloadEvent).returnValue='Unsaved database changes';
       }
     };
     window.addEventListener('pagehide', flush);
@@ -242,7 +245,7 @@ export function StoreProvider({ children, fileInitial, localInitial }: { childre
       const raw=workspaceRef.current?nativeFiles()!.workspaceReadUndo():null;
       const prev=workspaceRef.current?(raw?{db:parseWorkspace(raw)}:undefined):kv?readBeforeRestore(kv):undefined;
       if (!prev) return false;
-      if(!keepUndo(dbRef.current))return false;
+      if(!keepUndo(dbRef.current))throw Error('Cannot keep the current database as an undo copy. Export it and free storage or use a file workspace before undoing.');
       setDb(prev.db);
       return true;
     },
@@ -282,6 +285,9 @@ export function StoreProvider({ children, fileInitial, localInitial }: { childre
     setSettings: (s) => setDb((d) => ({ ...d, settings: { ...d.settings, ...s } })),
     replaceDatabase: (nd) => {
       const kept = keepUndo(dbRef.current);
+      if(!kept)throw Error('Cannot keep the previous database safely. Export a backup and free storage or use a file workspace; no data replaced.');
+      const saved=saveCurrent(nd);
+      if(!saved.ok){setCanUndoRestore(true);throw Error('Replacement could not be saved: '+saved.error+'; current database unchanged.');}
       setCanUndoRestore(kept);
       setDb(nd);
       return { kept };

@@ -88,11 +88,36 @@ export const databaseSchema = z
   .passthrough();
 export const formulationFileSchema = z.object({ kind: z.literal('polylab-formulation'), formulation: formulationSchema }).passthrough();
 
+/** IDs identify mutable records; chemical snapshots may legitimately reuse a library ID.
+ * Reject ambiguous records before migration, never silently merge or deduplicate them. */
+export function databaseIdentityErrors(d:Database):string[]{
+  const errors:string[]=[];
+  const unique=(scope:string,rows:{id:string}[])=>{
+    const seen=new Set<string>();
+    for(const row of rows){
+      if(!row.id.trim()||seen.has(row.id)) {errors.push(scope+': empty or duplicate ID "'+row.id+'".');break;}
+      seen.add(row.id);
+    }
+  };
+  unique('Material library',d.library);
+  unique('Formulations',d.formulations);
+  unique('Custom groups',d.customGroups);
+  for(const f of d.formulations){
+    unique('Recipe '+f.name+' lines',f.lines);
+    unique('Recipe '+f.name+' constraints',f.constraints);
+    unique('Recipe '+f.name+' reactions',f.reactions);
+    if(errors.length>=5)break;
+  }
+  return errors;
+}
+
 export function validateDatabase(data: unknown): { ok: true; db: Database } | { ok: false; error: string } {
   const r = databaseSchema.safeParse(data);
   if (!r.success) return { ok: false, error: r.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') };
   const d = r.data as unknown as Database;
   if (d.schemaVersion > SCHEMA_VERSION) return { ok: false, error: `Backup was made with a newer PolyLab AI (schema ${d.schemaVersion}).` };
+  const duplicates=databaseIdentityErrors(d);
+  if(duplicates.length) return {ok:false,error:duplicates.join('; ')};
   return { ok: true, db: migrate({ ...d, app: 'PolyLab AI', settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) } }) };
 }
 
@@ -230,6 +255,8 @@ export function loadDatabase(kv: KV): { db: Database; notices: string[] } {
 
 export function saveDatabase(kv: KV, db: Database): { ok: boolean; error?: string } {
   try {
+    const errors=databaseIdentityErrors(db);
+    if(errors.length) return {ok:false,error:errors.join('; ')};
     kv.setItem(STORAGE_KEY, JSON.stringify({ ...db, savedAt: nowIso() }));
     return { ok: true };
   } catch (e) {
@@ -281,13 +308,15 @@ export function staleLines(db: Database, f: Formulation): { lineId: string; libr
 
 /** Where the database is kept before a restore or reset, so the step can be undone. */
 export const BEFORE_RESTORE_KEY = `${STORAGE_KEY}.before-restore`;
-/** Conservative local-storage budget (characters). Browsers allow about 5 M characters per site. */
+/** Indicative local-storage budget (characters), not a guaranteed browser quota. */
 export const STORAGE_BUDGET_CHARS = 5_000_000;
 
 /** Approximate storage used by the database, in characters, and as a fraction of the budget. */
 export function storageUsage(kv: KV): { chars: number; fraction: number } {
-  const chars = (kv.getItem(STORAGE_KEY)?.length ?? 0) + (kv.getItem(BEFORE_RESTORE_KEY)?.length ?? 0);
-  return { chars, fraction: chars / STORAGE_BUDGET_CHARS };
+  try {
+    const chars = (kv.getItem(STORAGE_KEY)?.length ?? 0) + (kv.getItem(BEFORE_RESTORE_KEY)?.length ?? 0);
+    return { chars, fraction: chars / STORAGE_BUDGET_CHARS };
+  } catch { return {chars:0,fraction:0}; } // access failure is surfaced by saveDatabase, not a render crash
 }
 
 /** Keep a copy of the current database so a restore/reset can be undone. Returns false when it did not fit. */

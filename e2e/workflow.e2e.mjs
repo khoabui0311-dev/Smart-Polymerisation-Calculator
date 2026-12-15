@@ -297,7 +297,7 @@ try {
     assert.equal(n, 3);
     await inputs.nth(0).focus();
     for (let k = 0; k < n; k++) {
-      await page.keyboard.type(['10', '2.4', '0.1225'][k]);
+      await page.keyboard.type(['10', '2.4', '0.1'][k]);
       await page.keyboard.press('Enter'); // Enter moves to the next material
     }
     const sum = await page.locator('[data-weigh-summary]').innerText();

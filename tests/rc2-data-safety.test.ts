@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { newFormulation } from '../src/engine';
 import {
   BEFORE_RESTORE_KEY,
+  validateDatabase,
+  loadDatabase,
   STORAGE_KEY,
   backupReminder,
   emptyDatabase,
@@ -98,5 +100,25 @@ describe('safe restore and storage', () => {
     // the previously stored data are still intact
     expect(JSON.parse(kv.getItem(STORAGE_KEY)!).formulations).toHaveLength(5);
     expect(keepBeforeRestore(kv, bigger)).toBe(false);
+  });
+});
+
+describe('D-2: reject ambiguous identity without modifying the stored bytes',()=>{
+  it('refuses duplicate material IDs before migration and on save',()=>{
+    const kv=new MemKV(), db=emptyDatabase();
+    const duplicate={...db,library:[...db.library,{...db.library[0],name:'Conflicting material'}]};
+    const raw=JSON.stringify(duplicate);
+    kv.setItem(STORAGE_KEY,raw);
+    const v=validateDatabase(duplicate);
+    expect(v.ok).toBe(false);
+    if(!v.ok)expect(v.error).toMatch(/duplicate ID/);
+    expect(()=>loadDatabase(kv)).toThrow(/duplicate ID/);
+    expect(kv.getItem(STORAGE_KEY)).toBe(raw);
+    expect(saveDatabase(kv,duplicate).ok).toBe(false);
+    expect(kv.getItem(STORAGE_KEY)).toBe(raw);
+  });
+  it('does not silently merge duplicate formulations',()=>{
+    const db=dbWith(1,'2026-01-01T00:00:00.000Z');
+    expect(validateDatabase({...db,formulations:[db.formulations[0],db.formulations[0]]}).ok).toBe(false);
   });
 });
