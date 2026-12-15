@@ -127,7 +127,7 @@ statement about the two theories, not about experiment).
 
 **Macosko–Miller (recursive)** — pre-gel weight-average molar mass (A–B and A–A); post-gel: the probability
 `P` that a bond looking out from a site leads to a finite chain solves `P_A = 1 − p_A + p_A Σ_j w_{B,j} P_B^{f_j−1}`
-(and symmetrically), solved by fixed-point iteration from 0. From P: sol fraction `w_s`, elastically active
+(and symmetrically). Solve the nontrivial survival root q = 1 − P by a bracketed scalar root after dividing out q = 0, using stable log1p/expm1. For a branching criterion within 1e-8 above unity, or a functionality distribution outside the monotone bracket model (1 < f < 2), withhold finite post-gel values rather than silently publishing an uncertain root. From P: sol fraction `w_s`, elastically active
 junctions (`X_m`, m ≥ 3 infinite arms, binomial in `1 − P`), elastically active strands `ν = ½ Σ m X_m`, cycle
 rank `ξ = ν − μ`, `M_c,app = 1000/ν_e` for ν_e in mmol/g: reacting mass after theoretical byproduct loss, including sol, per active strand. It is not a measured gel-only strand molar mass. A–A homo-condensation (silanols):
 `α_c = 1/(f_w − 1)`. Cyclotrimerization: `α_c = 1/(2(f_w − 1))` for the group conversion.

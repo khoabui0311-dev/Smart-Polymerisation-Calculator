@@ -119,19 +119,48 @@ export function macoskoMillerMwAA(A: Species[], p: number): number | undefined {
   return A.reduce((s, x) => s + ((x.n * x.M) / mass) * (x.M + x.f * X), 0);
 }
 
-function fixedPoint(step: (x: number[]) => number[], x0: number[], tol = 1e-13, maxIter = 2_000_000): number[] {
-  let x = x0;
-  for (let k = 0; k < maxIter; k++) {
-    const y = step(x);
-    let d = 0;
-    for (let i = 0; i < x.length; i++) d = Math.max(d, Math.abs(y[i] - x[i]));
-    x = y;
-    if (d < tol) break;
+/** Stable survival probability 1-(1-q)^k (avoids subtraction near gelation). */
+function survival(q:number,k:number):number {
+  if(k===0||q===0)return 0;
+  if(q===1)return 1;
+  return -Math.expm1(k*Math.log1p(-q));
+}
+function survivalRatio(q:number,k:number):number {
+  return q===0?k:survival(q,k)/q;
+}
+
+/** The positive survival root is bracketed after dividing out the trivial q=0 root.
+ * For k=0 or k>=1, survivalRatio is non-increasing. Very near criticality,
+ * floating-point error in the branching criterion can dominate the tiny positive root.
+ * Refuse that case instead of asserting an inaccurate finite network density.
+ */
+const CRITICAL_MARGIN=1e-8;
+function positiveRoot(h:(q:number)=>number):number|undefined {
+  const h0=h(0),h1=h(1);
+  if(!Number.isFinite(h0)||!Number.isFinite(h1))return undefined;
+  if(h0<=0)return h0===0?undefined:0;
+  if(h0<=CRITICAL_MARGIN)return undefined;
+  if(h1===0)return 1;
+  if(h1>0)return undefined;
+  let lo=0,hi=1;
+  for(let i=0;i<80;i++){
+    const mid=(lo+hi)/2, v=h(mid);
+    if(!Number.isFinite(v))return undefined;
+    if(v>0)lo=mid;else hi=mid;
+    if(hi-lo<=1e-13*Math.max(lo,Number.EPSILON))break;
   }
-  return x;
+  const q=(lo+hi)/2;
+  return q>0&&Number.isFinite(q)?q:undefined;
+}
+
+function supportedSurvivalSpecies(S:Species[]):boolean {
+  return S.length>0&&S.every(x=>Number.isFinite(x.n)&&x.n>0&&Number.isFinite(x.M)&&x.M>0&&Number.isFinite(x.f)&&(x.f===1||x.f>=2));
 }
 
 export interface PostGel {
+  /** False means the numeric fields are unavailable, never a finite gel prediction. */
+  converged: boolean;
+  reason?: string;
   /** Probability that looking out from a site leads to a finite chain. */
   PA: number;
   PB: number;
@@ -152,13 +181,13 @@ function binom(n: number, k: number): number {
   return r;
 }
 
-function junctionsAndStrands(S: Species[], Pout: number) {
+function junctionsAndStrands(S: Species[], Pout: number, survivalProbability: number) {
   let mu = 0;
   let nu2 = 0;
   for (const x of S) {
     const f = Math.round(x.f);
     for (let m = 3; m <= f; m++) {
-      const Xm = x.n * binom(f, m) * Math.pow(1 - Pout, m) * Math.pow(Pout, f - m);
+      const Xm = x.n * binom(f, m) * Math.pow(survivalProbability, m) * Math.pow(Pout, f - m);
       mu += Xm;
       nu2 += m * Xm;
     }
@@ -169,45 +198,47 @@ function junctionsAndStrands(S: Species[], Pout: number) {
 /**
  * Post-gel ideal network structure for A_f/B_g mixtures (Miller & Macosko 1976):
  *   P_A = 1 − p_A + p_A Σ_j b_j P_B^{g_j − 1},  P_B = 1 − p_B + p_B Σ_i a_i P_A^{f_i − 1}
- * (smallest root in [0,1], reached by fixed-point iteration from 0)
+ * (smallest finite-chain root in [0,1], using bracketed positive survival root)
  *   w_sol = Σ w_i P_A^{f_i} + Σ w_j P_B^{g_j}
  *   X_m = Σ n_i C(f_i, m) (1 − P_A)^m P_A^{f_i − m}  (m ≥ 3 arms leading to the gel)
  *   ν_e = ½ Σ m X_m,  μ_e = Σ X_m
  */
+function unavailablePostGel(reason:string):PostGel {
+  return {converged:false,reason,PA:NaN,PB:NaN,solFraction:NaN,gelFraction:NaN,
+    junctions:NaN,strands:NaN,cycleRank:NaN,integerFunctionality:false};
+}
+function postGelResult(A:Species[],B:Species[],qA:number,qB:number):PostGel {
+  const PA=1-qA,PB=1-qB;
+  const mass=massOf(A)+massOf(B);
+  const gel=A.reduce((s,x)=>s+x.n*x.M/mass*survival(qA,x.f),0)
+    +B.reduce((s,x)=>s+x.n*x.M/mass*survival(qB,x.f),0);
+  const integer=[...A,...B].every(x=>Math.abs(x.f-Math.round(x.f))<1e-6);
+  const jA=junctionsAndStrands(A,PA,qA),jB=junctionsAndStrands(B,PB,qB);
+  const junctions=jA.mu+jB.mu,strands=jA.nu+jB.nu;
+  if(![gel,junctions,strands].every(Number.isFinite))return unavailablePostGel('Non-finite post-gel result.');
+  return {converged:true,PA,PB,solFraction:1-gel,gelFraction:gel,junctions,strands,
+    cycleRank:strands-junctions,integerFunctionality:integer};
+}
 export function macoskoMillerPostGelAB(A: Species[], B: Species[], pA: number, pB: number): PostGel {
-  const FA = sitesOf(A);
-  const FB = sitesOf(B);
-  const a = A.map((x) => (x.n * x.f) / FA);
-  const b = B.map((x) => (x.n * x.f) / FB);
-  const [PA, PB] = fixedPoint(
-    ([pa, pb]) => [
-      1 - pA + pA * B.reduce((s, x, j) => s + b[j] * Math.pow(pb, x.f - 1), 0),
-      1 - pB + pB * A.reduce((s, x, i) => s + a[i] * Math.pow(pa, x.f - 1), 0),
-    ],
-    [0, 0],
-  );
-  const mass = massOf(A) + massOf(B);
-  const sol =
-    A.reduce((s, x) => s + ((x.n * x.M) / mass) * Math.pow(PA, x.f), 0) +
-    B.reduce((s, x) => s + ((x.n * x.M) / mass) * Math.pow(PB, x.f), 0);
-  const integer = [...A, ...B].every((x) => Math.abs(x.f - Math.round(x.f)) < 1e-6);
-  const jA = junctionsAndStrands(A, PA);
-  const jB = junctionsAndStrands(B, PB);
-  const junctions = jA.mu + jB.mu;
-  const strands = jA.nu + jB.nu;
-  return { PA, PB, solFraction: sol, gelFraction: 1 - sol, junctions, strands, cycleRank: strands - junctions, integerFunctionality: integer };
+  if(!supportedSurvivalSpecies(A)||!supportedSurvivalSpecies(B)||!(pA>=0&&pA<=1&&pB>=0&&pB<=1))
+    return unavailablePostGel('Unsupported functionality distribution or conversion for the bracketed post-gel model.');
+  const FA=sitesOf(A),FB=sitesOf(B);
+  const a=A.map(x=>x.n*x.f/FA),b=B.map(x=>x.n*x.f/FB);
+  const phi=(S:Species[],w:number[],q:number)=>S.reduce((s,x,j)=>s+w[j]*survivalRatio(q,x.f-1),0);
+  const qb=(qa:number)=>Math.min(1,pB*qa*phi(A,a,qa));
+  const qa=positiveRoot(q=>pA*pB*phi(A,a,q)*phi(B,b,qb(q))-1);
+  if(qa===undefined)return unavailablePostGel('Post-gel root is too close to the ideal gel threshold or cannot be bracketed; finite network values withheld.');
+  return postGelResult(A,B,qa,qb(qa));
 }
 
 /** Post-gel ideal structure for an A_f homo-reaction: P = 1 − p + p Σ a_i P^{f_i − 1}. */
 export function macoskoMillerPostGelAA(A: Species[], p: number): PostGel {
-  const F = sitesOf(A);
-  const a = A.map((x) => (x.n * x.f) / F);
-  const [P] = fixedPoint(([q]) => [1 - p + p * A.reduce((s, x, i) => s + a[i] * Math.pow(q, x.f - 1), 0)], [0]);
-  const mass = massOf(A);
-  const sol = A.reduce((s, x) => s + ((x.n * x.M) / mass) * Math.pow(P, x.f), 0);
-  const j = junctionsAndStrands(A, P);
-  const integer = A.every((x) => Math.abs(x.f - Math.round(x.f)) < 1e-6);
-  return { PA: P, PB: P, solFraction: sol, gelFraction: 1 - sol, junctions: j.mu, strands: j.nu, cycleRank: j.nu - j.mu, integerFunctionality: integer };
+  if(!supportedSurvivalSpecies(A)||!(p>=0&&p<=1))
+    return unavailablePostGel('Unsupported functionality distribution or conversion for the bracketed post-gel model.');
+  const F=sitesOf(A),a=A.map(x=>x.n*x.f/F);
+  const q=positiveRoot(q=>p*A.reduce((s,x,i)=>s+a[i]*survivalRatio(q,x.f-1),0)-1);
+  if(q===undefined)return unavailablePostGel('Post-gel root is too close to the ideal gel threshold or cannot be bracketed; finite network values withheld.');
+  return postGelResult(A,[],q,0);
 }
 
 /**

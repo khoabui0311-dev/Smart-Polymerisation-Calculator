@@ -332,6 +332,12 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
       const pg = macoskoMillerPostGelAB(A.species, B.species, pA, pB);
       const mNet = reactingMass - byMass;
       items.push({ key: `${tag}gel`, label: 'State', kind: 'theoretical', model: 'Flory–Stockmayer', text: 'Beyond the ideal gel point (network formed)' });
+      if (!pg.converged) {
+        const reason=pg.reason??'Post-gel numerical result unavailable.';
+        warnings.push(reason);
+        items.push(unknown(tag+'nu','Elastically active strands',reason),unknown(tag+'wsol','Ideal sol fraction',reason));
+        return {title:label,items};
+      }
       items.push(theo(`${tag}wsol`, 'Ideal sol fraction', pg.solFraction, '', 'Macosko–Miller (ideal)', 'Ideal value; measured extractables can differ (cyclization, unequal reactivity, side reactions, incomplete conversion).'));
       if (pg.integerFunctionality) {
         const nu = mmolPerG(pg.strands, mNet);
@@ -441,6 +447,13 @@ function analyzeSelf(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
       if (!model.byproduct) it.push(theo('Mw', 'M̄w', macoskoMillerMwAA(A.species, p), 'g/mol', 'Macosko–Miller'));
     } else {
       const pg = macoskoMillerPostGelAA(A.species, p);
+      if (!pg.converged) {
+        const reason=pg.reason??'Post-gel numerical result unavailable.';
+        warnings.push(reason);
+        it.push(unknown('nu','Elastically active strands',reason),unknown('wsol','Ideal sol fraction',reason));
+        sections.push({title:`At stated conversion p = ${p}`,items:it});
+        return {reactionId:r.id,name:r.name,model,sections,warnings};
+      }
       it.push(theo('wsol', 'Ideal sol fraction', pg.solFraction, '', 'Macosko–Miller (ideal)'));
       if (pg.integerFunctionality) {
         const nu = mmolPerG(pg.strands, mass - byMass);
