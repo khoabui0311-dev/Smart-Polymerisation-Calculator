@@ -11,6 +11,8 @@
  */
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 
 const { _electron: electron } = await import('playwright').catch(() => createRequire(import.meta.url)('playwright'));
 const mode = process.argv[2];
@@ -27,7 +29,16 @@ try {
   await win.getByRole('navigation', { name: 'Main' }).waitFor();
   const version = await app.evaluate(({ app }) => app.getVersion());
   const userData = await app.evaluate(({ app }) => app.getPath('userData'));
-  console.log(`${mode}: PolyLab AI ${version}, data folder ${userData}`);
+  const appName = await app.evaluate(({app})=>app.getName());
+  const legacyProfile=await app.evaluate(({app})=>app.getPath('appData'));
+  assert.equal(userData,join(legacyProfile,'PolyLab AI'),'legacy userData path must be preserved');
+  if(mode==='check'){
+    const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
+    assert.equal(appName,pkg.productName);
+    assert.equal(version,pkg.version);
+    assert.equal(await app.evaluate(({app})=>app.getPath('sessionData')),userData);
+  }
+  console.log(`${mode}: ${appName} ${version}, data folder ${userData}`);
   if (mode === 'seed') {
     await win.getByRole('button', { name: /Vinylogous urethane vitrimer/ }).click();
     await win.getByText('Ready to weigh.').waitFor();

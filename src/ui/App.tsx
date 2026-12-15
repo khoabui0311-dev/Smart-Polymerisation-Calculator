@@ -35,9 +35,12 @@ export function App() {
     <div className="app-shell min-h-full">
       <header className="app-header no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-12 max-w-[1400px] items-center gap-6 px-4 sm:px-6">
-          <button className="flex items-center gap-1.5 text-[15px] font-semibold tracking-tight text-slate-900" onClick={() => navigate({ page: 'home' })}>
-            <FlaskConical className="text-teal-700" size={20} />
-            PolyLab <span className="text-teal-700">AI</span>
+          <button className="flex shrink-0 items-center gap-1.5 text-[15px] font-semibold tracking-tight text-slate-900" aria-label="KPA Formulation and Calculation" title="KPA Formulation and Calculation" onClick={() => navigate({ page: 'home' })}>
+            <FlaskConical className="shrink-0 text-teal-700" size={20} />
+            <span className="flex flex-col items-start leading-tight">
+              <span>KPA</span>
+              <span className="hidden text-[10px] font-medium sm:block">Formulation and Calculation</span>
+            </span>
           </button>
           <nav className="app-nav flex h-full items-stretch gap-1 overflow-x-auto" aria-label="Main">
             {nav.map((n) => (

@@ -84,7 +84,7 @@ jobs:
       - name: Build installer and portable exe
         run: npm run desktop:win
 
-      - name: Desktop smoke test (launches release/win-unpacked/PolyLab AI.exe)
+      - name: Desktop smoke test (launches release/win-unpacked/KPA Formulation and Calculation.exe)
         run: |
           npm i --no-save playwright@1
           npm run e2e:desktop
@@ -95,14 +95,13 @@ jobs:
           $env:POLYLAB_SCALE = '1.25'; npm run e2e:desktop; if ($LASTEXITCODE) { exit 1 }
           $env:POLYLAB_SCALE = '1.5'; npm run e2e:desktop; if ($LASTEXITCODE) { exit 1 }
 
-      - name: Get the previous release candidate's installer (1.4.0-rc.2) for the upgrade test
+      - name: Get audited PolyLab AI 2.2.0-rc.1 installer for branding migration test
         id: prev
-        continue-on-error: true
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 49243485521 --repo ${{ github.repository }} -n PolyLab-AI-visual-windows -D prev
+          gh run download 49520991069 --repo ${{ github.repository }} -n PolyLab-AI-visual-windows -D prev
           $f = Get-ChildItem prev/PolyLab-AI-Setup-*.exe | Select-Object -First 1
           if (-not $f) { throw 'previous installer not found' }
           "installer=$($f.FullName)" >> $env:GITHUB_OUTPUT
@@ -111,48 +110,62 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $new = (Get-ChildItem release/PolyLab-AI-Setup-*.exe | Select-Object -First 1).FullName
+          $new = (Get-ChildItem release/KPA-Formulation-and-Calculation-Setup-*.exe | Select-Object -First 1).FullName
           $old = '${{ steps.prev.outputs.installer }}'
-          $dir = Join-Path $env:LOCALAPPDATA 'Programs\PolyLab AI'
-          $exe = Join-Path $dir 'PolyLab AI.exe'
+          if (-not $old) { throw 'audited previous installer is required for branding migration' }
+          $oldDir = Join-Path $env:LOCALAPPDATA 'Programs\PolyLab AI'
+          $newDir = Join-Path $env:LOCALAPPDATA 'Programs\KPA Formulation and Calculation'
           $data = Join-Path $env:APPDATA 'PolyLab AI'
-          function Install($installer) {
-            Start-Process -Wait -FilePath $installer -ArgumentList '/S'
-            for ($i = 0; $i -lt 60 -and -not (Test-Path $exe); $i++) { Start-Sleep 1 }
-            if (-not (Test-Path $exe)) { throw "not installed: $exe" }
-            Write-Host "installed $((Get-Item $exe).VersionInfo.ProductVersion) from $(Split-Path $installer -Leaf)"
+          function Install($installer, $expectedName, $dirs) {
+            $p = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/S'
+            if ($p.ExitCode -ne 0) { throw "installer exit code $($p.ExitCode)" }
+            $found = $null
+            for ($i = 0; $i -lt 60 -and -not $found; $i++) {
+              foreach ($d in $dirs) {
+                $candidate = Join-Path $d $expectedName
+                if (Test-Path $candidate) { $found = $candidate; break }
+              }
+              if (-not $found) { Start-Sleep 1 }
+            }
+            if (-not $found) { throw "not installed: $expectedName" }
+            Write-Host "installed $((Get-Item $found).VersionInfo.ProductVersion) from $(Split-Path $installer -Leaf)"
+            return $found
           }
-          if ($old) { Write-Host '== Upgrade test from 1.4.0-rc.2'; Install $old } else { Write-Host '== Previous installer unavailable: install this build twice instead (re-install, not a version upgrade)'; Install $new }
-          $env:POLYLAB_APP = $exe
+          Write-Host '== Branding upgrade test from audited PolyLab AI 2.2.0-rc.1'
+          $env:POLYLAB_APP = Install $old 'PolyLab AI.exe' @($oldDir)
           node e2e/desktop-data.e2e.mjs seed; if ($LASTEXITCODE) { exit 1 }
-          Install $new
+          $exe = Install $new 'KPA Formulation and Calculation.exe' @($oldDir,$newDir)
+          $env:POLYLAB_APP = $exe
           node e2e/desktop-data.e2e.mjs check; if ($LASTEXITCODE) { exit 1 }
           npm run e2e:desktop; if ($LASTEXITCODE) { exit 1 }
           Write-Host '== Uninstall'
-          Start-Process -Wait -FilePath (Join-Path $dir 'Uninstall PolyLab AI.exe') -ArgumentList '/S'
+          $dir = Split-Path $exe
+          $uninstaller = Join-Path $dir 'Uninstall KPA Formulation and Calculation.exe'
+          $p = Start-Process -Wait -PassThru -FilePath $uninstaller -ArgumentList '/S'
+          if ($p.ExitCode -ne 0) { throw "uninstall exit code $($p.ExitCode)" }
           for ($i = 0; $i -lt 60 -and (Test-Path $exe); $i++) { Start-Sleep 1 }
           if (Test-Path $exe) { throw 'uninstall did not remove the program' }
           if (-not (Test-Path (Join-Path $data 'Local Storage'))) { throw "data folder removed by uninstall: $data" }
           Write-Host "program removed; data folder kept: $data"
           Write-Host '== Reinstall after uninstall'
-          Install $new
+          $env:POLYLAB_APP = Install $new 'KPA Formulation and Calculation.exe' @($oldDir,$newDir)
           node e2e/desktop-data.e2e.mjs check; if ($LASTEXITCODE) { exit 1 }
 
       - name: Portable exe starts, shows its window and uses the same data folder
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $portable = (Get-ChildItem release/PolyLab-AI-*-portable.exe | Select-Object -First 1).FullName
+          $portable = (Get-ChildItem release/KPA-Formulation-and-Calculation-*-portable.exe | Select-Object -First 1).FullName
           $version = (Get-Content package.json | ConvertFrom-Json).version
           $p = Start-Process -FilePath $portable -PassThru
           $win = $null
           for ($i = 0; $i -lt 90 -and -not $win; $i++) {
             Start-Sleep 1
-            $win = Get-Process | Where-Object { $_.MainWindowTitle -like "PolyLab AI $version*" } | Select-Object -First 1
+            $win = Get-Process | Where-Object { $_.MainWindowTitle -like "KPA Formulation and Calculation $version*" } | Select-Object -First 1
           }
-          if (-not $win) { Get-Process | Where-Object { $_.Name -like 'PolyLab*' } | Format-Table Name, Id, MainWindowTitle; throw 'portable app window not found' }
+          if (-not $win) { Get-Process | Where-Object { $_.Name -like 'KPA Formulation and Calculation*' } | Format-Table Name, Id, MainWindowTitle; throw 'portable app window not found' }
           Write-Host "portable running: $($win.Name) pid $($win.Id), window '$($win.MainWindowTitle)'"
-          Get-Process | Where-Object { $_.Name -like 'PolyLab*' } | Stop-Process -Force
+          Get-Process | Where-Object { $_.Name -like 'KPA Formulation and Calculation*' } | Stop-Process -Force
           if (-not (Test-Path (Join-Path $env:APPDATA 'PolyLab AI\Local Storage'))) { throw 'portable app did not use the data folder' }
 
       - name: Checksums
@@ -161,7 +174,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PolyLab-AI-visual-windows
+          name: KPA-Formulation-and-Calculation-visual-windows
           path: |
             release/*.exe
             release/SHA256SUMS.txt

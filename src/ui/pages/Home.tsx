@@ -134,7 +134,7 @@ export function HomePage() {
     try {
       const data = JSON.parse(await file.text());
       const parsed = formulationFileSchema.safeParse(data);
-      if (!parsed.success) throw new Error('Not a PolyLab formulation file (expected kind "polylab-formulation").');
+      if (!parsed.success) throw new Error('Not a KPA formulation file (expected kind "polylab-formulation").');
       const f = parsed.data.formulation as unknown as Formulation;
       const exists = db.formulations.some((x) => x.id === f.id);
       const g: Formulation = exists ? { ...f, id: uid('f'), name: `${f.name} (imported)`, updatedAt: nowIso() } : f;
@@ -328,7 +328,7 @@ export function HomePage() {
       )}
 
       {!hasData ? (
-        <><GettingStarted onQuick={quick} onTemplate={fromTemplate} onCreate={open} /><div className="mt-4 rounded-lg border border-slate-200 bg-white p-3 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-semibold">Already have PolyLab data?</h2><p className="text-xs text-slate-600">Restore your saved material library and research projects from a backup.</p></div><button className="btn" onClick={()=>navigate({page:'settings'})}>Restore research data…</button></div></>
+        <><GettingStarted onQuick={quick} onTemplate={fromTemplate} onCreate={open} /><div className="mt-4 rounded-lg border border-slate-200 bg-white p-3 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-semibold">Already have saved formulation data?</h2><p className="text-xs text-slate-600">Restore your saved material library and research projects from a backup.</p></div><button className="btn" onClick={()=>navigate({page:'settings'})}>Restore research data…</button></div></>
       ) : (
         <>
           {!q && scope === 'all' && recent.length > 0 && (
@@ -699,7 +699,7 @@ function GettingStarted({ onQuick, onTemplate, onCreate }: { onQuick: () => void
       </section>
       <section className="card p-4">
         <div className="font-semibold text-slate-900">New formulation</div>
-        <p className="mb-2 mt-1 text-sm text-slate-600">Set targets — batch size, functional-group ratio, crosslinker share, catalyst loading — and PolyLab calculates how much to weigh.</p>
+        <p className="mb-2 mt-1 text-sm text-slate-600">Set targets — batch size, functional-group ratio, crosslinker share, catalyst loading — and KPA calculates how much to weigh.</p>
         <NewForm onCreate={onCreate} />
       </section>
       <section className="lg:col-span-2">

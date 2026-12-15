@@ -247,7 +247,7 @@ export function SettingsPage() {
       <section className="space-y-1 text-sm text-slate-600">
         <h2 className="font-semibold text-slate-900">About</h2>
         <p>
-          PolyLab AI {APP_VERSION} · {IS_DESKTOP ? 'desktop app' : 'browser version'} · works offline · no account, no cloud, no API key.
+          KPA Formulation and Calculation {APP_VERSION} · {IS_DESKTOP ? 'desktop app' : 'browser version'} · works offline · no account, no cloud, no API key.
         </p>
       </section>
     </div>

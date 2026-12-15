@@ -1,0 +1,9 @@
+# Branding-only successor to the independently audited pilot
+
+**Product display name:** KPA Formulation and Calculation. Internal package name `polylab-ai`, installer appId `org.polylab.desktop`, database schema version, `app: "PolyLab AI"` serialization marker, `polylab.db.v1`, IPC and `app://polylab` origin remain unchanged by design. Legacy profile `%APPDATA%\\PolyLab AI` remains the userData and sessionData directory; do not rename, move or delete it. Existing live workspace configuration and JSON file paths stay the same.
+
+Version 2.2.0-rc.2 distinguishes this branding candidate from frozen 2.2.0-rc.1 (`0872121580955820bb6e51342cd3b1f68be5fabc`). New visible labels, installer/portable names, Windows shortcut, printed report attribution and application metadata; header retains compact layout. No scientific calculation, feature, dependency version or database schema changes. Old serialized labels, file prefixes, legacy-format diagnostics and historical documentation remain intentional compatibility identifiers.
+
+Migration gate: full preview + Windows CI on the exact new SHA; install the independently audited 2.2.0-rc.1 from run 49520991069, seed a recipe in the legacy profile, upgrade with the renamed installer, assert the new product/version and unchanged data paths, confirm marker still calculates, test uninstall/reinstall and portable. Do not silently substitute a same-version reinstall if the old artifact is unavailable. New build gets its own hashes and requires focused review before distribution. The original pilot remains separately available.
+
+No general release authorization. Existing pilot restrictions and unresolved findings (R2-1, duplicate-ID recovery, unsigned installer, remaining build-tool advisories, incomplete CVE verification and supported local filesystem scope) still apply. 

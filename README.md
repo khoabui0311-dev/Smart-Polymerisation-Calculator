@@ -1,6 +1,6 @@
-# PolyLab AI — Polymer Formulation & Reaction Design Studio
+# KPA Formulation and Calculation
 
-PolyLab AI is a local-first application — a Windows desktop app and a browser version — for designing polymer formulations from **targets** rather than
+KPA Formulation and Calculation (formerly PolyLab AI) is a local-first application — a Windows desktop app and a browser version — for designing polymer formulations from **targets** rather than
 from masses. You state what you want — batch size, functional-group ratio, molar ratios, mol % substitutions,
 catalyst loadings, wt %/phr, solids content, stock-solution concentrations — and a constraint solver computes
 every dispensed amount, the mass balance, and the theoretical polymer/network quantities that are valid for the
@@ -13,7 +13,7 @@ chosen reaction model.
 - **Every result is classified** as *exact* (arithmetic), *ideal theory* (idealised model, assumptions stated; measured values can deviate in either direction),
   *empirical* (depends on user-supplied empirical parameters) or *needs experiment* (not predictable).
 
-> PolyLab AI is independent of VitriFit / KPA and does not read or modify those projects.
+> KPA Formulation and Calculation is independent of VitriFit and KPA Electrochemistry and does not read or modify those projects.
 
 ![Recipe view](docs/screenshots/v3/after/02-recipe-epoxy.png)
 
@@ -49,17 +49,16 @@ See [SCIENTIFIC_METHODS.md](SCIENTIFIC_METHODS.md) for equations and assumptions
 ## Windows desktop app
 
 For daily lab use, download from the latest **Windows desktop build** run (GitHub → Actions → *Windows desktop
-build* → artifact *PolyLab-AI-windows*):
+build* → artifact *KPA-Formulation-and-Calculation-windows* (or the matching visual preview Windows artifact)):
 
-- `PolyLab-AI-Setup-<version>.exe` — installer (per user, no administrator rights; Start-menu and desktop
+- `KPA-Formulation-and-Calculation-Setup-<version>.exe` — installer (per user, no administrator rights; Start-menu and desktop
   shortcuts; choose the folder), or
-- `PolyLab-AI-<version>-portable.exe` — a single file that runs without installation (e.g. from a USB stick).
+- `KPA-Formulation-and-Calculation-<version>-portable.exe` — a single file that runs without installation (e.g. from a USB stick).
 
 No Node.js, Python, account or API key is needed. The app runs fully offline (requests to the internet are
 blocked) and stores its data in `%APPDATA%\PolyLab AI` — also for the portable version. Uninstalling keeps the
-data; *File → Open data folder* shows where they are. Make backups with *Settings → Export full backup*.
-The executables are not code-signed: on first start Windows SmartScreen may show "Windows protected your PC" →
-*More info* → *Run anyway*.
+data; *File → Open data folder* shows where they are. The legacy profile name, backup schema, internal package ID and app origin are retained deliberately so existing data remain accessible after the branding change. Make backups with *Settings → Export full backup*.
+The executables are not code-signed. Verify the trusted artifact checksum and follow your institution's IT policy; do not bypass security restrictions.
 
 Build it yourself (on Windows, or on Linux with Wine): `npm ci && npm run desktop:win` → files in `release/`.
 `npm run desktop` starts the desktop shell from source; `npm run desktop:dir` builds an unpacked app and

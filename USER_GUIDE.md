@@ -1,11 +1,11 @@
-# PolyLab AI — User guide (1.4.0-rc.1)
+# KPA Formulation and Calculation — User guide
 
 A short guide for daily lab use. Equations and assumptions: [SCIENTIFIC_METHODS.md](SCIENTIFIC_METHODS.md).
 
 ## 1. Install
 
-**Windows:** run `PolyLab-AI-Setup-<version>.exe` (installs for your user only, no administrator rights) or start
-`PolyLab-AI-<version>-portable.exe` directly. If Windows shows "Windows protected your PC", choose *More info →
+**Windows:** run `KPA-Formulation-and-Calculation-Setup-<version>.exe` (installs for your user only, no administrator rights) or start
+`KPA-Formulation-and-Calculation-<version>-portable.exe` directly. If Windows shows "Windows protected your PC", choose *More info →
 Run anyway* (the files are not code-signed). No internet connection, account or API key is needed.
 
 **Browser:** open the deployed site, or run `npm install && npm run build && npm run preview`.
@@ -144,7 +144,7 @@ swaps the chemical (e.g. MXDA → another diamine). *Properties, stock solution�
   Ctrl+Z restores it).
 
 **Replacing a target by typing an amount.** If you type an amount in a row whose amount is set by a target
-(for example DBU at "1 phr"), PolyLab first asks: *Replace the target* or *Keep the target*. Nothing changes until
+(for example DBU at "1 phr"), KPA first asks: *Replace the target* or *Keep the target*. Nothing changes until
 you choose.
 
 **Several networks (IPN, dual cure, stages).** With more than one reaction, the Recipe shows the networks as
@@ -213,7 +213,7 @@ after the upgrade; their identifiers are kept.
 in grams and %, and whether it is within the tolerance (default ±1 %, can be changed). The **next material** to
 weigh is highlighted ("Next", larger target) and its input has the focus when the tab opens; Enter moves to the
 next material. Two counts are shown separately: **weighed** (n of N) and **within tolerance**. When everything is
-weighed and within tolerance, *Finalize record*. If something is outside the tolerance, PolyLab says which
+weighed and within tolerance, *Finalize record*. If something is outside the tolerance, KPA says which
 materials; correct them, or **Review deviations…**: the list of deviations, an optional reason (for example an
 intentional excess), then *Finalize with these deviations*. A finalized record is read-only (*Reopen for
 correction* if needed).
@@ -243,7 +243,7 @@ A searchable table of the global library: name and abbreviation, type, molar mas
 functional groups. Search by name, abbreviation, CAS or type; star favourites; recently used materials appear first in *Add
 material*. *New material* asks for essentials only (name, molar mass or Mn, functional groups); *More
 properties* holds EW, AHEW, OH value, %NCO, density, purity, solids content, stock solution. Leave unknown
-values empty — PolyLab never guesses them and tells you when one is needed. *Import / export* reads and writes
+values empty — KPA never guesses them and tells you when one is needed. *Import / export* reads and writes
 CSV (Excel-compatible, also `;`-separated with decimal commas).
 
 **Library entry versus the copy in a formulation.** Each formulation keeps its own copy of a material's
@@ -261,9 +261,9 @@ browser data deletes the browser version's data.
 The header shows **Saved on this computer / in this browser**, or **Not saved** in red if storage failed (then
 export a backup at once). Closing the window saves the value you were typing.
 
-**Make a backup regularly:** *Settings → Export full backup (JSON)*. PolyLab reminds you on the overview pages
+**Make a backup regularly:** *Settings → Export full backup (JSON)*. KPA reminds you on the overview pages
 when formulations changed and no backup was made for a week (or ten formulations changed); *Remind me in a week*
 snoozes it. Settings shows how much of the ≈ 5 MB local storage is used and warns above 70 %.
-*Restore from backup…* replaces the current data after confirmation (a file from a newer PolyLab version is
+*Restore from backup…* replaces the current data after confirmation (a file from a newer application version is
 refused, nothing is changed). Restore and *Reset* keep the previous data: *Undo restore/reset* puts them back. Single
 formulations can be exchanged as JSON (*Export → JSON*, *Workspace → Import*).

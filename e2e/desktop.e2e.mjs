@@ -19,8 +19,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const candidates = [
   process.env.POLYLAB_APP,
   join(root, 'release/linux-unpacked/polylab-ai'),
-  join(root, 'release/win-unpacked/PolyLab AI.exe'),
-  join(root, 'release/mac/PolyLab AI.app/Contents/MacOS/PolyLab AI'),
+  join(root, 'release/win-unpacked/KPA Formulation and Calculation.exe'),
+  join(root, 'release/mac/KPA Formulation and Calculation.app/Contents/MacOS/KPA Formulation and Calculation'),
 ].filter(Boolean);
 const exe = candidates.find((p) => existsSync(p));
 assert.ok(exe, 'packaged app not found — run `npm run desktop:dir` first');
@@ -58,10 +58,13 @@ try {
 
   await step('starts without a terminal or server, shows product name and version', async () => {
     const title = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle());
-    assert.equal(title, `PolyLab AI ${pkg.version}`);
+    assert.equal(title, `${pkg.productName} ${pkg.version}`);
     assert.equal(await app.evaluate(({ app }) => app.getVersion()), pkg.version);
-    // The app name decides the data folder (%APPDATA%\PolyLab AI on Windows).
-    assert.equal(await app.evaluate(({ app }) => app.getName()), 'PolyLab AI');
+    // The new brand must not rename the legacy application-data profile.
+    assert.equal(await app.evaluate(({ app }) => app.getName()), pkg.productName);
+    assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), userData);
+    assert.equal(await app.evaluate(({ app }) => app.getPath('sessionData')), userData);
+    await win.getByRole('button',{name:pkg.productName,exact:true}).waitFor();
     assert.ok(win.url().startsWith('app://polylab/'), win.url());
     // The header shows where data are saved.
     await win.getByTestId('save-state').getByText('Saved on this computer').waitFor({ state: 'attached' });
@@ -104,7 +107,7 @@ try {
   let backupFile;
   await step('backup: export writes a JSON file through the save mechanism', async () => {
     await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click();
-    await win.getByText(/PolyLab AI .* desktop app/).waitFor();
+    await win.getByText(/KPA Formulation and Calculation .* desktop app/).waitFor();
     await win.getByRole('button', { name: /Export full backup/ }).click();
     for (let i = 0; i < 50 && !readdirSync(saveDir).some((f) => f.endsWith('.json')); i++) await win.waitForTimeout(100);
     const name = readdirSync(saveDir).find((f) => f.startsWith('polylab-backup-') && f.endsWith('.json'));

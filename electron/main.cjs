@@ -1,5 +1,5 @@
 /**
- * PolyLab AI desktop shell (Electron).
+ * KPA Formulation and Calculation desktop shell (Electron).
  *
  * Loads the unchanged production web build (dist/) from a private `app://` origin, fully offline.
  * Data stay in the browser storage of that origin, which Electron keeps in the per-user
@@ -16,13 +16,23 @@ const { pathToFileURL } = require('node:url');
 const DIST = path.join(__dirname, '..', 'dist');
 const DIST_URL = pathToFileURL(DIST).toString() + '/';
 const ORIGIN = 'app://polylab';
-const PRODUCT = 'PolyLab AI';
+const PRODUCT = 'KPA Formulation and Calculation';
+// The displayed brand is independent of the legacy application profile.
+// Keep the original data and Chromium session directory, the app:// origin,
+// and the installer appId. Never create an empty profile just because of a rename.
+const LEGACY_PROFILE_NAME = 'PolyLab AI';
 // The installed renderer is offline. Inline styles are used for dynamic graph/layout
 // geometry; scripts must be packaged, and no plugins or nested frames are required.
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
+// Preserve the existing profile before acquiring the single-instance lock,
+// creating the native workspace manager or accessing any Electron session.
+app.setName(PRODUCT);
+const profile = process.env.POLYLAB_TEST_USER_DATA || path.join(app.getPath('appData'), LEGACY_PROFILE_NAME);
+require('node:fs').mkdirSync(profile,{recursive:true});
+app.setPath('userData',profile);
+app.setPath('sessionData',profile);
 // Automated tests only: isolated profile and save folder (never set in normal use).
-if (process.env.POLYLAB_TEST_USER_DATA) app.setPath('userData', process.env.POLYLAB_TEST_USER_DATA);
 const TEST_SAVE_DIR = process.env.POLYLAB_TEST_SAVE_DIR;
 
 // One window, one instance: a second launch focuses the running app (avoids two writers to one store).
@@ -102,7 +112,7 @@ function createWindow() {
   });
   // A file-mode save failure blocks normal closing/reload until the user explicitly discards.
   win.webContents.on('will-prevent-unload',(event)=>{
-    const choice=dialog.showMessageBoxSync(win,{type:'warning',title:'Unsaved workspace changes',message:'The latest changes could not be saved.',detail:'Stay in PolyLab and export a full backup from Settings. Closing or reloading may lose unsaved changes.',buttons:['Stay and back up','Discard unsaved changes'],defaultId:0,cancelId:0});
+    const choice=dialog.showMessageBoxSync(win,{type:'warning',title:'Unsaved workspace changes',message:'The latest changes could not be saved.',detail:'Stay in KPA and export a full backup from Settings. Closing or reloading may lose unsaved changes.',buttons:['Stay and back up','Discard unsaved changes'],defaultId:0,cancelId:0});
     if(choice===1)event.preventDefault();
   });
   win.loadURL(`${ORIGIN}/index.html`);
@@ -166,7 +176,7 @@ syncWorkspace('polylab:workspace-read-undo',()=>workspace.readUndo());
 ipcMain.handle('polylab:workspace-select',async(event,mode)=>{
   trusted(event);
   if(!['open','create','fork'].includes(mode))throw Error('Invalid workspace selection');
-  const choice=await dialog.showOpenDialog(win,mode!=='open'?{title:mode==='fork'?'Save recovery copy in a new folder':'Create live PolyLab workspace in folder',properties:['openDirectory','createDirectory']}:{title:'Open live PolyLab workspace JSON',filters:[{name:'PolyLab JSON workspace',extensions:['json']}],properties:['openFile']});
+  const choice=await dialog.showOpenDialog(win,mode!=='open'?{title:mode==='fork'?'Save recovery copy in a new folder':'Create live KPA workspace in folder',properties:['openDirectory','createDirectory']}:{title:'Open live KPA workspace JSON',filters:[{name:'KPA JSON workspace',extensions:['json']}],properties:['openFile']});
   if(choice.canceled)return null;
   return workspace.prepare(mode!=='open'?path.join(choice.filePaths[0],'polylab-workspace.json'):choice.filePaths[0],mode);
 });
@@ -176,7 +186,7 @@ ipcMain.handle('polylab:backup-folder', async (event, data) => {
   trusted(event);
   if (typeof data !== 'string' || Buffer.byteLength(data) > MAX_BACKUP_BYTES) throw new Error('Invalid or oversized backup');
   checked(data);
-  const choice = await dialog.showOpenDialog(win, {title:'Choose PolyLab backup folder',defaultPath:lastBackupDirectory || app.getPath('documents'),properties:['openDirectory','createDirectory']});
+  const choice = await dialog.showOpenDialog(win, {title:'Choose KPA backup folder',defaultPath:lastBackupDirectory || app.getPath('documents'),properties:['openDirectory','createDirectory']});
   if (choice.canceled) return null;
   const dir=choice.filePaths[0];
   const stamp=new Date().toISOString().replace(/[:.]/g,'-');
@@ -192,7 +202,7 @@ ipcMain.handle('polylab:backup-folder', async (event, data) => {
 });
 ipcMain.handle('polylab:open-backup', async event => {
   trusted(event);
-  const choice=await dialog.showOpenDialog(win,{title:'Open PolyLab database backup',defaultPath:lastBackupDirectory || app.getPath('documents'),filters:[{name:'PolyLab JSON backup',extensions:['json']}],properties:['openFile']});
+  const choice=await dialog.showOpenDialog(win,{title:'Open KPA database backup',defaultPath:lastBackupDirectory || app.getPath('documents'),filters:[{name:'KPA JSON backup',extensions:['json']}],properties:['openFile']});
   if(choice.canceled)return null;
   const file=choice.filePaths[0];
   const stat=await fs.stat(file);
