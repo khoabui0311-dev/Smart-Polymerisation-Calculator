@@ -231,6 +231,24 @@ export function compileConstraints(
         });
         continue;
       }
+      if (c.scale === 'phr') {
+        // A reactive mixture does not establish which precursors are the base resin.
+        // Preserve explicit historical selections; do not silently change old recipes.
+        if (c.den.type === 'basis' && c.den.basis === 'resin' &&
+            f.resinLineIds === undefined && f.lines.some(l => l.role === 'reactive')) {
+          diagnostics.push({severity:'error',code:'phr-basis-unconfirmed',
+            message:'Choose and confirm the resin / rubber basis components in Advanced settings before using phr with reactive materials. The hardener must not be included by default.',
+            constraintIds:[c.id]});
+          continue;
+        }
+        if (c.numQuantity !== 'mass' || c.denQuantity !== 'mass' ||
+            num.vec.some((v,j)=>v !== 0 && den.vec![j] !== 0)) {
+          diagnostics.push({severity:'error',code:'phr-overlap',
+            message:'phr requires a mass numerator outside its mass reference basis. Use weight percent for a component included in its own reference.',
+            constraintIds:[c.id]});
+          continue;
+        }
+      }
       if (c.scale === 'percent' && c.value >= 100) {
         // Only a problem when the numerator is contained in the denominator (fraction of a whole)
         const contained = num.vec.every((x, j) => x === 0 || den.vec![j] >= x - 1e-12);
@@ -373,7 +391,15 @@ export function solveFormulation(f: Formulation): SolveResult {
   // A linear ratio constraint can be algebraically satisfied by 0 = k × 0.
   // A final-material percentage must have a positive final-mass denominator.
   for (const c of f.constraints) {
-    if (c.type !== 'ratio' || c.den.type !== 'basis' || c.den.basis !== 'retained' || c.denQuantity !== 'mass') continue;
+    if (c.type !== 'ratio') continue;
+    if (c.scale === 'phr') {
+      const den = selectorVector(c.den, c.denQuantity, coefs, f);
+      if (den.vec && !(den.vec.reduce((sum,v,j)=>sum+v*Math.max(0,x[j]),0)>0)) {
+        diagnostics.push({severity:'error',code:'zero-phr-reference',message:'phr requires a positive reference mass.',constraintIds:[c.id]});
+      }
+      continue;
+    }
+    if (c.den.type !== 'basis' || c.den.basis !== 'retained' || c.denQuantity !== 'mass') continue;
     const den = selectorVector(c.den, c.denQuantity, coefs, f);
     if (den.vec && den.vec.reduce((sum, v, j) => sum + v * Math.max(0, x[j]), 0) <= 1e-12 * scaleRef) {
       diagnostics.push({ severity: 'error', code: 'zero-retained-reference', message: `"${describeConstraint(c, f)}" needs a positive final retained mass; a zero-mass final material has no defined composition percentage.`, constraintIds: [c.id] });

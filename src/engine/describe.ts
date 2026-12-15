@@ -95,7 +95,13 @@ export function describeConstraint(c: Constraint, f: Formulation): string {
   }
   if (c.scale === 'per_L') return `[${num}] = ${val} mol/L (${QTY_NOUN[c.numQuantity]} per volume of ${den})`;
   if (c.pair) return `${num} : ${den} = ${formatSig(c.pair[0], 5)} : ${formatSig(c.pair[1], 5)} (${c.numQuantity === 'moles' ? 'molecular molar' : c.numQuantity === 'eq' ? (c.num.type === 'group' && c.den.type === 'group' ? 'functional-group molar' : 'equivalent') : c.numQuantity === 'mass' ? 'mass' : c.numQuantity} ratio)`;
-  if (c.scale === 'phr') return `${num}: ${val} phr (per 100 g ${den})`;
+  if (c.scale === 'phr') {
+    const basis = c.den.type === 'basis' && c.den.basis === 'resin'
+      ? f.resinLineIds === undefined && f.lines.some(l=>l.role==='reactive') ? 'unconfirmed resin basis'
+        : f.lines.filter(l=>f.resinLineIds ? f.resinLineIds.includes(l.id) : l.role==='polymer').map(l=>l.chemical.abbreviation||l.chemical.name).join(' + ') || 'empty resin basis'
+      : den;
+    return `${num}: ${val} phr (per 100 g ${basis})`;
+  }
   if(c.scale==='percent' && c.numQuantity==='retainedMass' && c.den.type==='basis' && c.den.basis==='retained' && c.denQuantity==='mass') return `${num}: ${val} wt% of final retained material (retained fraction)`;
   const sameQ = c.numQuantity === c.denQuantity;
   if (c.scale === 'percent') {

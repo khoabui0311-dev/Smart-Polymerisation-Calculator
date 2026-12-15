@@ -138,9 +138,12 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
         )}
         {kind === 'retainedwt' && <div className="space-y-2"><div className="flex items-center gap-2"><NumberField value={p.value} onCommit={v=>set({value:v})} min={0} autoFocus ariaLabel="Weight percent of final retained material"/><span className="text-sm">wt% of final retained material</span></div><Hint>Uses the retained mass of the dispensed line, including any retained carrier, not the as-weighed mass or pure-solute mass. Requires stated byproduct extent where relevant.</Hint></div>}
         {kind === 'phr' && (
-          <div className="flex items-center gap-2">
-            <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="phr" />
-            <span className="text-sm">phr</span>
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="phr" />
+              <span className="text-sm">phr</span>
+            </div>
+            <Hint>Reference: {f.resinLineIds === undefined && f.lines.some(l=>l.role==='reactive') ? 'not confirmed — select the resin basis in Advanced settings' : f.lines.filter(l=>f.resinLineIds ? f.resinLineIds.includes(l.id) : l.role==='polymer').map(l=>l.chemical.abbreviation||l.chemical.name).join(', ') || 'none'}. Do not include this ingredient in its own reference.</Hint>
           </div>
         )}
         {kind === 'molratio' && (

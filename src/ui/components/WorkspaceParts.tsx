@@ -18,6 +18,7 @@ export function FormulationSettings({ f, set }: { f: Formulation; set: (p: Parti
       <div className="mt-2 space-y-3 text-sm">
         <div>
           <label className="label">phr / resin basis components</label>
+          <p className="mb-1 text-xs text-slate-600">{f.resinLineIds === undefined && f.lines.some(l=>l.role==='reactive') ? 'Unconfirmed: select the base resin(s), excluding hardener and additives, then confirm. Reactive phr is blocked until confirmed.' : 'The selected components define the 100-part mass reference. The material specified in phr must be outside this reference.'}</p>
           <div className="flex flex-wrap gap-1">
             {f.lines.map((l) => (
               <label key={l.id} className="flex items-center gap-1 rounded border border-slate-200 px-1.5 text-xs">
@@ -30,9 +31,10 @@ export function FormulationSettings({ f, set }: { f: Formulation; set: (p: Parti
               </label>
             ))}
           </div>
+          {f.resinLineIds === undefined && <button className="btn text-xs mt-1" onClick={()=>set({resinLineIds:[...resin]})}>Confirm selected resin basis</button>}
           {f.resinLineIds && (
             <button className="btn-ghost text-xs" onClick={() => set({ resinLineIds: undefined })}>
-              reset to default (reactive + polymer roles)
+              Clear explicit resin selection
             </button>
           )}
         </div>
