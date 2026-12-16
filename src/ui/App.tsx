@@ -38,7 +38,7 @@ export function App() {
           <button className="flex shrink-0 items-center gap-1.5 text-[15px] font-semibold tracking-tight text-slate-900" aria-label="KPA Formulation and Calculation" title="KPA Formulation and Calculation" onClick={() => navigate({ page: 'home' })}>
             <FlaskConical className="shrink-0 text-teal-700" size={20} />
             <span className="flex flex-col items-start leading-tight">
-              <span>KPA</span>
+              <span>KPA</span>{' '}{/* Keep the two visible lines separated in DOM text. */}
               <span className="hidden text-[10px] font-medium sm:block">Formulation and Calculation</span>
             </span>
           </button>
