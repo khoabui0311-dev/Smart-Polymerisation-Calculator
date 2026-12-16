@@ -1,0 +1,5 @@
+64b2605e4a16020ec8d5b9d1e209a37a8f0cc03490a263adbb17d18488ca74d2  win.zip
+3e4ec40019f41fc72ac6a330d644ed41ff926d9e8546d115c4fe55889b7cc225  win/KPA-Formulation-and-Calculation-2.2.0-rc.2-portable.exe
+a9869c8fc9de1e3eb496ef6a9f694b9b1dd6d9240e45c7188246e27eb17ca4ff  win/KPA-Formulation-and-Calculation-Setup-2.2.0-rc.2.exe
+c7e5bb9be01d977975d365fd5e9949f3bf22a277b62e6111b0bcc33641d1b628  win/SHA256SUMS.txt
+18a7ce62404e4f1173d453eb11b9f72008da32bf651cce260d4fb647ce45976e  app/resources/app.asar

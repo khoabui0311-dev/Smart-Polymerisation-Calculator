@@ -1,0 +1,15 @@
+candidate HEAD 518a263db28a6ab3a7670791d4fe38eaf9adfae6 tree 04dce3b51576994abdd4d38ab78b76e0ce3d1449 parent b06becbc1df779d26c148028a92e21c28589c487
+package-lock.json blob eeed299447ae1c91bf346e8e20ddab53d6dfe780 package.json blob 2ecd238f35c8516f69ce34975ff2a25d17f01ded
+ahead of b06becb: 1 behind: 0
+delta b06becb..HEAD:
+ docs/BRANDING_QUAL_01.md | 58 ++++++++++++++++++++++++++++++++++++++++++++++++
+ src/ui/App.tsx           |  2 +-
+ 2 files changed, 59 insertions(+), 1 deletion(-)
+lines changed vs 0872121 in src/engine src/storage electron/workspace.cjs electron/preload.cjs tests: 0
+package-lock diff vs 0872121 (only version fields):
+-  "version": "2.2.0-rc.1",
++  "version": "2.2.0-rc.2",
+-      "version": "2.2.0-rc.1",
++      "version": "2.2.0-rc.2",
+tracked files modified in worktree: 0
+node v22.23.5; playwright 1.63.0; chromium 158.0.8127.88 (runner); electron 45.7.0
