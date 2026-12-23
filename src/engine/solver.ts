@@ -269,6 +269,41 @@ export function compileConstraints(
   return { rows, diagnostics };
 }
 
+/** Numerator and scaled denominator of a compiled row, kept apart so that cancellation is visible. */
+interface RowTerms {
+  plus: number[];
+  minus: number[];
+  rhs: number;
+}
+
+/**
+ * Lines whose amount the constraints force to exactly zero, found from the structure of the original rows
+ * and never from the size of a computed mass: masses cannot be negative, so in a row Σ a_j x_j = 0 whose
+ * remaining coefficients all have the same sign every one of those lines is zero. Repeated until nothing
+ * new follows (a = 0, then b = 2 a, …). A coefficient that is only the rounding of num − k·den proves nothing.
+ */
+function zeroForcedLines(rows: RowTerms[], n: number): boolean[] {
+  const zero: boolean[] = new Array(n).fill(false);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const { plus, minus, rhs } of rows) {
+      if (rhs !== 0) continue;
+      const open: number[] = [];
+      const signs = new Set<number>();
+      plus.forEach((p, j) => {
+        const a = p - minus[j];
+        if (zero[j] || Math.abs(a) <= 1e-12 * (Math.abs(p) + Math.abs(minus[j]))) return;
+        open.push(j);
+        signs.add(Math.sign(a));
+      });
+      if (!open.length || signs.size > 1) continue;
+      for (const j of open) zero[j] = true;
+      changed = true;
+    }
+  }
+  return zero;
+}
+
 export interface SolveResult {
   status: 'solved' | 'underdetermined' | 'contradictory' | 'impossible' | 'invalid' | 'empty';
   /** Dispensed masses (g) per line, in formulation line order (present when solved/impossible). */
@@ -371,7 +406,7 @@ export function solveFormulation(f: Formulation): SolveResult {
   if (hasErrors()) {
     return { status: 'invalid', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
   }
-  const x = sys.solution!;
+  let x = sys.solution!;
   if (x.some(v => !Number.isFinite(v))) {
     diagnostics.push({severity:'error', code:'nonfinite-solution', message:'The solver did not produce finite masses. Check the scale and conditioning of the constraints.'});
     return { status: 'invalid', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
@@ -397,6 +432,41 @@ export function solveFormulation(f: Formulation): SolveResult {
     });
     return { status: 'impossible', masses: x, diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
   }
+  // Original rows as numerator − k·denominator (value constraints have no denominator).
+  const terms: RowTerms[] = rows.map((row) => {
+    const c = cById.get(row.constraintId)!;
+    if (c.type !== 'ratio') return { plus: row.coeffs, minus: row.coeffs.map(() => 0), rhs: row.rhs };
+    const k = c.value * SCALE_FACTOR[c.scale];
+    return {
+      plus: selectorVector(c.num, c.numQuantity, coefs, f).vec!,
+      minus: selectorVector(c.den, c.denQuantity, coefs, f).vec!.map((v) => k * v),
+      rhs: 0,
+    };
+  });
+  // Certify the masses we will publish (never the pre-clamp algebraic solution) on every original row, with the
+  // row's own dimensional scale |b| + Σ|a_j x_j|. A relative tolerance without a batch-sized floor prevents
+  // small-ingredient errors being hidden; numerator and denominator stay apart to avoid cancellation.
+  const tolerance = 1e-8;
+  const uncertified = (solution: number[]) => {
+    const masses = solution.map((v) => Math.max(0, v));
+    const dot = (v: number[]) => v.reduce((sum, a, j) => sum + a * masses[j], 0);
+    const magnitude = (v: number[]) => v.reduce((sum, a, j) => sum + Math.abs(a * masses[j]), 0);
+    return rows.filter((_, i) => {
+      const { plus, minus, rhs } = terms[i];
+      const residual = dot(plus) - dot(minus) - rhs;
+      const reference = magnitude(plus) + magnitude(minus) + Math.abs(rhs);
+      return !Number.isFinite(residual) || !Number.isFinite(reference) || Math.abs(residual) > tolerance * reference;
+    });
+  };
+  // R2-1: elimination leaves a zero-forced amount at ~1e-16 of the batch instead of 0, which then fails its own
+  // roundoff-sized certificate. Solve again with those lines eliminated first, so that neither they nor amounts
+  // sharing a row with them carry that roundoff, and adopt the result only if it certifies on every original row.
+  const zero = zeroForcedLines(terms, n);
+  if (zero.some(Boolean)) {
+    const pinned = zero.flatMap((z, j) => (z ? [x.map((_, i) => (i === j ? 1 : 0))] : []));
+    const exact = analyzeLinearSystem([...pinned, ...rows.map((r) => r.coeffs)], [...pinned.map(() => 0), ...rows.map((r) => r.rhs)]).solution?.map((v, j) => (zero[j] ? 0 : v));
+    if (exact && !exact.some((v) => v < -1e-9 * scaleRef) && !uncertified(exact).length) x = exact;
+  }
   // A linear ratio constraint can be algebraically satisfied by 0 = k × 0.
   // A final-material percentage must have a positive final-mass denominator.
   for (const c of f.constraints) {
@@ -420,38 +490,15 @@ export function solveFormulation(f: Formulation): SolveResult {
       diagnostics.push({ severity: 'warning', code: 'zero-amount', message: `${name(j)} has a zero amount.`, lineIds: [coefs[j].lineId] });
     }
   });
-  // Certify the actual masses we will publish, not the pre-clamp algebraic solution.
-  // For each original row use its own dimensional scale: |b| + sum |a_j x_j|.
-  // A relative tolerance without a batch-sized floor prevents small-ingredient errors being hidden.
-  // For ratios evaluate numerator and denominator separately, avoiding cancellation in compiled coefficients.
-  const masses = x.map(v => Math.max(0, v));
-  const tolerance = 1e-8;
-  const dot = (v: number[]) => v.reduce((sum, a, j) => sum + a * masses[j], 0);
-  const magnitude = (v: number[]) => v.reduce((sum, a, j) => sum + Math.abs(a * masses[j]), 0);
-  for (const row of rows) {
-    const c = cById.get(row.constraintId)!;
-    let residual: number;
-    let reference: number;
-    if (c.type === 'ratio') {
-      const numerator = selectorVector(c.num, c.numQuantity, coefs, f).vec!;
-      const denominator = selectorVector(c.den, c.denQuantity, coefs, f).vec!;
-      const k = c.value * SCALE_FACTOR[c.scale];
-      residual = dot(numerator) - k * dot(denominator);
-      reference = magnitude(numerator) + Math.abs(k) * magnitude(denominator);
-    } else {
-      residual = dot(row.coeffs) - row.rhs;
-      reference = magnitude(row.coeffs) + Math.abs(row.rhs);
-    }
-    if (!Number.isFinite(residual) || !Number.isFinite(reference) || Math.abs(residual) > tolerance * reference) {
-      diagnostics.push({
-        severity: 'error', code: 'constraint-residual',
-        message: `"${descr(row.constraintId)}" is not satisfied by the computed nonnegative masses (relative tolerance ${tolerance}). Check conflicting targets or numerical conditioning.`,
-        constraintIds: [row.constraintId],
-      });
-    }
+  for (const row of uncertified(x)) {
+    diagnostics.push({
+      severity: 'error', code: 'constraint-residual',
+      message: `"${descr(row.constraintId)}" is not satisfied by the computed nonnegative masses (relative tolerance ${tolerance}). Check conflicting targets or numerical conditioning.`,
+      constraintIds: [row.constraintId],
+    });
   }
   if (hasErrors()) return { status: 'contradictory', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
-  return { status: 'solved', masses, diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
+  return { status: 'solved', masses: x.map((v) => Math.max(0, v)), diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
 }
 
 export type { Constraint };
