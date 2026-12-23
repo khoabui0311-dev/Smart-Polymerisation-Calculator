@@ -85,6 +85,11 @@ combine into each eliminated row (tolerance `1e-10` on pivots, `1e-8·(1 + max|b
 | some x < 0 | **physically impossible** (names the negative component) |
 | property needed but unknown | **invalid** (names the missing property) |
 
+**Zero-forced amounts.** If a row `Σ a_j x_j = 0` has coefficients of one sign on all lines not already known to be
+zero, nonnegative masses make each of those lines exactly 0 (e.g. a fixed 0 g, a ratio of 0, or a chain of these).
+Such lines are eliminated first, so elimination roundoff (~1e-16 of the batch) is not mistaken for a conflict.
+The result is used only if every original row still satisfies `|residual| ≤ 1e-8 · (|b| + Σ|a_j x_j|)`.
+
 ## 5. Mass balance and byproducts
 
 `Σ m_lines = Σ matrix_precursor + Σ removed_solvent + Σ designated_retained_liquid` is checked for every solution. Condensation byproducts (water from

@@ -268,6 +268,33 @@ try {
     await win.getByText('Current database: local application storage',{exact:true}).waitFor();
   });
 
+  await step('live file workspace with duplicate lab-record IDs: original file kept, repaired copy opened from another folder',async()=>{
+    const badDir=join(saveDir,'ambiguous'),copyDir=join(saveDir,'repaired');mkdirSync(badDir);mkdirSync(copyDir);
+    const badFile=join(badDir,'polylab-workspace.json');
+    await app.evaluate(({dialog},dir)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[dir]})},badDir);
+    await win.getByRole('button',{name:'Create live workspace…',exact:true}).click();
+    await win.getByText(/^Live workspace opened:.*ambiguous/).waitFor();
+    await app.close();
+    // Damage the synthetic file while the app is closed: a draft and a finalized record with one ID.
+    const data=JSON.parse(readFileSync(badFile,'utf8'));
+    const f=data.formulations[0];
+    const rec=p=>({id:'same',date:'2026-01-01',createdAt:'2026-01-01',entries:[{lineId:f.lines[0].id,mass:9}],...p});
+    f.actuals=[rec({sampleId:'Draft sample',status:'draft'}),rec({sampleId:'Final sample',status:'final',finalizedAt:'2026-01-02'})];
+    const source=JSON.stringify(data,null,3)+'\n';
+    writeFileSync(badFile,source);
+    app=await electron.launch({executablePath:exe,args,env});
+    win=await app.firstWindow();win.setDefaultTimeout(10000);win.on('pageerror',e=>errors.push(e.message));win.on('dialog',d=>d.accept());
+    await win.getByRole('heading',{name:'Workspace could not be opened'}).waitFor();
+    assert.match(await win.locator('[data-recovery-plan]').innerText(),/Final sample kept with a new ID/);
+    await app.evaluate(({dialog},dir)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[dir]})},copyDir);
+    await win.getByRole('button',{name:'Open repaired copy…',exact:true}).click();
+    await win.getByRole('navigation',{name:'Main'}).waitFor();
+    const repaired=JSON.parse(readFileSync(join(copyDir,'polylab-workspace.json'),'utf8')).formulations.find(x=>x.id===f.id);
+    assert.deepEqual(repaired.actuals.map(({id,...r})=>r),f.actuals.map(({id,...r})=>r));
+    assert.equal(new Set(repaired.actuals.map(a=>a.id)).size,2);
+    assert.equal(readFileSync(badFile,'utf8'),source);
+  });
+
   assert.deepEqual(errors, [], 'renderer errors:\n' + errors.join('\n'));
   console.log(`\nDesktop e2e passed: ${steps.length} steps, 0 renderer errors.`);
 } catch (e) {
