@@ -5,6 +5,8 @@ interface NativeFiles {
   backupToFolder(data:string):Promise<{file:string}|null>;
   openBackup():Promise<{file:string;data:string}|null>;
   workspaceBootstrap():{mode:'local'}|({mode:'file';data:string}&FileWorkspace);
+  /** The remembered workspace file, unvalidated and read-only (recovery screen). */
+  workspaceReadSource():{file:string;data:string}|null;
   workspaceSelect(mode:'open'|'create'|'fork'):Promise<{token:string;file:string;data?:string}|null>;
   workspaceActivate(token:string,data:string):{mode:'file'}&FileWorkspace;
   workspaceSave(data:string):{file:string};

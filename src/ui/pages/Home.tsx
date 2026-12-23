@@ -60,7 +60,7 @@ type Group = { key: string; label: string; items: Item[]; count: number };
 
 /** Workspace landing page: entry points, recent work, and every formulation organised by project and series. */
 export function HomePage() {
-  const { db, navigate, createFormulation, duplicate, deleteFormulation, updateFormulation, addFormulations, setSettings } = useStore();
+  const { db, navigate, createFormulation, duplicate, deleteFormulation, updateFormulation, importFormulation, setSettings } = useStore();
   const [q, setQ] = useState('');
   const [sel, setSel] = useState<string[]>([]);
   const [scope, setScope] = useState<string>('all');
@@ -138,7 +138,7 @@ export function HomePage() {
       const f = parsed.data.formulation as unknown as Formulation;
       const exists = db.formulations.some((x) => x.id === f.id);
       const g: Formulation = exists ? { ...f, id: uid('f'), name: `${f.name} (imported)`, updatedAt: nowIso() } : f;
-      addFormulations([g]);
+      importFormulation(g);
       setMsg(`Imported “${g.name}”.`);
     } catch (e) {
       setMsg(`Import failed: ${e instanceof Error ? e.message : String(e)}`);

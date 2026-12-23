@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Circle, Lock, Plus, RotateCcw } from 'lucide-react';
 import type { ActualRecord, Formulation } from '../../engine/types';
 import { analyzeMasses, calculate, formatSig, fromBase, nowIso, toBase, uid, type CalculationResult } from '../../engine';
-import { actualMasses, formulationWithActualStocks, recipeChangedSince, recipeSnapshot, recordBasis, weighingSummary } from '../../engine/series';
+import { actualMasses, formulationWithActualStocks, recipeChangedSince, recipeSnapshot, recordBasis, updateActualRecord, weighingSummary } from '../../engine/series';
 import { useStore } from '../store';
 import { ActualTab } from './BottomTabs';
 
@@ -60,7 +60,7 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
     setRecId(r.id);
     return r;
   };
-  const setRecord = (id: string, p: Partial<ActualRecord>) => save({ ...f, actuals: f.actuals.map((a) => (a.id === id ? { ...a, ...p } : a)) });
+  const setRecord = (id: string, p: Partial<ActualRecord>) => save({ ...f, actuals: updateActualRecord(f.actuals, id, p) });
   const setActual = (lineId: string, grams: number | undefined) => {
     if (final) return;
     const r = rec ?? newRecord();
@@ -69,7 +69,7 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
       const e = r.entries.find((x) => x.lineId === l.id) ?? { lineId: l.id };
       return l.id === lineId ? { ...e, mass: grams } : e;
     });
-    save({ ...base, actuals: base.actuals.map((a) => (a.id === r.id ? { ...a, entries } : a)) });
+    save({ ...base, actuals: updateActualRecord(base.actuals, r.id, { entries }) });
   };
 
   const am = rec ? actualMasses(basisF, rec, theo) : undefined;
@@ -91,7 +91,8 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
 
   const finalize = (withNote?: string) => {
     if (!rec) return;
-    setRecord(rec.id, { status: 'final', finalizedAt: nowIso(), tolerancePct: tol, deviationNote: withNote || undefined });
+    // A record from before recipe snapshots gets one now: later recipe edits must not reinterpret what was reviewed.
+    setRecord(rec.id, { status: 'final', finalizedAt: nowIso(), tolerancePct: tol, deviationNote: withNote || undefined, recipe: rec.recipe ?? recipeSnapshot(f) });
     setReview(false);
   };
 

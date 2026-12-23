@@ -5,7 +5,7 @@ import type { CalculationResult } from '../../engine';
 import { analyzeMasses, calculate, describeConstraint, formatSig } from '../../engine';
 import { BASIS_LABEL as BASIS_LABEL_UI } from '../../engine/solver';
 import type { ActualRecord, Formulation, Basis } from '../../engine/types';
-import { actualMasses, formulationWithActualStocks, recordBasis } from '../../engine/series';
+import { actualMasses, formulationWithActualStocks, recordBasis, updateActualRecord } from '../../engine/series';
 import { restoreRevision } from '../../storage/db';
 import { recipeHTML } from '../../io/export';
 import { uid, nowIso } from '../../engine';
@@ -286,7 +286,8 @@ export function ActualTab({ f, res, set, recId, embedded }: { f: Formulation; re
   const basisRes = useMemo(() => (basisF === f ? res : calculate(basisF)), [basisF, f, res]);
   const rec = rec0;
   const theo = basisRes.solve.masses;
-  const setRec = (p: Partial<ActualRecord>) => rec && set({ actuals: f.actuals.map((a) => (a.id === rec.id ? { ...a, ...p } : a)) });
+  const setRec = (p: Partial<ActualRecord>) => rec && set({ actuals: updateActualRecord(f.actuals, rec.id, p) });
+  const locked = rec?.status === 'final';
   const evalActual = useMemo(() => {
     if (!rec || !theo) return undefined;
     const am = actualMasses(basisF, rec, theo);
@@ -349,7 +350,7 @@ export function ActualTab({ f, res, set, recId, embedded }: { f: Formulation; re
         </>)}
         {rec && (
           <>
-            <button className="btn" onClick={pasteColumn} title="Paste a column of masses (g) copied from a spreadsheet or balance log">
+            <button className="btn" disabled={locked} onClick={pasteColumn} title="Paste a column of masses (g) copied from a spreadsheet or balance log">
               Paste masses column
             </button>
             <button className="btn" onClick={() => openPrint(recipeHTML(basisF, basisRes, { actual: rec }))}>
@@ -358,7 +359,7 @@ export function ActualTab({ f, res, set, recId, embedded }: { f: Formulation; re
             <button
               className="btn-danger"
               onClick={() => {
-                if (confirm('Delete this laboratory record?')) {
+                if (confirm(locked ? 'Delete this FINALIZED laboratory record? This cannot be undone.' : 'Delete this laboratory record?')) {
                   set({ actuals: f.actuals.filter((a) => a.id !== rec.id) });
                   setSel(undefined);
                 }
@@ -372,7 +373,8 @@ export function ActualTab({ f, res, set, recId, embedded }: { f: Formulation; re
       {!rec ? (
         <Hint>Lab records (Weigh tab) store what was actually weighed, separately from the theoretical formulation. Deviations and the actual stoichiometry are recalculated from the recorded amounts.</Hint>
       ) : (
-        <>
+        <fieldset disabled={locked} className="min-w-0 space-y-3">
+          {locked && <Hint>This record is finalized and read-only. “Reopen for correction” makes it editable.</Hint>}
           <div className="grid gap-2 sm:grid-cols-4">
             <div>
               <label className="label">Sample ID</label>
@@ -454,7 +456,7 @@ export function ActualTab({ f, res, set, recId, embedded }: { f: Formulation; re
               <ResultList sections={evalActual.an.reactions.flatMap((r) => r.sections.map((s) => ({ ...s, title: `${r.name}: ${s.title}` })))} />
             </div>
           ) : null}
-        </>
+        </fieldset>
       )}
     </div>
   );

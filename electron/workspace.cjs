@@ -22,6 +22,27 @@ function checked(data){
       seen.add(x.id);
     }
   };
+  // Same rules as databaseIdentityErrors in src/storage/db.ts: records, weighed amounts, versions and frozen snapshots.
+  const rows=x=>Array.isArray(x)?x.filter(r=>r!==null&&typeof r==='object'):[];
+  const distinct=(list,key,scope)=>{
+    const seen=new Set();
+    for(const x of list){
+      const id=x[key];
+      if(key!=='id'&&id===undefined)continue;
+      if(seen.has(id)||(key==='id'&&(!str(id)||!id.trim())))fail(scope+' (empty/duplicate ID)');
+      seen.add(id);
+    }
+  };
+  const nested=f=>{
+    if(f===null||typeof f!=='object')return;
+    distinct(rows(f.lines),'id','recipe lines');
+    distinct(rows(f.constraints),'id','recipe constraints');
+    distinct(rows(f.reactions),'id','recipe reactions');
+    distinct(rows(f.actuals),'id','lab records');
+    for(const r of rows(f.actuals)){distinct(rows(r.entries),'lineId','weighed amounts');nested(r.recipe?.snapshot);}
+    distinct(rows(f.history),'revision','saved versions');
+    for(const h of rows(f.history))nested(h.snapshot);
+  };
   const chemical=x=>object(x)&&str(x.id)&&str(x.name)&&str(x.kind)&&str(x.category)&&num(x.revision)&&Array.isArray(x.groups)&&x.groups.every(g=>object(g)&&str(g.group)&&optionalNum(g.count)&&optionalNum(g.ew));
   if(!object(db)||db.app!=='PolyLab AI'||db.schemaVersion!==1||!object(db.settings))fail('header');
   unique(db.library,'material library');
@@ -37,14 +58,16 @@ function checked(data){
     if(!f.lines.every(l=>chemical(l.chemical)&&str(l.role)&&(l.processingFate===undefined||['removed','retained_liquid'].includes(l.processingFate))))fail('recipe line properties');
     if(!f.constraints.every(c=>['value','ratio'].includes(c.type)&&num(c.value)))fail('constraint properties');
     if(!f.reactions.every(r=>str(r.name)&&num(r.stage)&&object(r.config)&&str(r.config.modelId)))fail('reaction properties');
+    nested(f);
   }
   return data;
 }
-function read(file){
+function readText(file){
   const st=fs.lstatSync(file);
   if(!st.isFile()||st.size>MAX)throw Error('Workspace must be a regular JSON file of at most 100 MB.');
-  return checked(fs.readFileSync(file,'utf8'));
+  return fs.readFileSync(file,'utf8');
 }
+const read=file=>checked(readText(file));
 function atomic(file,data,create=false){
   const tmp=path.join(path.dirname(file),'.polylab-'+randomUUID()+'.tmp');
   let fd;
@@ -99,6 +122,8 @@ function createWorkspaceManager(userData,now=()=>new Date()){
     const data=read(file);preflight(file);active=file;expected=hash(data);
     return {mode:'file',file,data,hasUndo:fs.existsSync(file+'.before-restore.json')};
   }
+  // The remembered file as it is, for export or a separate recovered copy. Never activates or writes it.
+  function readSource(){const file=location();return file?{file,data:readText(file)}:null}
   function prepare(file,mode){
     if(!['open','create','fork'].includes(mode))throw Error('Invalid workspace selection.');
     file=path.resolve(file);
@@ -157,6 +182,6 @@ function createWorkspaceManager(userData,now=()=>new Date()){
   }
   function keepUndo(data){checked(data);if(!active)throw Error('No active workspace.');return withLock(active,()=>{if(hash(read(active))!==expected)throw Error('Workspace changed externally.');atomic(active+'.before-restore.json',data);return true})}
   function readUndo(){if(!active)return null;try{return read(active+'.before-restore.json')}catch(e){if(e.code==='ENOENT')return null;throw e}}
-  return {bootstrap,prepare,activate,save,detach,keepUndo,readUndo,currentFile:()=>active};
+  return {bootstrap,readSource,prepare,activate,save,detach,keepUndo,readUndo,currentFile:()=>active};
 }
 module.exports={createWorkspaceManager,checked};

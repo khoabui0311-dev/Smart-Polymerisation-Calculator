@@ -4,7 +4,7 @@ import { useStore, download, safeFileName, openPrint, type WorkspaceTab } from '
 import type { Constraint, Formulation, FormulationLine, ReactionSystem } from '../../engine/types';
 import { calculate, C, formatSig, fromBase, getReactionModel, groupInventory, groupRegistry, isPredictive, newLine, newReactionSystem, REACTION_MODELS, describeConstraint, type CalculationResult } from '../../engine';
 import { formulationJSON, formulationRows, recipeHTML, toCSV, toXLSX } from '../../io/export';
-import { staleLines } from '../../storage/db';
+import { staleLines, withCurrentRecords } from '../../storage/db';
 import { Empty, MenuItem, Modal, NumberField, Popover } from '../components/ui';
 import { ResultList } from '../components/Results';
 import { AdvancedConstraintEditor, LineSpecEditor } from '../components/ConstraintEditors';
@@ -39,7 +39,7 @@ export function WorkspacePage({ id, tab }: { id: string; tab: WorkspaceTab }) {
   return <Workspace f={f} tab={tab} />;
 }
 
-/** Undo/redo over whole-formulation snapshots (in memory, per open workspace). */
+/** Undo/redo of recipe edits (in memory, per open workspace). Lab records and saved versions are never rolled back. */
 function useUndo(f: Formulation, update: (f: Formulation) => void) {
   const past = useRef<Formulation[]>([]);
   const future = useRef<Formulation[]>([]);
@@ -60,14 +60,14 @@ function useUndo(f: Formulation, update: (f: Formulation) => void) {
     const p = past.current.pop();
     if (!p) return;
     future.current.push(cur.current);
-    update(p);
+    update(withCurrentRecords(p, cur.current));
     bump((x) => x + 1);
   }, [update]);
   const redo = useCallback(() => {
     const n = future.current.pop();
     if (!n) return;
     past.current.push(cur.current);
-    update(n);
+    update(withCurrentRecords(n, cur.current));
     bump((x) => x + 1);
   }, [update]);
   return { apply, undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };

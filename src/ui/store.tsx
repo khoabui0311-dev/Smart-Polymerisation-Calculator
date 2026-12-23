@@ -6,6 +6,7 @@ import type { Chemical, CustomGroupDef, Formulation } from '../engine/types';
 import {
   duplicateFormulation,
   databaseIdentityErrors,
+  importFormulationTransaction,
   importMaterialsTransaction,
   loadDatabase,
   saveDatabase,
@@ -107,6 +108,8 @@ interface StoreValue {
   commitVersion: (f: Formulation, note?: string) => void;
   createFormulation: (f: Formulation) => void;
   addFormulations: (fs: Formulation[]) => void;
+  /** Add a formulation file; throws, with nothing changed, unless it is valid and saved. */
+  importFormulation: (f: Formulation) => void;
   duplicate: (id: string) => string | undefined;
   deleteFormulation: (id: string) => void;
   setSettings: (s: Partial<Settings>) => void;
@@ -234,6 +237,11 @@ export function StoreProvider({ children, fileInitial, localInitial }: { childre
     if(workspaceRef.current)return nativeFiles()!.workspaceKeepUndo(serializeWorkspace(data));
     return kv?keepBeforeRestore(kv,data):false;
   };
+  /** Show a database that has already been written. */
+  const publish=(next:Database)=>{
+    if(next===dbRef.current)return;
+    dbRef.current=next;flushSync(()=>{setDb(next);setSaveError(undefined);setSavedAt(nowIso());});
+  };
   const value: StoreValue = {
     db,
     notices,
@@ -248,7 +256,10 @@ export function StoreProvider({ children, fileInitial, localInitial }: { childre
     undoRestore: () => {
       const raw=workspaceRef.current?nativeFiles()!.workspaceReadUndo():null;
       const prev=workspaceRef.current?(raw?{db:parseWorkspace(raw)}:undefined):kv?readBeforeRestore(kv):undefined;
-      if (!prev) return false;
+      if (!prev) {
+        if(!workspaceRef.current&&kv?.getItem(BEFORE_RESTORE_KEY))throw Error('The earlier data are damaged or have duplicate IDs. They were left unchanged and nothing was replaced.');
+        return false;
+      }
       if(!keepUndo(dbRef.current))throw Error('Cannot keep the current database as an undo copy. Export it and free storage or use a file workspace before undoing.');
       const saved=saveCurrent(prev.db);
       if(!saved.ok)throw Error('Undo could not be saved: '+saved.error+'; current database unchanged.');
@@ -265,10 +276,8 @@ export function StoreProvider({ children, fileInitial, localInitial }: { childre
         else lib.unshift(c);
         return { ...d, library: lib };
       }),
-    importMaterials: (materials)=>{
-      const next=importMaterialsTransaction(dbRef.current,materials,saveCurrent);
-      if(next!==dbRef.current){dbRef.current=next;flushSync(()=>{setDb(next);setSaveError(undefined);setSavedAt(nowIso());});}
-    },
+    importMaterials: (materials)=>publish(importMaterialsTransaction(dbRef.current,materials,saveCurrent)),
+    importFormulation: (f)=>publish(importFormulationTransaction(dbRef.current,f,saveCurrent)),
     deleteChemical: (id) => setDb((d) => ({ ...d, library: d.library.filter((c) => c.id !== id) })),
     setCustomGroups: (g) => setDb((d) => ({ ...d, customGroups: g })),
     getFormulation: (id) => db.formulations.find((f) => f.id === id),

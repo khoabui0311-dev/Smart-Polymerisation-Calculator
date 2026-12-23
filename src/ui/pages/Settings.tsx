@@ -2,9 +2,9 @@ import { useRef, useState } from 'react';
 import { WHERE, IS_DESKTOP, APP_VERSION } from '../platform';
 import { nativeFiles } from '../fileWorkspace';
 import { Download, Upload, Plus, Trash2, AlertTriangle } from 'lucide-react';
-import { useStore, exportBackup } from '../store';
+import { useStore, download, exportBackup } from '../store';
 import { BUILTIN_GROUPS } from '../../engine';
-import { emptyDatabase, migrate, validateDatabase, SCHEMA_VERSION } from '../../storage/db';
+import { describeRecovery, emptyDatabase, migrate, planIdentityRecovery, recoveryOriginals, validateDatabase, SCHEMA_VERSION } from '../../storage/db';
 import { Hint, NumberField, PageHeader, TextField } from '../components/ui';
 import { OPTIONAL_COLUMNS } from '../components/FormulationTable';
 
@@ -46,7 +46,14 @@ export function SettingsPage() {
     try {
       const data = JSON.parse(text);
       const v = validateDatabase(data);
-      if (!v.ok) throw new Error(v.error);
+      if (!v.ok) {
+        const plan = planIdentityRecovery(text);
+        if (!plan) throw new Error(v.error);
+        if (!confirm(`This backup has duplicate IDs. Replace the current database with a repaired copy? The backup file is not changed.\n\n${describeRecovery(plan)}`)) return;
+        replaceDatabase(plan.db);
+        setMsg(`Repaired copy of the backup restored (${plan.changes.length} changes, ${plan.setAside.length} recipes left out). Keep the backup file. “Undo restore/reset” below puts the previous data back.`);
+        return;
+      }
       if (!confirm(`Replace the current database (${db.formulations.length} formulations, ${db.library.length} chemicals) with the backup (${v.db.formulations.length} formulations, ${v.db.library.length} chemicals)?`)) return;
       const { kept } = replaceDatabase(migrate(v.db));
       setMsg(kept ? 'Backup restored. The previous data were kept — “Undo restore/reset” below puts them back.' : 'Backup restored. (There was not enough space to keep a copy of the previous data.)');
@@ -58,6 +65,8 @@ export function SettingsPage() {
   const restore = async (file: File) => {
     try { await restoreText(await file.text()); } catch(e){setMsg('Could not read backup: '+String(e));}
   };
+
+  const originals = (() => { try { return recoveryOriginals(window.localStorage); } catch { return []; } })();
 
   const used = (id: string) => db.library.some((c) => c.groups.some((g) => g.group === id)) || db.formulations.some((f) => f.lines.some((l) => l.chemical.groups.some((g) => g.group === id)));
 
@@ -155,6 +164,11 @@ export function SettingsPage() {
               Undo restore/reset
             </button>
           )}
+          {originals.map((o, i) => (
+            <button key={o.key} className="btn" onClick={() => download(`polylab-original-${i + 1}.json`, o.raw, 'application/octet-stream')}>
+              <Download size={15} /> Export original data kept by recovery {i + 1}
+            </button>
+          ))}
           <input
             ref={fileRef}
             type="file"

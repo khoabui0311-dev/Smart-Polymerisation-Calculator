@@ -168,6 +168,7 @@ const syncWorkspace=(channel,fn)=>ipcMain.on(channel,(event,...args)=>{
   try{trusted(event);event.returnValue={ok:true,value:fn(...args)}}catch(e){event.returnValue={ok:false,error:String(e.message||e)}}
 });
 syncWorkspace('polylab:workspace-bootstrap',()=>workspace.bootstrap());
+syncWorkspace('polylab:workspace-read-source',()=>workspace.readSource());
 syncWorkspace('polylab:workspace-activate',(token,data)=>workspace.activate(token,data));
 syncWorkspace('polylab:workspace-save',data=>workspace.save(data));
 syncWorkspace('polylab:workspace-detach',()=>workspace.detach());

@@ -7,6 +7,7 @@ const sync=(channel,...args)=>{
 // Only expose the bridge in the packaged main document, never in about:blank print windows or subframes.
 if(process.isMainFrame && location.href.startsWith('app://polylab/index.html')) contextBridge.exposeInMainWorld('polylabFiles',{
   workspaceBootstrap:()=>sync('polylab:workspace-bootstrap'),
+  workspaceReadSource:()=>sync('polylab:workspace-read-source'),
   workspaceSelect:mode=>ipcRenderer.invoke('polylab:workspace-select',mode),
   workspaceActivate:(token,data)=>sync('polylab:workspace-activate',token,data),
   workspaceSave:data=>sync('polylab:workspace-save',data),

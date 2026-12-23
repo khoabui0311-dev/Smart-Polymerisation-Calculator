@@ -88,27 +88,59 @@ export const databaseSchema = z
   .passthrough();
 export const formulationFileSchema = z.object({ kind: z.literal('polylab-formulation'), formulation: formulationSchema }).passthrough();
 
-/** IDs identify mutable records; chemical snapshots may legitimately reuse a library ID.
- * Reject ambiguous records before migration, never silently merge or deduplicate them. */
-export function databaseIdentityErrors(d:Database):string[]{
-  const errors:string[]=[];
-  const unique=(scope:string,rows:{id:string}[])=>{
-    const seen=new Set<string>();
-    for(const row of rows){
-      if(!row.id.trim()||seen.has(row.id)) {errors.push(scope+': empty or duplicate ID "'+row.id+'".');break;}
-      seen.add(row.id);
-    }
-  };
-  unique('Material library',d.library);
-  unique('Formulations',d.formulations);
-  unique('Custom groups',d.customGroups);
-  for(const f of d.formulations){
-    unique('Recipe '+f.name+' lines',f.lines);
-    unique('Recipe '+f.name+' constraints',f.constraints);
-    unique('Recipe '+f.name+' reactions',f.reactions);
-    if(errors.length>=5)break;
+type Row = Record<string, unknown>;
+type RecipeScope = 'lines' | 'constraints' | 'reactions' | 'actuals' | 'entries' | 'history';
+/** Records and versions are only loosely validated (`any`): look at the objects in them and skip anything else. */
+const rowsOf = (x: unknown): Row[] => (Array.isArray(x) ? x.filter((r) => r !== null && typeof r === 'object') : []);
+
+/** Visit every list with its own identity in a recipe: the live recipe, its saved versions, its lab records and their recipe snapshots. */
+function visitRecipe(recipe: unknown, label: string, visit: (scope: RecipeScope, rows: Row[], label: string) => void): void {
+  if (recipe === null || typeof recipe !== 'object') return;
+  const f = recipe as Row;
+  visit('lines', rowsOf(f.lines), `${label} lines`);
+  visit('constraints', rowsOf(f.constraints), `${label} constraints`);
+  visit('reactions', rowsOf(f.reactions), `${label} reactions`);
+  const actuals = rowsOf(f.actuals);
+  visit('actuals', actuals, `${label} lab records`);
+  for (const r of actuals) {
+    const record = `${label}, lab record ${String(r.sampleId ?? r.id)}`;
+    visit('entries', rowsOf(r.entries), `${record} weighed amounts`);
+    visitRecipe((r.recipe as Row | null | undefined)?.snapshot, `${record}, weighed recipe`, visit);
   }
-  return errors;
+  const history = rowsOf(f.history);
+  visit('history', history, `${label} saved versions`);
+  for (const h of history) visitRecipe(h.snapshot, `${label}, version ${String(h.revision)}`, visit);
+}
+
+/** Entries are identified by their line and saved versions by their number; everything else by `id`. */
+function identityError(scope: RecipeScope | 'id', rows: Row[], label: string): string | undefined {
+  const key = scope === 'entries' ? 'lineId' : scope === 'history' ? 'revision' : 'id';
+  const seen = new Set<unknown>();
+  for (const row of rows) {
+    const id = row[key];
+    if (key !== 'id' && id === undefined) continue;
+    if (seen.has(id) || (key === 'id' && (typeof id !== 'string' || !id.trim()))) return `${label}: empty or duplicate ID "${String(id)}".`;
+    seen.add(id);
+  }
+  return undefined;
+}
+
+/** IDs identify mutable records within their parent; snapshots and other recipes may legitimately reuse them.
+ * Reject ambiguous records before migration, never silently merge or deduplicate them. */
+export function databaseIdentityErrors(d: Database): string[] {
+  const errors: string[] = [];
+  const check = (scope: RecipeScope | 'id', rows: Row[], label: string) => {
+    const e = identityError(scope, rows, label);
+    if (e) errors.push(e);
+  };
+  check('id', rowsOf(d.library), 'Material library');
+  check('id', rowsOf(d.formulations), 'Formulations');
+  check('id', rowsOf(d.customGroups), 'Custom groups');
+  for (const f of d.formulations) {
+    if (errors.length >= 5) break;
+    visitRecipe(f, `Recipe ${f.name}`, check);
+  }
+  return errors.slice(0, 5);
 }
 
 export function validateDatabase(data: unknown): { ok: true; db: Database } | { ok: false; error: string } {
@@ -276,6 +308,17 @@ export function importMaterialsTransaction(db:Database,materials:Chemical[],pers
   return next;
 }
 
+/** Import one formulation file: check it, persist it, and only then publish it. Throws without any change. */
+export function importFormulationTransaction(db: Database, f: Formulation, persist: (next: Database) => { ok: boolean; error?: string }): Database {
+  if (db.formulations.some((x) => x.id === f.id)) throw Error(`a formulation with ID "${f.id}" already exists; nothing was replaced.`);
+  const next = upsertFormulation(db, f);
+  const errors = databaseIdentityErrors(next);
+  if (errors.length) throw Error(errors.join('; '));
+  const saved = persist(next);
+  if (!saved.ok) throw Error(`the formulation could not be saved: ${saved.error}; nothing was imported.`);
+  return next;
+}
+
 /** Save a formulation, creating a revision snapshot of the previous stored version. */
 export function upsertFormulation(db: Database, f: Formulation, note?: string): Database {
   const idx = db.formulations.findIndex((x) => x.id === f.id);
@@ -303,7 +346,13 @@ export function duplicateFormulation(f: Formulation, name?: string): Formulation
 export function restoreRevision(f: Formulation, revision: number): Formulation | undefined {
   const r = f.history.find((h) => h.revision === revision);
   if (!r) return undefined;
-  return { ...structuredClone(r.snapshot), history: f.history, id: f.id };
+  // Lab records are measurements, not part of the recipe version: keep those made since.
+  return { ...structuredClone(r.snapshot), actuals: f.actuals, history: f.history, id: f.id };
+}
+
+/** Undo/redo of a recipe edit: an earlier recipe with the current lab records and saved versions. */
+export function withCurrentRecords(earlier: Formulation, current: Formulation): Formulation {
+  return { ...earlier, actuals: current.actuals, history: current.history, revision: current.revision };
 }
 
 /** Library records changed since a formulation line's snapshot was taken. */
@@ -326,7 +375,7 @@ export const STORAGE_BUDGET_CHARS = 5_000_000;
 /** Approximate storage used by the database, in characters, and as a fraction of the budget. */
 export function storageUsage(kv: KV): { chars: number; fraction: number } {
   try {
-    const chars = (kv.getItem(STORAGE_KEY)?.length ?? 0) + (kv.getItem(BEFORE_RESTORE_KEY)?.length ?? 0);
+    const chars = (kv.getItem(STORAGE_KEY)?.length ?? 0) + (kv.getItem(BEFORE_RESTORE_KEY)?.length ?? 0) + recoveryOriginals(kv).reduce((n, o) => n + o.raw.length, 0);
     return { chars, fraction: chars / STORAGE_BUDGET_CHARS };
   } catch { return {chars:0,fraction:0}; } // access failure is surfaced by saveDatabase, not a render crash
 }
@@ -369,4 +418,138 @@ export function backupReminder(db: Database, now = new Date()): { due: boolean; 
   const ref = s.lastBackupAt ?? db.formulations.reduce((m, f) => (f.createdAt < m ? f.createdAt : m), now.toISOString());
   const old = now.getTime() - new Date(ref).getTime() >= week;
   return { due: old || changed >= 10, changed };
+}
+
+/* ---------------- Recovery from ambiguous IDs ---------------- */
+
+export interface IdentityRecovery {
+  db: Database;
+  /** Records kept under a new ID. */
+  changes: string[];
+  /** Recipes left out of the copy, because including them would mean choosing between conflicting data. */
+  setAside: string[];
+}
+
+/** Keep the ID of one holder and give the others a new one; `renamed` receives each changed row and its old ID. */
+function reissueIds(rows: Row[], keep: 'first' | 'last', renamed: (row: Row, old: string) => void): void {
+  const taken = new Set(rows.map((r) => r.id));
+  const seen = new Set<string>();
+  for (const row of keep === 'last' ? [...rows].reverse() : rows) {
+    const old = typeof row.id === 'string' ? row.id : '';
+    if (old.trim() && !seen.has(old)) {
+      seen.add(old);
+      continue;
+    }
+    let n = 2;
+    while (taken.has(`${old.trim() || 'record'}-recovered-${n}`)) n++;
+    row.id = `${old.trim() || 'record'}-recovered-${n}`;
+    taken.add(row.id);
+    renamed(row, old);
+  }
+}
+
+/**
+ * Prepare (not apply) a usable copy of data refused only because of ambiguous IDs; undefined in every other case.
+ * No record is merged, deleted or reinterpreted. Where nothing else depends on which holder an ID means, all are
+ * kept and the extra ones get a new ID. Where something does (targets → lines, amounts → lines, version numbers),
+ * the whole recipe is set aside and stays only in the preserved original.
+ */
+export function planIdentityRecovery(raw: string): IdentityRecovery | undefined {
+  try {
+    const parsed = databaseSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success) return undefined;
+    const d = structuredClone(parsed.data) as unknown as Database;
+    if (d.schemaVersion > SCHEMA_VERSION || !databaseIdentityErrors(d).length) return undefined;
+    const changes: string[] = [];
+    const setAside: string[] = [];
+    const asRows = (x: unknown) => x as Row[];
+
+    d.formulations = d.formulations.filter((f) => {
+      const conflicts: string[] = [];
+      visitRecipe(f, `Recipe ${f.name}`, (scope, rows, label) => {
+        const e = identityError(scope, rows, label);
+        if (!e) return;
+        if (scope === 'constraints' || scope === 'actuals')
+          reissueIds(rows, 'first', (row, old) => changes.push(`${label}: ${String(row.sampleId ?? 'one entry')} kept with a new ID (was "${old}").`));
+        else conflicts.push(e);
+      });
+      if (conflicts.length) setAside.push(conflicts[0]);
+      return !conflicts.length;
+    });
+
+    // A line's link to an ambiguous library ID is kept only if its own snapshot tells which material is meant.
+    const holders = new Map<string, Chemical[]>();
+    for (const c of d.library) holders.set(c.id, [...(holders.get(c.id) ?? []), c]);
+    reissueIds(asRows(d.library), 'first', (row, old) => changes.push(`Material library: ${String(row.name)} kept with a new ID (was "${old}").`));
+    let unlinked = 0;
+    const relink = (rows: Row[]) => {
+      for (const line of rows) {
+        const candidates = holders.get(line.libraryId as string);
+        if (!candidates || candidates.length < 2) continue;
+        const named = candidates.filter((c) => c.name === (line.chemical as Chemical | undefined)?.name);
+        if (named.length === 1) line.libraryId = named[0].id;
+        else {
+          delete line.libraryId;
+          unlinked++;
+        }
+      }
+    };
+    for (const f of d.formulations) visitRecipe(f, '', (scope, rows) => scope === 'lines' && relink(rows));
+    if (unlinked) changes.push(`${unlinked} recipe lines (saved versions and lab records included) keep their own material data but lose the link to the library, because it was ambiguous.`);
+
+    reissueIds(asRows(d.formulations), 'first', (row, old) => {
+      const derived = d.formulations.filter((f) => f.parentId === old).length;
+      changes.push(`Formulations: ${String(row.name)} kept with a new ID (was "${old}").${derived ? ` ${derived} derived formulations stay with the first one.` : ''}`);
+    });
+    // The group registry resolves an ID to its last definition: that one keeps the ID.
+    reissueIds(asRows(d.customGroups), 'last', (row, old) => changes.push(`Custom groups: ${String(row.name)} kept with a new ID (was "${old}").`));
+
+    const v = validateDatabase(d);
+    return v.ok ? { db: v.db, changes, setAside } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** What the person agrees to before a recovered copy is used. */
+export function describeRecovery(p: IdentityRecovery): string {
+  const list = (xs: string[]) => xs.slice(0, 8).map((x) => `• ${x}`).join('\n') + (xs.length > 8 ? `\n• … and ${xs.length - 8} more` : '');
+  return [
+    `The copy has ${p.db.formulations.length} formulations and ${p.db.library.length} materials.`,
+    p.changes.length ? `Kept with a new ID (${p.changes.length}):\n${list(p.changes)}` : '',
+    p.setAside.length ? `NOT in the copy, because the program cannot know which entry is right (${p.setAside.length}); they stay in the original data:\n${list(p.setAside)}` : '',
+  ].filter(Boolean).join('\n\n');
+}
+
+/** Exact source text kept by earlier recoveries, oldest first. */
+export function recoveryOriginals(kv: KV): { key: string; raw: string }[] {
+  const out: { key: string; raw: string }[] = [];
+  for (let n = 1; ; n++) {
+    const key = `${STORAGE_KEY}.recovery-original-${n}`;
+    const raw = kv.getItem(key);
+    if (raw === null) return out;
+    out.push({ key, raw });
+  }
+}
+
+/** Replace refused local data by its recovered copy, after a byte-identical copy of the source is stored under its own key. */
+export function recoverLocalDatabase(kv: KV, raw: string, db: Database): { originalKey: string } {
+  if (kv.getItem(STORAGE_KEY) !== raw) throw Error('The stored data changed since this page was opened. Reload and try again; nothing was changed.');
+  const originalKey = `${STORAGE_KEY}.recovery-original-${recoveryOriginals(kv).length + 1}`;
+  const discard = () => kv.removeItem(originalKey); // only our own new copy; the source is still in place
+  try {
+    kv.setItem(originalKey, raw);
+  } catch (e) {
+    throw Error(`There is not enough storage to keep the original next to the copy (${String(e)}). Nothing was changed. Export the original data first.`);
+  }
+  if (kv.getItem(originalKey) !== raw) {
+    discard();
+    throw Error('The original could not be preserved exactly. Nothing was changed.');
+  }
+  const saved = saveDatabase(kv, db);
+  if (!saved.ok) {
+    discard();
+    throw Error(`The copy could not be saved (${saved.error}). Nothing was changed.`);
+  }
+  return { originalKey };
 }

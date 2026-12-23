@@ -181,6 +181,16 @@ export function recipeChangedSince(f: Formulation, rec: ActualRecord): boolean {
   return pick(f) !== pick(rec.recipe.snapshot);
 }
 
+/**
+ * Edit one lab record. A finalized record changes only by reopening it, and an ID that does not name exactly
+ * one record changes nothing, so an edit can never reach a record other than the one shown.
+ */
+export function updateActualRecord(actuals: ActualRecord[], id: string, change: Partial<ActualRecord>): ActualRecord[] {
+  const matches = actuals.filter((a) => a.id === id);
+  if (matches.length !== 1 || (matches[0].status === 'final' && change.status !== 'draft')) return actuals;
+  return actuals.map((a) => (a.id === id ? { ...a, ...change } : a));
+}
+
 /** Weighing summary: completion and acceptance are separate. */
 export function weighingSummary(targets: number[], actual: (number | undefined)[], tolerancePct: number) {
   const n = targets.length;
