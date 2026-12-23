@@ -98,6 +98,34 @@ const scenarios = {
     assert.deepEqual(targets, [0, 24.6849, 40.1402]);
     return s;
   },
+  'R2-1: 66.7 wt%, 33.3 wt%, 100 g and then 0 g typed into the table is ready, not conflicting': async () => {
+    const db = clone(base);
+    const f = db.formulations[0];
+    f.lines = ['A', 'B', 'C'].map((name, i) => ({ id: `l${i}`, role: 'additive', chemical: { ...clone(f0.lines[0].chemical), id: `m${i}`, name: `Material ${name}`, abbreviation: name, groups: [] } }));
+    f.constraints = [];
+    f.reactions = [{ ...f.reactions[0], config: { modelId: 'none' } }];
+    f.resinLineIds = undefined;
+    const s = await open({ [KEY]: raw(db) });
+    await s.page.evaluate(() => sessionStorage.setItem('polylab.recipe.view', 'spreadsheet'));
+    await s.page.goto(APP + recipePage);
+    const type = async (id, v) => {
+      await s.page.locator(`[data-cell="${id}"]`).click();
+      await s.page.keyboard.type(v);
+      await s.page.keyboard.press('Enter');
+    };
+    await type('2:wt', '66.7');
+    await type('1:wt', '33.3');
+    await type('total:mass', '100');
+    await s.page.getByText('Ready to weigh.').waitFor();
+    await type('0:mass', '0');
+    await saved(s.page, "f.constraints.length === 4");
+    await s.page.getByText('Ready to weigh.').waitFor();
+    assert.equal(await s.page.getByText(/Conflicting/).count(), 0);
+    await s.page.goto(APP + weigh);
+    await s.page.locator('.weigh-cell-target').first().waitFor();
+    assert.deepEqual((await s.page.locator('.weigh-cell-target').allInnerTexts()).map(Number), [0, 33.3, 66.7]);
+    return s;
+  },
   'duplicate lab-record ID: editing is blocked before a finalized record can change': async () => {
     const source = raw(withRecords(record('same', { sampleId: 'Draft sample' }), final('same', { sampleId: 'Final sample' })));
     const s = await open({ [KEY]: source, [UNDO]: raw(base) }, weigh);

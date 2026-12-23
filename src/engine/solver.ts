@@ -363,75 +363,6 @@ export function solveFormulation(f: Formulation): SolveResult {
   );
   dof.independent = sys.rank;
 
-  for (const o of sys.rows) {
-    if (o.status === 'redundant') {
-      const others = o.involved.filter((i) => i !== o.index).map((i) => `"${descr(rows[i].constraintId)}"`);
-      diagnostics.push({
-        severity: 'warning',
-        code: 'redundant',
-        message: `"${descr(rows[o.index].constraintId)}" is redundant: it is already implied by ${others.join(' and ') || 'the other constraints'}. Remove it or it may become contradictory when values change.`,
-        constraintIds: o.involved.map((i) => rows[i].constraintId),
-      });
-    } else if (o.status === 'contradictory') {
-      const ids = o.involved.map((i) => rows[i].constraintId);
-      diagnostics.push({
-        severity: 'error',
-        code: 'contradictory',
-        message: `Contradictory constraints: ${ids.map((id) => `"${descr(id)}"`).join(', ')} cannot all be satisfied. Remove or change one of them.`,
-        constraintIds: ids,
-      });
-    }
-  }
-
-  const hasErrors = () => diagnostics.some((d) => d.severity === 'error');
-
-  if (!sys.consistent) {
-    return { status: 'contradictory', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
-  }
-  if (sys.rank < n) {
-    const undetermined = sys.undeterminedColumns.map(name);
-    const missing = n - sys.rank;
-    const hasScale = rows.some((r) => r.rhs !== 0);
-    diagnostics.push({
-      severity: hasErrors() ? 'warning' : 'info',
-      code: 'underdetermined',
-      message:
-        `Insufficient information: ${missing} more independent constraint${missing > 1 ? 's are' : ' is'} needed. ` +
-        `Not yet determined: ${undetermined.join(', ')}.` +
-        (hasScale ? '' : ' No batch size is defined yet (e.g. total mass or a fixed amount of one component).'),
-      lineIds: sys.undeterminedColumns.map((j) => coefs[j].lineId),
-    });
-    return { status: hasErrors() ? 'invalid' : 'underdetermined', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
-  }
-  if (hasErrors()) {
-    return { status: 'invalid', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
-  }
-  let x = sys.solution!;
-  if (x.some(v => !Number.isFinite(v))) {
-    diagnostics.push({severity:'error', code:'nonfinite-solution', message:'The solver did not produce finite masses. Check the scale and conditioning of the constraints.'});
-    return { status: 'invalid', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
-  }
-  if (rows.every((r) => r.rhs === 0)) {
-    diagnostics.push({
-      severity: 'error',
-      code: 'no-scale',
-      message: 'All constraints are ratios: the only solution is an empty formulation. Add a batch size or a fixed amount.',
-    });
-    return { status: 'invalid', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
-  }
-  const scaleRef = Math.max(...x.map(Math.abs));
-  const negative = x.map((v, j) => [v, j] as const).filter(([v]) => v < -1e-9 * scaleRef);
-  if (negative.length) {
-    diagnostics.push({
-      severity: 'error',
-      code: 'negative-amount',
-      message:
-        `Physically impossible formulation: ${negative.map(([v, j]) => `${name(j)} would need ${v.toPrecision(4)} g`).join('; ')}. ` +
-        'Typically the specified fractions add up to more than 100 % of their basis, or a ratio conflicts with a fixed amount.',
-      lineIds: negative.map(([, j]) => coefs[j].lineId),
-    });
-    return { status: 'impossible', masses: x, diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
-  }
   // Original rows as numerator − k·denominator (value constraints have no denominator).
   const terms: RowTerms[] = rows.map((row) => {
     const c = cById.get(row.constraintId)!;
@@ -458,15 +389,95 @@ export function solveFormulation(f: Formulation): SolveResult {
       return !Number.isFinite(residual) || !Number.isFinite(reference) || Math.abs(residual) > tolerance * reference;
     });
   };
-  // R2-1: elimination leaves a zero-forced amount at ~1e-16 of the batch instead of 0, which then fails its own
-  // roundoff-sized certificate. Solve again with those lines eliminated first, so that neither they nor amounts
-  // sharing a row with them carry that roundoff, and adopt the result only if it certifies on every original row.
+  const negativeLines = (solution: number[]) => {
+    const scale = Math.max(...solution.map(Math.abs));
+    return solution.map((v, j) => [v, j] as const).filter(([v]) => v < -1e-9 * scale);
+  };
+  // R2-1: elimination leaves a zero-forced amount at ~1e-16 of the batch instead of 0. That roundoff then looks like
+  // a conflict, either with a redundant target during elimination or with the line's own certificate. So analyse the
+  // rows again with those lines eliminated first. This only adds what the original rows already imply.
   const zero = zeroForcedLines(terms, n);
-  if (zero.some(Boolean)) {
-    const pinned = zero.flatMap((z, j) => (z ? [x.map((_, i) => (i === j ? 1 : 0))] : []));
-    const exact = analyzeLinearSystem([...pinned, ...rows.map((r) => r.coeffs)], [...pinned.map(() => 0), ...rows.map((r) => r.rhs)]).solution?.map((v, j) => (zero[j] ? 0 : v));
-    if (exact && !exact.some((v) => v < -1e-9 * scaleRef) && !uncertified(exact).length) x = exact;
+  const pinned = zero.flatMap((z, j) => (z ? [zero.map((_, i) => (i === j ? 1 : 0))] : []));
+  const withZeros = pinned.length ? analyzeLinearSystem([...pinned, ...rows.map((r) => r.coeffs)], [...pinned.map(() => 0), ...rows.map((r) => r.rhs)]) : undefined;
+  const solved = withZeros?.solution?.map((v, j) => (zero[j] ? 0 : v));
+  const exact = solved?.every(Number.isFinite) ? solved : undefined;
+  // A contradiction is withdrawn only if it disappears with exact zeros and, when the masses are determined, they
+  // satisfy every original row (or are negative, which is reported as impossible below).
+  const onlyRoundoff = !sys.consistent && !!withZeros?.consistent &&
+    (sys.rank < n || (!!exact && (negativeLines(exact).length > 0 || !uncertified(exact).length)));
+  const consistent = sys.consistent || onlyRoundoff;
+
+  for (const o of sys.rows) {
+    if (o.status === 'redundant' || (o.status === 'contradictory' && onlyRoundoff)) {
+      const others = o.involved.filter((i) => i !== o.index).map((i) => `"${descr(rows[i].constraintId)}"`);
+      diagnostics.push({
+        severity: 'warning',
+        code: 'redundant',
+        message: `"${descr(rows[o.index].constraintId)}" is redundant: it is already implied by ${others.join(' and ') || 'the other constraints'}. Remove it or it may become contradictory when values change.`,
+        constraintIds: o.involved.map((i) => rows[i].constraintId),
+      });
+    } else if (o.status === 'contradictory') {
+      const ids = o.involved.map((i) => rows[i].constraintId);
+      diagnostics.push({
+        severity: 'error',
+        code: 'contradictory',
+        message: `Contradictory constraints: ${ids.map((id) => `"${descr(id)}"`).join(', ')} cannot all be satisfied. Remove or change one of them.`,
+        constraintIds: ids,
+      });
+    }
   }
+
+  const hasErrors = () => diagnostics.some((d) => d.severity === 'error');
+
+  if (!consistent) {
+    return { status: 'contradictory', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
+  }
+  if (sys.rank < n) {
+    const undetermined = sys.undeterminedColumns.map(name);
+    const missing = n - sys.rank;
+    const hasScale = rows.some((r) => r.rhs !== 0);
+    diagnostics.push({
+      severity: hasErrors() ? 'warning' : 'info',
+      code: 'underdetermined',
+      message:
+        `Insufficient information: ${missing} more independent constraint${missing > 1 ? 's are' : ' is'} needed. ` +
+        `Not yet determined: ${undetermined.join(', ')}.` +
+        (hasScale ? '' : ' No batch size is defined yet (e.g. total mass or a fixed amount of one component).'),
+      lineIds: sys.undeterminedColumns.map((j) => coefs[j].lineId),
+    });
+    return { status: hasErrors() ? 'invalid' : 'underdetermined', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
+  }
+  if (hasErrors()) {
+    return { status: 'invalid', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
+  }
+  let x = sys.solution ?? exact!; // no plain solution: the contradiction was withdrawn above, which requires `exact`
+  if (x.some(v => !Number.isFinite(v))) {
+    diagnostics.push({severity:'error', code:'nonfinite-solution', message:'The solver did not produce finite masses. Check the scale and conditioning of the constraints.'});
+    return { status: 'invalid', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
+  }
+  if (rows.every((r) => r.rhs === 0)) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'no-scale',
+      message: 'All constraints are ratios: the only solution is an empty formulation. Add a batch size or a fixed amount.',
+    });
+    return { status: 'invalid', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
+  }
+  const scaleRef = Math.max(...x.map(Math.abs));
+  const negative = negativeLines(x);
+  if (negative.length) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'negative-amount',
+      message:
+        `Physically impossible formulation: ${negative.map(([v, j]) => `${name(j)} would need ${v.toPrecision(4)} g`).join('; ')}. ` +
+        'Typically the specified fractions add up to more than 100 % of their basis, or a ratio conflicts with a fixed amount.',
+      lineIds: negative.map(([, j]) => coefs[j].lineId),
+    });
+    return { status: 'impossible', masses: x, diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
+  }
+  // Prefer the masses computed with the zero-forced lines eliminated first (R2-1), if every original row certifies.
+  if (exact && !negativeLines(exact).length && !uncertified(exact).length) x = exact;
   // A linear ratio constraint can be algebraically satisfied by 0 = k × 0.
   // A final-material percentage must have a positive final-mass denominator.
   for (const c of f.constraints) {

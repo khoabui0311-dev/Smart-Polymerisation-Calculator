@@ -180,3 +180,72 @@ describe('R2-1 controls: genuine contradictions, impossible and incomplete recip
     }
   });
 });
+
+describe('R2-1 with a redundant but consistent target (review 7985025051)', () => {
+  /** Lines a, b, c in a physical mixture; `rows` are the targets for them. */
+  const mixture = (rows: (a: string, b: string, c: string) => Constraint[], extra = 0) => {
+    const f = form();
+    const ids = ['a', 'b', 'c', ...Array.from({ length: extra }, (_, i) => `free ${i}`)].map((n) => add(f, chem(n), 'additive').id);
+    f.constraints = rows(ids[0], ids[1], ids[2]);
+    return f;
+  };
+  const statuses = (f: Formulation) => permutations(f.constraints).map((constraints) => calculate({ ...f, constraints }));
+  const expectSolved = (f: Formulation, expected: number[]) => {
+    for (const r of statuses(f)) {
+      expect(r.solve.status).toBe('solved');
+      expect(r.evaluation).toBeDefined();
+      expect(r.solve.degreesOfFreedom.independent).toBe(3);
+      expect(r.solve.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+      expect(r.solve.diagnostics.some((d) => d.code === 'redundant')).toBe(true);
+      expect(r.solve.masses![0]).toBe(0);
+      expected.forEach((e, j) => expect(Math.abs(r.solve.masses![j] - e)).toBeLessThanOrEqual(1e-12 * Math.max(...expected)));
+    }
+  };
+
+  it('100 g, 33.3 wt% and 66.7 wt%, 0 g: solved in all 24 target orders', () => {
+    expectSolved(mixture((a, b, c) => [C.batch('total', 100), C.wtPercent(b, 'total', 33.3), C.wtPercent(c, 'total', 66.7), C.fixedMass(a, 0)]), [0, 33.3, 66.7]);
+  });
+  it('0.3 g, 0.1 g and 0.2 g, 0 g: solved in all 24 target orders', () => {
+    expectSolved(mixture((a, b, c) => [C.batch('total', 0.3), C.fixedMass(b, 0.1), C.fixedMass(c, 0.2), C.fixedMass(a, 0)]), [0, 0.1, 0.2]);
+  });
+
+  // 297 splits of 1, 10 and 25 g into two amounts with two decimals.
+  const splits = [1, 10, 25].flatMap((total) => Array.from({ length: 99 }, (_, i) => {
+    const b = Math.round(total * (i + 1)) / 100;
+    return { total, b, c: Math.round((total - b) * 100) / 100 };
+  }));
+  it('297 two-decimal splits plus a 0 g line: none refused in any order', () => {
+    expect(splits).toHaveLength(297);
+    for (const { total, b: mb, c: mc } of splits)
+      expectSolved(mixture((a, b, c) => [C.batch('total', total), C.fixedMass(b, mb), C.fixedMass(c, mc), C.fixedMass(a, 0)]), [0, mb, mc]);
+  });
+
+  it('a real 1 ppm mismatch in the same recipes is refused in every order', () => {
+    for (const { total, b: mb, c: mc } of splits.filter((_, i) => i % 9 === 0))
+      for (const off of [1 + 1e-6, 1 - 1e-6])
+        for (const r of statuses(mixture((a, b, c) => [C.batch('total', total * off), C.fixedMass(b, mb), C.fixedMass(c, mc), C.fixedMass(a, 0)]))) {
+          expect(r.solve.status).toBe('contradictory');
+          expect(r.solve.masses).toBeUndefined();
+          expect(r.evaluation).toBeUndefined();
+          expect(r.solve.diagnostics.some((d) => d.severity === 'error')).toBe(true);
+        }
+  });
+  it('a positive trace instead of the zero line is refused when the others already fill the batch', () => {
+    for (const trace of [1e-6, 1e-3])
+      for (const r of statuses(mixture((a, b, c) => [C.batch('total', 0.3), C.fixedMass(b, 0.1), C.fixedMass(c, 0.2), C.fixedMass(a, trace)]))) expect(r.solve.status).toBe('contradictory');
+    // and is published exactly when it belongs to the batch
+    for (const r of statuses(mixture((a, b) => [C.batch('total', 0.3), C.fixedMass(b, 0.1), C.fixedMass(a, 1e-6)]))) expect(r.solve.masses![0]).toBeCloseTo(1e-6, 14);
+  });
+  it('0 g against a positive amount of the same line stays contradictory beside a redundant target', () => {
+    for (const trace of [1e-15, 1e-9, 1e-3])
+      for (const r of statuses(mixture((a, b, c) => [C.batch('total', 0.3), C.fixedMass(b, 0.1), C.fixedMass(c, 0.2), C.fixedMass(a, 0), C.fixedMass(a, trace)]))) expect(r.solve.status).toBe('contradictory');
+  });
+  it('an undetermined further line keeps the recipe underdetermined in every order, not contradictory', () => {
+    const f = mixture((a, b, c) => [C.value(C.lines([a, b, c]), 'mass', 0.3), C.fixedMass(b, 0.1), C.fixedMass(c, 0.2), C.fixedMass(a, 0)], 1);
+    for (const r of statuses(f)) {
+      expect(r.solve.status).toBe('underdetermined');
+      expect(r.solve.masses).toBeUndefined();
+      expect(r.solve.degreesOfFreedom.independent).toBe(3);
+    }
+  });
+});

@@ -6,18 +6,25 @@ models, manifest, lockfile and workflows are unchanged.
 
 ## 1. R2-1: zero-forced amount reported as contradictory
 
+The first version (`f89a34d`) applied the zeros only after the consistency verdict, so a recipe with a redundant but
+consistent target was still refused in some orders (review 7985025051). The zeros now come first.
+
 | | |
 |---|---|
-| Cause | An amount forced to 0 came back as ~7e-15 g and failed a residual check scaled by that same 7e-15 g. |
-| Fix | `src/engine/solver.ts`: find zero-forced lines from the signs of the original rows (never from a computed size), eliminate them first, use the result only if **every** original row certifies; otherwise the previous path applies. |
+| Cause | An amount forced to 0 came back as ~7e-15 g. That looked like a conflict, either with a redundant target during elimination or in a residual check scaled by the same 7e-15 g. |
+| Fix | `src/engine/solver.ts`: find zero-forced lines from the signs of the original rows (never from a computed size), and analyse the rows again with them eliminated first. A contradiction is withdrawn only if it disappears with exact zeros and **every** original row certifies (or the masses are negative, reported as impossible). Rank is taken from the original rows, so an underdetermined recipe stays underdetermined. |
 | Unchanged | Certificate tolerance 1e-8, rank, redundancy, negative-amount and underdetermined logic, `linalg.ts`. |
-| Tests | `tests/r2-1-zero-constraint.test.ts`: analytic masses, 3 variants × 6 batch scales × 36 row/column orders; conflict, trace, infeasible, underdetermined and phr controls. |
+| Tests | `tests/r2-1-zero-constraint.test.ts`: analytic masses, 3 variants × 6 batch scales × 36 row/column orders; conflict, trace, infeasible, underdetermined and phr controls. With a redundant target: 100 g / 33.3 wt% / 66.7 wt% / 0 g, 0.3 / 0.1 / 0.2 / 0 g and 297 two-decimal splits, each in all 24 orders. |
 
 **For reviewer decision.** The audited self-ratio (`DGEBA : DGEBA = 1.629`) is now solved with 0 g in all 36 orders. The
 baseline solved it in 34 of 36 and the audited 7384e5d solved it too. Algebraically `0 = k × 0`; as a quotient it is
 undefined. The app shows a zero-amount warning. Refusing it would be a new rule and is not part of this change.
 
-**Not changed.** Without any zero line, an amount below about 3e-9 of the batch (1e-6 g in 333 g) is still refused in some
+**Not changed: redundant rows without a zero.** An overdetermined recipe can still be refused because of roundoff in
+`linalg.ts`, with or without a zero line. In 60,000 random recipes every remaining refusal also occurred with the zero
+lines removed. It fails closed and is outside this change.
+
+**Not changed: traces.** Without any zero line, an amount below about 3e-9 of the batch (1e-6 g in 333 g) is still refused in some
 row orders (2 of 36 there, 4 of 36 from 3.3 kg). It fails closed and is the same on the baseline.
 
 ## 2. Ambiguous IDs and finalized records
@@ -45,6 +52,9 @@ row orders (2 of 36 there, 4 of 36 from 3.3 kg). It fails closed and is the same
 - The preserved original keeps using browser storage; there is no button to delete it.
 - One ambiguous old snapshot sets the whole recipe aside.
 - A browser undo copy with ambiguous IDs is refused with a message, but the next restore or reset replaces it, as before.
+- Records finalized before this change without a recipe snapshot still follow later recipe edits. Only records finalized from now on are protected.
+- A finalized record can still be deleted, after a confirmation that names it as finalized.
+- Two tabs open at once were not tested.
 - CSV import still skips repeated IDs with a note (D3 left this policy to the owner).
 - "Record details" has form fields without accessible labels, as on the baseline. Not changed here.
 
@@ -53,6 +63,6 @@ row orders (2 of 36 there, 4 of 36 from 3.3 kg). It fails closed and is the same
 ```
 npm ci && npm run typecheck && npm test && npm run build
 npm run e2e && npm run e2e:walkthroughs && npm run e2e:human
-node e2e/data-integrity.e2e.mjs            # E2E_DIST=<build of 518a263> shows the baseline: 0 of 10
+node e2e/data-integrity.e2e.mjs            # E2E_DIST=<build of 518a263> shows the baseline
 npm run desktop:dir && xvfb-run -a npm run e2e:desktop
 ```
