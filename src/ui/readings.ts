@@ -3,6 +3,8 @@
  * guess: its text is kept beside the saved reading, marked as not saved, until it is corrected or discarded.
  * The kept text belongs to the browser session (it survives a reload or a change of tab), not to the database.
  */
+import type { ActualLineEntry, FormulationLine } from '../engine/types';
+
 const KEY = 'polylab.weigh.unsaved';
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
 
@@ -46,6 +48,18 @@ export function withUnsaved(u: Unsaved, record: string, input: string, text: str
   const { [record]: __, ...others } = u;
   return Object.keys(next).length ? { ...others, [record]: next } : others;
 }
+
+/**
+ * The unsaved texts that have a field in the record: a material that was removed, or is no longer a stock solution, has
+ * none. This is the only rule for "not saved": what is marked, what the message names and what stops finalizing.
+ */
+export function shownUnsaved(texts: Record<string, string> | undefined, lines: Pick<FormulationLine, 'id' | 'stock'>[]): Record<string, string> {
+  const fields = new Set(lines.flatMap((l) => ['table', 'mass', 'volume', ...(l.stock ? ['stock'] : [])].map((kind) => `${kind}:${l.id}`)));
+  return Object.fromEntries(Object.entries(texts ?? {}).filter(([input]) => fields.has(input)));
+}
+
+/** What a record holds for materials that are no longer in its recipe (records from before recipe snapshots only). */
+export const removedEntries = (entries: ActualLineEntry[], lines: { id: string }[]) => entries.filter((e) => !lines.some((l) => l.id === e.lineId));
 
 /**
  * A pasted column of masses (g), one line per material. A blank line leaves its material unchanged.

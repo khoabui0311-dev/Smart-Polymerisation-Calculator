@@ -83,6 +83,13 @@ const newer = (db) => {
   Object.assign(c, { purity: 95, lot: 'B-7', supplier: 'Synthetic Supplier', revision: c.revision + 1 });
   return db;
 };
+/** Remove DBU in the Recipe tab, the way a user does. */
+const removeDBU = async (s) => {
+  await s.page.getByRole('tab', { name: /^Recipe/ }).click();
+  await s.page.getByRole('row', { name: /DBU/ }).first().getByRole('button', { name: /^Actions for/ }).click();
+  await s.page.getByRole('menuitem', { name: 'Remove' }).click();
+  await s.until('f.lines.length === 2');
+};
 const weigh = `#/workspace/${encodeURIComponent(f0.id)}/weigh`;
 const recipePage = `#/workspace/${encodeURIComponent(f0.id)}`;
 
@@ -248,6 +255,105 @@ Object.assign(scenarios, {
     await s.input(0).press('Enter');
     assert.match(await row.innerText(), /IPDA[^]*Planned: lot unknown · supplier unknown/);
     assert.match(await row.innerText(), /see record notes/);
+    return s;
+  },
+  'refused reading of a material that is then removed: the rest can be weighed and finalized, by mouse and keyboard': async () => {
+    let s;
+    for (const press of [(b) => b.click(), async (b) => (await b.focus(), await s.page.keyboard.press('Enter'))]) {
+      s = await open(clone(base), weigh);
+      await s.input(2).fill('-5');
+      await s.input(2).press('Tab');
+      await s.alert.waitFor();
+      await removeDBU(s);
+      await s.page.getByRole('tab', { name: /^Weigh/ }).click();
+      assert.equal(await s.alert.count(), 0);
+      for (const i of [0, 1]) {
+        await s.input(i).fill(String(T[i]));
+        await s.input(i).press('Enter');
+      }
+      await s.page.getByText('All 2 materials weighed, all within ±1 %.').waitFor();
+      await press(s.finalize);
+      await s.until("f.actuals[0]?.status === 'final'");
+      assert.deepEqual([await s.mass(0), await s.mass(1)], [10, 2.2512]);
+    }
+    return s;
+  },
+  'undoing that removal brings the refused reading back, marked': async () => {
+    const s = await open(clone(base), weigh);
+    await s.input(2).fill('-5');
+    await s.input(2).press('Tab');
+    await removeDBU(s);
+    await s.page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await s.until('f.lines.length === 3');
+    await s.page.getByRole('tab', { name: /^Weigh/ }).click();
+    await s.alert.waitFor();
+    assert.equal(await s.input(2).inputValue(), '-5');
+    return s;
+  },
+  'record with its own recipe: removing the material from the recipe changes nothing, its refused reading still blocks in view': async () => {
+    const s = await open(weighed(), weigh);
+    await s.input(2).fill('-5');
+    await s.input(2).press('Tab');
+    await s.alert.waitFor();
+    await removeDBU(s);
+    await s.page.getByRole('tab', { name: /^Weigh/ }).click();
+    await s.alert.waitFor();
+    assert.equal(await s.finalize.count(), 0);
+    await s.page.getByRole('button', { name: 'Go to the reading' }).click();
+    assert.ok(await s.input(2).evaluate((e) => e === document.activeElement));
+    await s.page.keyboard.press('Escape');
+    await s.finalize.click();
+    await s.until("f.actuals[0].status === 'final'");
+    assert.deepEqual((await s.rec()).entries.map((e) => e.mass), T);
+    return s;
+  },
+  'record without its own recipe: a removed material neither blocks unseen nor loses its recorded mass': async () => {
+    const db = weighed();
+    delete db.formulations[0].actuals[0].recipe;
+    const s = await open(db, weigh);
+    const dbu = async () => (await s.rec()).entries.find((e) => e.lineId === f0.lines[2].id)?.mass;
+    await s.input(2).fill('-5');
+    await s.input(2).press('Tab');
+    await s.alert.waitFor();
+    await removeDBU(s);
+    await s.page.getByRole('tab', { name: /^Weigh/ }).click();
+    await s.input(0).fill('10.02');
+    await s.input(0).press('Enter');
+    await s.until('f.actuals[0].entries.some((e) => e.mass === 10.02)');
+    assert.equal(await dbu(), 0.1, 'a corrected reading dropped the mass of the removed material');
+    await s.page.getByText('Record details and results').click();
+    await s.page.evaluate(() => navigator.clipboard.writeText('10.01\n2.25'));
+    await s.page.getByRole('button', { name: 'Paste masses column' }).click();
+    await s.until('f.actuals[0].entries.some((e) => e.mass === 10.01)');
+    assert.equal(await dbu(), 0.1, 'pasting dropped the mass of the removed material');
+    await s.page.locator('[data-removed-readings]').getByText(/0\.1000 g/).waitFor();
+    await axe(s.page, 'mass of a removed material');
+    await s.finalize.click();
+    await s.until("f.actuals[0].status === 'final'");
+    assert.equal(await dbu(), 0.1);
+    return s;
+  },
+  'refused stock concentration: once the material is no longer a stock solution, it does not block unseen': async () => {
+    const db = weighed();
+    delete db.formulations[0].actuals[0].recipe;
+    db.formulations[0].lines[2].stock = { basis: 'wt_percent', value: 50 };
+    db.formulations[0].actuals[0].entries[2].mass = 0.2;
+    const s = await open(db, weigh);
+    await s.page.getByText('Record details and results').click();
+    const c = s.page.locator('fieldset table tbody tr').nth(2).locator('input').nth(2);
+    await c.fill('-1');
+    await c.press('Tab');
+    await s.page.locator('[data-unsaved-reading]').waitFor();
+    assert.equal(await s.finalize.count(), 0);
+    await s.page.getByRole('tab', { name: /^Recipe/ }).click();
+    await s.page.getByRole('button', { name: /^DBU/ }).first().click();
+    await s.page.getByRole('checkbox', { name: 'Dispensed as a stock solution' }).uncheck();
+    await s.page.getByRole('button', { name: 'Done' }).click();
+    await s.page.getByRole('tab', { name: /^Weigh/ }).click();
+    await s.input(2).fill('0.1');
+    await s.input(2).press('Enter');
+    await s.finalize.click();
+    await s.until("f.actuals[0].status === 'final'");
     return s;
   },
   'newer library values: old → new first, pinned by default, applied only to chosen materials, one undo': async () => {

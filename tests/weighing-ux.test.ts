@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadUnsaved, parseMassColumn, parseReading, storeUnsaved, withUnsaved } from '../src/ui/readings';
+import { loadUnsaved, parseMassColumn, parseReading, removedEntries, shownUnsaved, storeUnsaved, withUnsaved } from '../src/ui/readings';
 import { chemicalChanges } from '../src/ui/chemicalDiff';
 import { assumptions, checkedLineIds, friendlyStatus, inputChecks } from '../src/ui/friendly';
 import { statusWord } from '../src/ui/pages/Home';
@@ -30,6 +30,16 @@ describe('bench readings', () => {
       expect(loadUnsaved()).toEqual({ r1: { 'table:a': '-5' }, r2: { 'table:a': 'x' } });
       expect(withUnsaved(u, 'r1', 'table:a', undefined)).toEqual({ r2: { 'table:a': 'x' } });
     });
+    it('count only while their field exists: not for a removed material, nor for a stock that no longer is one', () => {
+      const texts = { 'table:a': '-5', 'mass:b': 'x', 'volume:b': '-1', 'stock:b': '-2', 'table:gone': 'y' };
+      const stock = { basis: 'wt_percent' as const, value: 50 };
+      expect(shownUnsaved(texts, [{ id: 'a' }, { id: 'b', stock }])).toEqual({ 'table:a': '-5', 'mass:b': 'x', 'volume:b': '-1', 'stock:b': '-2' });
+      expect(shownUnsaved(texts, [{ id: 'b' }])).toEqual({ 'mass:b': 'x', 'volume:b': '-1' });
+      expect(shownUnsaved({ 'table:gone': 'y' }, [{ id: 'a' }])).toEqual({});
+      expect(shownUnsaved(undefined, [{ id: 'a' }])).toEqual({});
+    });
+    it('entries of removed materials are found, and only those', () =>
+      expect(removedEntries([{ lineId: 'a', mass: 1 }, { lineId: 'gone', mass: 0.1 }], [{ id: 'a' }])).toEqual([{ lineId: 'gone', mass: 0.1 }]));
     it.each(['{', '[]', 'null', '3'])('damaged session data %s is ignored', (s) => {
       mem.set('polylab.weigh.unsaved', s);
       expect(loadUnsaved()).toEqual({});

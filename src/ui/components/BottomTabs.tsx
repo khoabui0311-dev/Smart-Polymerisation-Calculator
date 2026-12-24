@@ -11,7 +11,7 @@ import { recipeHTML } from '../../io/export';
 import { uid, nowIso } from '../../engine';
 import { Empty, Hint, TextField } from './ui';
 import { ReadingInput } from './ReadingInput';
-import { parseMassColumn } from '../readings';
+import { parseMassColumn, removedEntries } from '../readings';
 import { ResultList } from './Results';
 import type { groupRegistry } from '../../engine';
 import { openPrint } from '../store';
@@ -327,10 +327,13 @@ export function ActualTab({
     const column = parseMassColumn(text, basisF.lines.map((l) => l.chemical.abbreviation || l.chemical.name));
     if (!column.ok) return setPasteResult({ ok: false, text: `Nothing was pasted. ${column.reason}` });
     setRec({
-      entries: basisF.lines.map((l, i) => {
-        const old = rec.entries.find((e) => e.lineId === l.id);
-        return { ...old, lineId: l.id, mass: column.values[i] ?? old?.mass };
-      }),
+      entries: [
+        ...basisF.lines.map((l, i) => {
+          const old = rec.entries.find((e) => e.lineId === l.id);
+          return { ...old, lineId: l.id, mass: column.values[i] ?? old?.mass };
+        }),
+        ...removedEntries(rec.entries, basisF.lines),
+      ],
     });
     const n = column.values.filter((v) => v !== undefined).length;
     setPasteResult({ ok: true, text: `Pasted ${n} mass${n === 1 ? '' : 'es'} (g).` });

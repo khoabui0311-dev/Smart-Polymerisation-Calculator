@@ -14,7 +14,7 @@ import { actualMasses, formulationWithActualStocks, recipeChangedSince, recipeSn
 import { useStore } from '../store';
 import { canon } from '../chemicalDiff';
 import { inputChecks } from '../friendly';
-import { loadUnsaved, storeUnsaved, withUnsaved } from '../readings';
+import { loadUnsaved, removedEntries, shownUnsaved, storeUnsaved, withUnsaved } from '../readings';
 import { ActualTab } from './BottomTabs';
 import { ReadingInput } from './ReadingInput';
 
@@ -50,7 +50,7 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
   const checks = useMemo(() => inputChecks(basisF, basisRes), [basisF, basisRes]);
   const newKey = `new:${f.id}`;
   const recKey = rec?.id ?? newKey;
-  const unsaved = final ? {} : (unsavedAll[recKey] ?? {});
+  const unsaved = final ? {} : shownUnsaved(unsavedAll[recKey], basisF.lines);
   const setUnsaved = (input: string, text: string | undefined) => keepUnsaved(withUnsaved(unsavedRef.current, recKey, input, text));
   /** Materials with a reading that is on screen but not in the record. */
   const pending = basisF.lines.map((l) => Object.keys(unsaved).some((k) => k.slice(k.indexOf(':') + 1) === l.id));
@@ -95,7 +95,7 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
       const e = r.entries.find((x) => x.lineId === l.id) ?? { lineId: l.id };
       return l.id === lineId ? { ...e, mass: grams } : e;
     });
-    save({ ...base, actuals: updateActualRecord(base.actuals, r.id, { entries }) });
+    save({ ...base, actuals: updateActualRecord(base.actuals, r.id, { entries: [...entries, ...removedEntries(r.entries, basisF.lines)] }) });
   };
 
   const am = rec ? actualMasses(basisF, rec, theo) : undefined;
@@ -116,7 +116,7 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
   const lineName = (i: number) => basisF.lines[i].chemical.abbreviation || basisF.lines[i].chemical.name;
 
   const finalize = (withNote?: string) => {
-    if (!rec || Object.keys(unsavedRef.current[rec.id] ?? {}).length) return;
+    if (!rec || Object.keys(shownUnsaved(unsavedRef.current[rec.id], basisF.lines)).length) return;
     // A record from before recipe snapshots gets one now: later recipe edits must not reinterpret what was reviewed.
     setRecord(rec.id, { status: 'final', finalizedAt: nowIso(), tolerancePct: tol, deviationNote: withNote || undefined, recipe: rec.recipe ?? recipeSnapshot(f) });
     setReview(false);
@@ -127,6 +127,7 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
     details.current?.querySelector<HTMLElement>(selector)?.focus();
   };
   const anyPending = pending.some(Boolean);
+  const removed = (rec ? removedEntries(rec.entries, basisF.lines) : []).flatMap((e) => (e.mass !== undefined ? [`${fromBase(e.mass, unit).toFixed(dec)} ${unit}`] : e.volume !== undefined ? [`${e.volume} mL`] : []));
 
   return (
     <div className="weigh-view space-y-4 pt-3">
@@ -308,6 +309,12 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
           </tfoot>
         </table>
       </div>
+
+      {removed.length > 0 && (
+        <p className="text-sm text-slate-600" data-removed-readings>
+          Also kept in this record, for material no longer in the recipe: <span className="num">{removed.join(', ')}</span>. Not included in the total.
+        </p>
+      )}
 
       {/* Actual ratios */}
       {actualAnalysis && !anyPending && (
