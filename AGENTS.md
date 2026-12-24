@@ -17,7 +17,7 @@ PolyLab calculates polymer formulations. It is a local React and TypeScript app,
 
 ## Check and hand over
 
-- Two browser checks depend on the load of the machine. Run them when nothing else runs, and report a failure with its line; do not call it a regression or a pass without `repeat`. `e2e`: failed once at `e2e/workflow.e2e.mjs:216` while other suites were running, then passed 8 of 8. `e2e-human`: passed 4 of 10, fails at `e2e/human.e2e.mjs:156`. The tests are not changed for this.
+- Two browser checks are load-sensitive, and `e2e-human` is occasionally flaky even in isolation. Run them when nothing else runs, and report a failure with its line; do not call it a regression or a pass without `repeat`. `e2e-human` fails at `e2e/human.e2e.mjs:156`, which reads the ratio without waiting for it: passed 4 of 10 in one series, and 6 of 8 in the independent review with no other test suite running. `e2e` failed once at `e2e/workflow.e2e.mjs:216` while other suites were running, then passed 8 of 8. The tests are not changed for this.
 - `node tools/verify.mjs quick` before each commit, `focus` for a change, `numeric` for numbers, `browser` for screens, `full` for a release gate. `list` shows them all. Report the VERDICT line and the commit. INCOMPLETE is not a pass, and a PASS is your self-check, not an independent review.
 - To stop or continue work, use `handoff` and `resume` (a short checkpoint in the PR description). The kpa-verify skill has the details.
 
