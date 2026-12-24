@@ -5,6 +5,7 @@ import type { Formulation, FormulationLine } from '../../engine/types';
 import { getReactionModel } from '../../engine';
 import { Hint, Modal, NumberField, TextField } from './ui';
 import { ChemicalEditor } from '../pages/Library';
+import { LibraryUpdate } from './LibraryUpdate';
 
 export function FormulationSettings({ f, set }: { f: Formulation; set: (p: Partial<Formulation>) => void }) {
   const a = f.analysis;
@@ -106,10 +107,12 @@ export function FormulationSettings({ f, set }: { f: Formulation; set: (p: Parti
   );
 }
 
-export function LineEditor({ f, lineId, setLine, onClose }: { f: Formulation; lineId: string; setLine: (id: string, p: Partial<FormulationLine>) => void; onClose: () => void }) {
+/** `purity`: opened to state the purity, so it goes straight to that field and closes when done. */
+export function LineEditor({ f, lineId, setLine, onClose, purity = false }: { f: Formulation; lineId: string; setLine: (id: string, p: Partial<FormulationLine>) => void; onClose: () => void; purity?: boolean }) {
   const { db } = useStore();
   const l = f.lines.find((x) => x.id === lineId);
-  const [editChem, setEditChem] = useState(false);
+  const [editChem, setEditChem] = useState(purity);
+  const [updating, setUpdating] = useState(false);
   if (!l) return null;
   const lib = db.library.find((c) => c.id === l.libraryId);
   const st = l.stock;
@@ -119,10 +122,24 @@ export function LineEditor({ f, lineId, setLine, onClose }: { f: Formulation; li
       <ChemicalEditor
         chemical={l.chemical}
         title={`Properties used in this formulation: ${l.chemical.name}`}
-        onCancel={() => setEditChem(false)}
+        focusPurity={purity}
+        onCancel={() => (purity ? onClose() : setEditChem(false))}
         onSave={(c) => {
           setLine(l.id, { chemical: { ...c, revision: l.chemical.revision } });
-          setEditChem(false);
+          if (purity) onClose();
+          else setEditChem(false);
+        }}
+      />
+    );
+  if (updating && lib)
+    return (
+      <LibraryUpdate
+        items={[{ line: l, lib }]}
+        records={f.actuals.filter((a) => a.recipe).length}
+        onClose={() => setUpdating(false)}
+        onApply={() => {
+          setLine(l.id, { chemical: structuredClone(lib) });
+          setUpdating(false);
         }}
       />
     );
@@ -135,8 +152,8 @@ export function LineEditor({ f, lineId, setLine, onClose }: { f: Formulation; li
             <Pencil size={14} /> Edit properties (this formulation only)
           </button>
           {lib && (
-            <button className="btn" onClick={() => setLine(l.id, { chemical: structuredClone(lib) })} disabled={lib.revision === l.chemical.revision}>
-              <RefreshCw size={14} /> Update from library {lib.revision === l.chemical.revision ? '(up to date)' : `(rev. ${lib.revision})`}
+            <button className="btn" onClick={() => setUpdating(true)} disabled={lib.revision === l.chemical.revision}>
+              <RefreshCw size={14} /> Update from library {lib.revision === l.chemical.revision ? '(up to date)' : `(rev. ${lib.revision})…`}
             </button>
           )}
         </div>

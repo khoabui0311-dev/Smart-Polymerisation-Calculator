@@ -95,7 +95,7 @@ const newMenu = async () => {
 const openExample = async (title) => {
   const d = await newMenu();
   await d.getByRole('menuitem', { name: new RegExp(title.replace(/[()+]/g, '.')) }).click();
-  await page.getByText('Ready to weigh.').waitFor();
+  await page.getByText('Amounts calculated.').waitFor();
 };
 const quick = async () => {
   await home();
@@ -137,7 +137,7 @@ try {
     await addMaterial('IPDA');
     await typeCell('0:mass', 10);
     await typeCell('1:mass', 2.3);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     const ms = Date.now() - t0;
     assert.equal(await total(), '12.3000');
     assert.equal(await cell('0:wt').inputValue(), '81.30');
@@ -162,7 +162,7 @@ try {
     await addMaterial('DGEBA');
     assert.match(await statusText(), /Add a material for the N–H : epoxide ratio/i);
     await addMaterial('IPDA');
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(await total(), '10.0000');
     await page.screenshot({ path: SHOTS + '02-design-formulation.png', fullPage: true });
   });
@@ -171,13 +171,13 @@ try {
     const ratio = page.getByLabel(/ratio$/).first();
     await ratio.fill('0.9');
     await ratio.press('Enter');
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(await ratio.inputValue(), '0.9');
   });
 
   await step('change batch size by typing a new total (one cell)', async () => {
     await typeCell('total:mass', 20);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(await total(), '20.0000');
   });
 
@@ -186,7 +186,7 @@ try {
     await page.getByText(/cannot (satisfy|all be true)/).first().waitFor();
     await page.screenshot({ path: SHOTS + '03-conflict.png', fullPage: true });
     await page.getByRole('button', { name: 'Undo' }).click();
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(await total(), '20.0000');
   });
 
@@ -196,7 +196,7 @@ try {
     await page.screenshot({ path: SHOTS + '04-missing.png', fullPage: true });
     await page.locator('body').click({ position: { x: 5, y: 600 } });
     await page.keyboard.press('Control+z');
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
   });
 
   await step('fix a calculated amount → redundancy explained, not silently changed', async () => {
@@ -204,14 +204,14 @@ try {
     const s = await statusText();
     assert.ok(/same thing|cannot|Ready/.test(s), s);
     await page.getByRole('button', { name: 'Undo' }).click();
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
   });
 
   await step('add a material without leaving the workspace (library and new custom material)', async () => {
     await addMaterial('DBU');
     await page.getByText(/more quantity or target is needed/i).first().waitFor();
     await typeCell('2:mass', 0.1);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     const add = page.getByRole('combobox', { name: 'Add material' });
     await add.click();
     await add.fill('E2E custom additive');
@@ -220,7 +220,7 @@ try {
     await page.getByText('E2E custom additive').first().waitFor();
     await page.getByText(/more quantity or target is needed/i).first().waitFor();
     await typeCell('3:mass', 0.05);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
   });
 
   await step('Analysis tab (one click): outputs, then traceability on demand', async () => {
@@ -255,7 +255,7 @@ try {
   await step('paste rows from a spreadsheet into a new quick calculation', async () => {
     await quick();
     await pasteInto('[aria-label="Add material"]', 'DGEBA\t10\tg\nIPDA\t2.3\tg\n');
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(await total(), '12.3000');
   });
 
@@ -319,7 +319,7 @@ try {
     const ratio = page.getByLabel(/ratio$/).first();
     await ratio.fill('1.1');
     await ratio.press('Enter');
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     await tab('Weigh');
     await page.getByText(/recipe was edited after this record was started/).waitFor();
     // targets still those of the snapshot (DGEBA 10.0000, ratio 0.9 → IPDA 2.2512)
@@ -408,7 +408,7 @@ try {
   await step('spreadsheet: paste a column of amounts, select cells (Shift+↓) or rows (row numbers) and copy them', async () => {
     await quick();
     await pasteInto('[aria-label="Add material"]', 'DGEBA\t1\tg\nIPDA\t1\tg\nDBU\t1\tg\n');
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     await pasteInto('[data-cell="0:mass"]', '10\n2.5\n0.1\n');
     await page.waitForFunction(() => document.querySelector('[data-cell="total:mass"]')?.value.trim() === '12.6000');
     const copy = () =>

@@ -54,7 +54,10 @@ Old bookmarks (`#/saved`, `#/home`, `#/weigh/…`, `#/screening/…`) still open
 The header stays visible while you scroll: breadcrumb (Workspace › project › series), name, sample ID,
 project, the save state (*All changes saved*), undo / redo, and the actions:
 
-- the **primary action** of the view (in Recipe: **Start weighing**, available once every amount is determined);
+- the **primary action** of the view (in Recipe: **Start weighing**, available once every amount is determined). If the
+  calculation had to assume a material value, *n materials to check before weighing* stands below it: it lists the
+  assumption, opens each input directly (e.g. *Enter purity of IPDA*), or lets you *Weigh with these assumptions*.
+  Nothing is filled in for you;
 - **Duplicate** and **Export** (printable lab recipe, Excel, CSV, JSON);
 - **⋯ More**: *Save version…* (Ctrl+S), *Version history*, *Archive*, *Delete…*.
 
@@ -98,8 +101,9 @@ is applied when you release it, as one undo step. Typing in the field is always 
 
 **The status says what, why and what next.** When something is missing it names it, explains why it is needed
 (e.g. "ratios and percentages describe proportions only; one quantity is needed to fix the actual amounts") and
-offers a button. When everything is determined it says **Ready to weigh.**, confirms that all targets are
-satisfied, and offers *Check the analysis* or *Plan a series*. A solved recipe is consistent arithmetic; it does
+offers a button. When everything is determined it says **Amounts calculated.**, confirms that all targets are
+satisfied, and offers *Check the analysis* or *Plan a series*. **Ready to weigh.** appears only if no material value
+had to be assumed; otherwise the next step is to check those materials. A solved recipe is consistent arithmetic; it does
 **not** predict that the experiment will succeed or that it is safe.
 
 Default columns: Material, Target (when a row has one), Mass, wt % of the total, mmol. The columns button in the
@@ -218,6 +222,15 @@ materials; correct them, or **Review deviations…**: the list of deviations, an
 intentional excess), then *Finalize with these deviations*. A finalized record is read-only (*Reopen for
 correction* if needed).
 
+**A reading that is not a mass of 0 or more** (such as `-5` or `1o.5`) is not saved. It stays in the field, marked *Not
+saved*, also after a reload or a change of tab; *Keep saved …* or Esc brings back the recorded value. The record cannot be
+finalized until it is corrected or discarded. The same holds for the table in *Record details*, and *Paste masses column*
+takes over nothing if one line cannot be read (a blank line leaves its material unchanged).
+
+**Lot and supplier.** The next material shows its planned lot and supplier from the recipe of this record, or *unknown*.
+The lot actually used has no field of its own: *Note it* opens the record notes for it. Assumed values
+(e.g. purity not stated) are named at the top of the tab.
+
 The actual total and the functional-group ratio from the actual amounts are shown. Each record keeps a copy of
 the recipe — targets and material properties — as it was when the record was started. Editing the formulation
 later does not change how old records are evaluated; the Weigh tab says when the recipe has changed since and
@@ -249,7 +262,8 @@ CSV (Excel-compatible, also `;`-separated with decimal commas).
 **Library entry versus the copy in a formulation.** Each formulation keeps its own copy of a material's
 properties. Editing an entry in Materials never changes saved formulations; editing *Properties* from the Recipe
 table (click the material name) changes only that formulation. When a library entry has changed since it was
-added, the Recipe offers *Use the updated library values*. A material that is not in the library can be created
+added, the Recipe offers *Compare with the library…*: it lists each differing property, old → new. The recipe keeps its values
+unless you choose a material there and apply; Ctrl+Z undoes it. A material that is not in the library can be created
 directly from *Add material* (type its name → *Create new material*).
 
 ## 10. Your data and backups

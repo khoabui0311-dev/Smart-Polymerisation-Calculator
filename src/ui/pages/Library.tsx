@@ -237,7 +237,7 @@ const KINDS: { id: ChemicalKind; label: string }[] = [
   { id: 'mixture', label: 'Commercial mixture / dispersion' },
 ];
 
-export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot = false }: { chemical: Chemical; onSave: (c: Chemical) => void; onCancel: () => void; title?: string; requireLot?: boolean }) {
+export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot = false, focusPurity = false }: { chemical: Chemical; onSave: (c: Chemical) => void; onCancel: () => void; title?: string; requireLot?: boolean; focusPurity?: boolean }) {
   const { db } = useStore();
   const [c, setC] = useState<Chemical>(chemical);
   const reg = useMemo(() => groupRegistry(db.customGroups), [db.customGroups]);
@@ -390,7 +390,7 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot =
         </div>
         <div>
           <label className="label">Purity (%)</label>
-          <NumberField value={c.purity} onCommit={(v) => set({ purity: v })} min={0} ariaLabel="Purity" placeholder="unknown" />
+          <NumberField value={c.purity} onCommit={(v) => set({ purity: v })} min={0} ariaLabel="Purity" placeholder="unknown" autoFocus={focusPurity} />
           <Hint>{c.purity === undefined ? "Unknown: calculations using molecular data assume 100% and flag this." : "Purity of non-volatile material. Measured as-supplied EW is not corrected again."}</Hint>
           {c.purity !== undefined && !(c.purity>0 && c.purity<=100) && <p className="text-xs text-red-700">Enter a value greater than 0 and at most 100%.</p>}
         </div>

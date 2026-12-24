@@ -194,7 +194,9 @@ export function friendlyStatus(f: Formulation, res: CalculationResult): Friendly
       return out;
     case 'solved':
       out.tone = 'ok';
-      out.title = 'Ready to weigh.';
+      // The arithmetic is complete. Whether the material data behind it are good enough to weigh is a separate
+      // question: see inputChecks().
+      out.title = 'Amounts calculated.';
       out.detail = 'Every amount is determined, and all your targets and entered quantities are satisfied.';
       out.satisfied = f.constraints.filter((c) => !c.ownerLineId).map((c) => targetInfo(c, f).text);
       {
@@ -314,7 +316,18 @@ export interface Assumption {
   lineIds: string[];
   /** A chemistry warning from the reaction analysis (shown first, highlighted). */
   warn?: boolean;
+  /** A material value that is not stated and was filled in by the calculation. */
+  unstated?: 'purity' | 'molar-mass' | 'other';
 }
+
+/**
+ * What to check before weighing: values of materials in the recipe that nobody stated and the calculation had to
+ * assume. Chemistry warnings and choices made on purpose (e.g. a processing fate) are not in this list.
+ */
+export const inputChecks = (f: Formulation, res: CalculationResult): Assumption[] => assumptions(f, res).filter((a) => a.unstated && a.lineIds.length > 0);
+
+/** The materials concerned, each once. */
+export const checkedLineIds = (checks: Assumption[]): string[] => [...new Set(checks.flatMap((c) => c.lineIds))];
 
 export function assumptions(f: Formulation, res: CalculationResult): Assumption[] {
   const co = res.solve.coefficients;
@@ -329,18 +342,19 @@ export function assumptions(f: Formulation, res: CalculationResult): Assumption[
       out.push({ text: `${name}: ${w}`, lineIds: [], warn: true });
     }
   }
-  // Purity matters only where moles or equivalents are used.
-  const usesMoles = f.reactions.some((r) => getReactionModel(r.config).mechanism !== 'none') || f.constraints.some((c) => JSON.stringify(c).match(/"(moles|eq)"/));
+  // Purity matters only where moles, equivalents or the active mass are used.
+  const usesMoles = f.reactions.some((r) => getReactionModel(r.config).mechanism !== 'none') || f.constraints.some((c) => JSON.stringify(c).match(/"(moles|eq|activeMass)"/));
   const pur = co.filter((c) => c.purityAssumed).map((c) => c.lineId);
   if (usesMoles && pur.length)
     out.push({
       text: `${pur.length === 1 ? `${lineName(f, pur[0])} has` : `${pur.length} materials have`} unspecified purity. Calculations currently assume 100 %.`,
       lineIds: pur,
+      unstated: 'purity',
     });
   const inferred = co.filter((c) => c.molarMassInferred).map((c) => c.lineId);
-  if (inferred.length) out.push({ text: `Molar mass of ${inferred.map((id) => lineName(f, id)).join(', ')} is inferred from functionality × equivalent weight.`, lineIds: inferred });
+  if (inferred.length) out.push({ text: `Molar mass of ${inferred.map((id) => lineName(f, id)).join(', ')} is inferred from functionality × equivalent weight.`, lineIds: inferred, unstated: 'molar-mass' });
   const other = res.diagnostics.filter((d) => d.code === 'line-note' && !/^Purity of/.test(d.message) && !/inferred from functionality/.test(d.message));
-  for (const d of other) out.push({ text: d.message, lineIds: d.lineIds ?? [] });
+  for (const d of other) out.push({ text: d.message, lineIds: d.lineIds ?? [], unstated: /^Processing fate/.test(d.message) ? undefined : 'other' });
   for (const r of f.reactions) {
     const m = getReactionModel(r.config);
     if (m.byproduct && f.lines.length) {

@@ -109,8 +109,10 @@ export function Modal({ title, onClose, children, wide, footer }: { title: strin
   const box = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  // Taken on the first render: a field with autoFocus has the focus before effects run.
+  const opener = useRef(document.activeElement as HTMLElement | null);
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
+    const before = opener.current;
     // Move focus into the dialog unless a field inside already took it (autoFocus).
     if (box.current && !box.current.contains(document.activeElement)) {
       const first = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)].find((el) => el.getAttribute('aria-label') !== 'Close');
@@ -248,7 +250,7 @@ export function Popover({
   useEffect(() => {
     if (!open) return;
     const items = () => [...(panel.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled]), [role="menu"] input, [role="dialog"] input') ?? [])];
-    const frame = requestAnimationFrame(() => items()[0]?.focus({ preventScroll: true }));
+    const frame = requestAnimationFrame(() => (items()[0] ?? panel.current?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true }));
     const down = (e: MouseEvent) => {
       const target = e.target as Node;
       if (!ref.current?.contains(target) && !panel.current?.contains(target)) setOpen(false);

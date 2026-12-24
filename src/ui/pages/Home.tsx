@@ -29,11 +29,14 @@ import { TEMPLATES } from '../../engine/templates';
 import { newFormulation, newLine, calculate, C, getReactionModel, REACTION_MODELS, isPredictive, uid, nowIso } from '../../engine';
 import type { Formulation } from '../../engine/types';
 import { formulationFileSchema } from '../../storage/db';
+import { checkedLineIds, inputChecks } from '../friendly';
 import { MenuItem, Modal, NumberField, Popover } from '../components/ui';
 
-export function statusWord(f: Formulation): { text: string; cls: string } {
-  const s = calculate(f).solve.status;
-  if (s === 'solved') return { text: 'Ready', cls: 'text-emerald-700' };
+/** `toCheck`: materials with values the calculation had to assume (see inputChecks). */
+export function statusWord(f: Formulation): { text: string; cls: string; toCheck?: number } {
+  const res = calculate(f);
+  const s = res.solve.status;
+  if (s === 'solved') return { text: 'Calculated', cls: 'text-emerald-700', toCheck: checkedLineIds(inputChecks(f, res)).length };
   if (s === 'underdetermined' || s === 'empty') return { text: 'Incomplete', cls: 'text-slate-500' };
   return { text: 'Needs attention', cls: 'text-amber-700' };
 }
@@ -246,7 +249,7 @@ export function HomePage() {
     const s = statuses.get(f.id) ?? statusWord(f);
     const open = f.actuals.filter((a) => a.status !== 'final').length;
     if (open) return 'Weighing in progress';
-    if (s.text === 'Ready') return f.actuals.length ? `${f.actuals.length} lab record${f.actuals.length === 1 ? '' : 's'}` : 'Ready to weigh';
+    if (s.text === 'Calculated') return f.actuals.length ? `${f.actuals.length} lab record${f.actuals.length === 1 ? '' : 's'}` : s.toCheck ? `Check ${s.toCheck} material${s.toCheck > 1 ? 's' : ''}, then weigh` : 'Ready to weigh';
     return s.text === 'Incomplete' ? 'Needs more amounts or targets' : 'Needs attention';
   };
 
@@ -356,7 +359,7 @@ export function HomePage() {
                       <span className="w-full break-words text-xs opacity-85">{[f.project, reactionLabel(f), f.sampleId].filter(Boolean).join(' · ')}</span>
                       <span className="mt-auto flex w-full flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-xs">
                         <span className="flex items-center gap-1.5">
-                          <span className={`inline-block h-1.5 w-1.5 rounded-full ${primary ? 'bg-current' : st.text === 'Ready' ? 'bg-emerald-600' : st.text === 'Incomplete' ? 'bg-slate-400' : 'bg-amber-500'}`} />
+                          <span className={`inline-block h-1.5 w-1.5 rounded-full ${primary ? 'bg-current' : st.text === 'Calculated' ? (st.toCheck ? 'bg-amber-500' : 'bg-emerald-600') : st.text === 'Incomplete' ? 'bg-slate-400' : 'bg-amber-500'}`} />
                           {next(f)}
                         </span>
                         <span className="opacity-80">{shortDate(f.updatedAt)}</span>

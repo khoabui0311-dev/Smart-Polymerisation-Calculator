@@ -3,17 +3,22 @@
  * changes the theoretical recipe. Each record keeps a snapshot of the recipe it was weighed from,
  * so later edits to the formulation do not reinterpret it. Completion ("weighed") and acceptance
  * ("within tolerance") are counted separately; a record with deviations outside the tolerance can
- * only be finalized after a review in which the deviations are explicitly kept.
+ * only be finalized after a review in which the deviations are explicitly kept. A record with a reading that
+ * could not be saved (see readings.ts) cannot be finalized.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Circle, Lock, Plus, RotateCcw } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Circle, Lock, Plus, RotateCcw, XCircle } from 'lucide-react';
 import type { ActualRecord, Formulation } from '../../engine/types';
 import { analyzeMasses, calculate, formatSig, fromBase, nowIso, toBase, uid, type CalculationResult } from '../../engine';
 import { actualMasses, formulationWithActualStocks, recipeChangedSince, recipeSnapshot, recordBasis, updateActualRecord, weighingSummary } from '../../engine/series';
 import { useStore } from '../store';
+import { canon } from '../chemicalDiff';
+import { inputChecks } from '../friendly';
+import { loadUnsaved, storeUnsaved, withUnsaved } from '../readings';
 import { ActualTab } from './BottomTabs';
+import { ReadingInput } from './ReadingInput';
 
-export function WeighView({ f, res, save }: { f: Formulation; res: CalculationResult; save: (g: Formulation) => void }) {
+export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res: CalculationResult; save: (g: Formulation) => void; onReviewInput: (lineId: string) => void }) {
   const { db, setSettings } = useStore();
   const [recId, setRecId] = useState<string | undefined>(() => [...f.actuals].reverse().find((a) => a.status !== 'final')?.id ?? f.actuals[f.actuals.length - 1]?.id);
   const [review, setReview] = useState(false);
@@ -21,6 +26,14 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
   const unit: 'mg' | 'g' | 'kg' = db.settings.massUnit === 'auto' ? 'g' : db.settings.massUnit;
   const dec = unit === 'mg' ? Math.max(db.settings.massDecimals - 3, 1) : unit === 'kg' ? db.settings.massDecimals + 3 : db.settings.massDecimals;
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  const details = useRef<HTMLDetailsElement>(null);
+  const [unsavedAll, setUnsavedAll] = useState(loadUnsaved);
+  const unsavedRef = useRef(unsavedAll);
+  const keepUnsaved = (u: typeof unsavedAll) => {
+    unsavedRef.current = u;
+    storeUnsaved(u); // at once: also when the window is closing
+    setUnsavedAll(u);
+  };
 
   const rec = f.actuals.find((a) => a.id === recId);
   const final = rec?.status === 'final';
@@ -29,7 +42,18 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
   const basisF = useMemo(() => (rec ? recordBasis(f, rec) : f), [f, rec]);
   const basisRes = useMemo(() => (basisF === f ? res : calculate(basisF)), [basisF, f, res]);
   const theo = basisRes.solve.masses;
-  const changed = rec ? recipeChangedSince(f, rec) : false;
+  // Loading a saved workspace can change the order of stored keys; that is not an edit of the recipe.
+  const changed = useMemo(() => {
+    const now = (x: Pick<Formulation, 'lines' | 'constraints' | 'reactions'>) => canon([x.lines, x.constraints, x.reactions]);
+    return !!rec?.recipe && recipeChangedSince(f, rec) && now(f) !== now(rec.recipe.snapshot);
+  }, [f, rec]);
+  const checks = useMemo(() => inputChecks(basisF, basisRes), [basisF, basisRes]);
+  const newKey = `new:${f.id}`;
+  const recKey = rec?.id ?? newKey;
+  const unsaved = final ? {} : (unsavedAll[recKey] ?? {});
+  const setUnsaved = (input: string, text: string | undefined) => keepUnsaved(withUnsaved(unsavedRef.current, recKey, input, text));
+  /** Materials with a reading that is on screen but not in the record. */
+  const pending = basisF.lines.map((l) => Object.keys(unsaved).some((k) => k.slice(k.indexOf(':') + 1) === l.id));
 
   useEffect(() => {
     if (!final && !window.matchMedia('(max-width: 639px)').matches) inputs.current.find((el) => el && !el.value)?.focus();
@@ -57,6 +81,8 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
       recipe: recipeSnapshot(f),
     };
     save({ ...f, actuals: [...f.actuals, r] });
+    const { [newKey]: carried, ...others } = unsavedRef.current;
+    if (carried) keepUnsaved({ ...others, [r.id]: carried });
     setRecId(r.id);
     return r;
   };
@@ -90,11 +116,17 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
   const lineName = (i: number) => basisF.lines[i].chemical.abbreviation || basisF.lines[i].chemical.name;
 
   const finalize = (withNote?: string) => {
-    if (!rec) return;
+    if (!rec || Object.keys(unsavedRef.current[rec.id] ?? {}).length) return;
     // A record from before recipe snapshots gets one now: later recipe edits must not reinterpret what was reviewed.
     setRecord(rec.id, { status: 'final', finalizedAt: nowIso(), tolerancePct: tol, deviationNote: withNote || undefined, recipe: rec.recipe ?? recipeSnapshot(f) });
     setReview(false);
   };
+
+  const openDetails = (selector: string) => {
+    if (details.current) details.current.open = true;
+    details.current?.querySelector<HTMLElement>(selector)?.focus();
+  };
+  const anyPending = pending.some(Boolean);
 
   return (
     <div className="weigh-view space-y-4 pt-3">
@@ -138,6 +170,17 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
           %
         </label>
         {rec?.recipe && <span className="text-xs text-slate-500">Targets from the recipe as of {rec.recipe.capturedAt.slice(0, 16).replace('T', ' ')}</span>}
+        {checks.length > 0 && (
+          <span className="text-xs text-amber-900" role="note" data-weigh-assumptions>
+            <AlertTriangle size={13} className="mr-1 inline" aria-hidden />
+            {checks.map((c) => (c.unstated === 'purity' ? `Purity of ${c.lineIds.length === 1 ? '1 material' : `${c.lineIds.length} materials`} not stated, 100 % assumed.` : c.text)).join(' ')}{' '}
+            {!final && (
+              <button className="font-medium underline" onClick={() => onReviewInput(checks[0].lineIds[0])} title={rec ? 'This record keeps its targets; a change applies to a new record' : undefined}>
+                Review
+              </button>
+            )}
+          </span>
+        )}
       </div>
 
       {changed && (
@@ -162,6 +205,11 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
         <div className={`text-sm ${sum.weighed && sum.within < sum.weighed ? 'text-amber-800' : 'text-slate-700'}`}>
           <span className="font-semibold">{sum.within}</span> of {sum.weighed} within ±{tol} %
         </div>
+        {anyPending && (
+          <div className="text-sm font-medium text-red-800">
+            {pending.filter(Boolean).length} not saved
+          </div>
+        )}
         {final && (
           <span className="flex items-center gap-1 text-sm font-medium text-slate-700">
             <Lock size={14} /> Finalized {rec?.finalizedAt?.slice(0, 10)}
@@ -190,10 +238,12 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
               const a = d?.actual;
               const ok = a === undefined ? undefined : !sum.outOfTolerance.includes(i);
               const isNext = !final && i === nextIdx;
+              const notSaved = pending[i];
+              const c = l.chemical;
               return (
                 <tr key={l.id} className={`border-t border-slate-100 transition-colors ${isNext ? 'bg-teal-50/70 shadow-[inset_3px_0_0_var(--color-primary)]' : ''}`} data-next={isNext ? '1' : undefined} aria-current={isNext ? 'step' : undefined}>
                   <td className="weigh-cell-status py-1.5">
-                    {a === undefined ? <Circle size={20} className="text-slate-300" aria-label="not weighed" /> : ok ? <CheckCircle2 size={20} className="text-emerald-600" aria-label="within tolerance" /> : <AlertTriangle size={20} className="text-amber-600" aria-label="outside tolerance" />}
+                    {notSaved ? <XCircle size={20} className="text-red-700" aria-label="reading not saved" /> : a === undefined ? <Circle size={20} className="text-slate-300" aria-label="not weighed" /> : ok ? <CheckCircle2 size={20} className="text-emerald-600" aria-label="within tolerance" /> : <AlertTriangle size={20} className="text-amber-600" aria-label="outside tolerance" />}
                   </td>
                   <td className="weigh-cell-material py-1.5">
                     <div className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
@@ -201,39 +251,46 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
                       {isNext && <span className="rounded bg-teal-700 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white">Next</span>}
                     </div>
                     {l.chemical.abbreviation && <div className="text-xs text-slate-500">{l.chemical.name}</div>}
+                    {(isNext || c.lot || c.supplier) && (
+                      <div className="text-xs text-slate-600" data-planned-lot>
+                        Planned: {c.lot ? `lot ${c.lot}` : 'lot unknown'} · {c.supplier || 'supplier unknown'}
+                      </div>
+                    )}
+                    {isNext && (
+                      <div className="text-xs text-slate-600" data-actual-lot>
+                        Actual: lot and supplier not recorded{rec?.notes ? ', see record notes' : ''}
+                        {rec && (
+                          <>
+                            {' · '}
+                            <button type="button" className="text-teal-800 underline" aria-label="Note it: a different lot was used" title="Note a different lot in the record notes" onClick={() => openDetails('[data-record-notes]')}>
+                              Note it
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
                   </td>
                   <td data-mobile-label={`Target (${unit})`} className={`weigh-cell-target num py-1.5 text-right font-semibold ${isNext ? 'text-[20px] text-slate-900' : ''}`}>{fromBase(theo[i], unit).toFixed(dec)}</td>
                   <td data-mobile-label={`Actual (${unit})`} className="weigh-cell-actual py-1.5 pl-6">
-                    <input
+                    <ReadingInput
                       ref={(el) => {
                         inputs.current[i] = el;
                       }}
+                      key={l.id}
                       className="weigh-actual-input field num h-11 w-44 text-right text-[18px]"
-                      inputMode="decimal"
                       readOnly={final}
-                      aria-label={`Actual mass of ${l.chemical.name} in ${unit}`}
-                      defaultValue={a !== undefined ? String(+fromBase(a, unit).toPrecision(10)) : ''}
-                      key={`${rec?.id}-${l.id}-${a}`}
-                      onBlur={(e) => {
-                        const t = e.target.value.trim().replace(',', '.');
-                        const v = t === '' ? undefined : Number(t);
-                        if (v !== undefined && (!Number.isFinite(v) || v < 0)) return;
-                        const g = v === undefined ? undefined : toBase(v, unit);
-                        if (g !== a) setActual(l.id, g);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          const next = inputs.current[i + 1];
-                          if (next) next.focus();
-                          else e.currentTarget.blur();
-                        }
-                      }}
+                      ariaLabel={`Actual mass of ${l.chemical.name} in ${unit}`}
+                      unit={unit}
+                      value={a !== undefined ? fromBase(a, unit) : undefined}
+                      unsaved={unsaved[`table:${l.id}`]}
+                      onUnsaved={(t) => setUnsaved(`table:${l.id}`, t)}
+                      onCommit={(v) => setActual(l.id, v === undefined ? undefined : toBase(v, unit))}
+                      onNext={inputs.current[i + 1] || i + 1 < basisF.lines.length ? () => inputs.current[i + 1]?.focus() : undefined}
                     />
                   </td>
-                  <td data-mobile-label={`Deviation (${unit})`} className={`weigh-cell-abs num py-1.5 text-right ${ok === false ? 'text-amber-800' : 'text-slate-600'}`}>{d?.abs !== undefined ? `${d.abs >= 0 ? '+' : ''}${fromBase(d.abs, unit).toFixed(dec)}` : ''}</td>
-                  <td data-mobile-label="Deviation (%)" className={`weigh-cell-rel num py-1.5 text-right ${ok === false ? 'font-semibold text-amber-800' : 'text-slate-600'}`}>{d?.rel !== undefined ? `${d.rel >= 0 ? '+' : ''}${(d.rel * 100).toFixed(2)}` : ''}</td>
-                  <td className={`weigh-cell-tolerance py-1.5 pl-4 text-sm ${ok === false ? 'text-amber-800' : 'text-slate-600'}`}>{ok === undefined ? '' : ok ? 'within' : 'outside'}</td>
+                  <td data-mobile-label={`Deviation (${unit})`} className={`weigh-cell-abs num py-1.5 text-right ${ok === false ? 'text-amber-800' : 'text-slate-600'}`}>{!notSaved && d?.abs !== undefined ? `${d.abs >= 0 ? '+' : ''}${fromBase(d.abs, unit).toFixed(dec)}` : ''}</td>
+                  <td data-mobile-label="Deviation (%)" className={`weigh-cell-rel num py-1.5 text-right ${ok === false ? 'font-semibold text-amber-800' : 'text-slate-600'}`}>{!notSaved && d?.rel !== undefined ? `${d.rel >= 0 ? '+' : ''}${(d.rel * 100).toFixed(2)}` : ''}</td>
+                  <td className={`weigh-cell-tolerance py-1.5 pl-4 text-sm ${ok === false ? 'text-amber-800' : 'text-slate-600'}`}>{notSaved ? <span className="text-red-800">not saved</span> : ok === undefined ? '' : ok ? 'within' : 'outside'}</td>
                 </tr>
               );
             })}
@@ -244,8 +301,8 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
               <td className="py-2">Total</td>
               <td data-mobile-label={`Target (${unit})`} className="num py-2 text-right">{fromBase(totalTarget, unit).toFixed(dec)}</td>
               <td data-mobile-label={`Actual (${unit})`} className="num py-2 pl-6">{sum.weighed ? fromBase(totalActual, unit).toFixed(dec) : ''}</td>
-              <td data-mobile-label={`Deviation (${unit})`} className="num py-2 text-right text-slate-600">{sum.complete ? `${totalActual - totalTarget >= 0 ? '+' : ''}${fromBase(totalActual - totalTarget, unit).toFixed(dec)}` : ''}</td>
-              <td data-mobile-label="Deviation (%)" className="num py-2 text-right text-slate-600">{sum.complete && totalTarget > 0 ? `${totalActual >= totalTarget ? '+' : ''}${((100 * (totalActual - totalTarget)) / totalTarget).toFixed(2)}` : ''}</td>
+              <td data-mobile-label={`Deviation (${unit})`} className="num py-2 text-right text-slate-600">{sum.complete && !anyPending ? `${totalActual - totalTarget >= 0 ? '+' : ''}${fromBase(totalActual - totalTarget, unit).toFixed(dec)}` : ''}</td>
+              <td data-mobile-label="Deviation (%)" className="num py-2 text-right text-slate-600">{sum.complete && !anyPending && totalTarget > 0 ? `${totalActual >= totalTarget ? '+' : ''}${((100 * (totalActual - totalTarget)) / totalTarget).toFixed(2)}` : ''}</td>
               <td />
             </tr>
           </tfoot>
@@ -253,7 +310,7 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
       </div>
 
       {/* Actual ratios */}
-      {actualAnalysis && (
+      {actualAnalysis && !anyPending && (
         <div className="text-sm text-slate-700" data-actual-ratios>
           {basisF.reactions.map((r) => {
             const a = actualAnalysis.evaluation.reactions[r.id];
@@ -271,7 +328,24 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
 
       {/* Completion / review / finalize */}
       {!final && !sum.complete && <p className="text-sm text-slate-500">Enter moves to the next material. Values are saved as you go{rec ? ` in record ${rec.sampleId}` : ''}.</p>}
-      {!final && sum.complete && sum.accepted && (
+      {anyPending && (
+        <div className="msg msg-error flex flex-wrap items-center justify-between gap-3" role="status" data-unsaved-summary>
+          <span>
+            Not saved: {basisF.lines.map((_, i) => i).filter((i) => pending[i]).map(lineName).join(', ')}. Correct the marked reading or keep the saved one. The record cannot be finalized before that.
+          </span>
+          <button
+            className="btn"
+            onClick={() => {
+              const i = basisF.lines.findIndex((l) => unsaved[`table:${l.id}`] !== undefined);
+              if (i >= 0) inputs.current[i]?.focus();
+              else openDetails('[aria-invalid="true"]');
+            }}
+          >
+            Go to the reading
+          </button>
+        </div>
+      )}
+      {!final && !anyPending && sum.complete && sum.accepted && (
         <div className="msg msg-ok flex flex-wrap items-center justify-between gap-3" role="status">
           <span>All {sum.total} materials weighed, all within ±{tol} %.</span>
           <button className="btn-primary" onClick={() => finalize()}>
@@ -279,7 +353,7 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
           </button>
         </div>
       )}
-      {!final && sum.complete && !sum.accepted && !review && (
+      {!final && !anyPending && sum.complete && !sum.accepted && !review && (
         <div className="msg msg-warn flex flex-wrap items-center justify-between gap-3" role="status">
           <span>
             All {sum.total} materials weighed, but {sum.outOfTolerance.length} {sum.outOfTolerance.length > 1 ? 'are' : 'is'} outside ±{tol} %: {sum.outOfTolerance.map(lineName).join(', ')}. Correct the amounts, or review and keep the deviations.
@@ -289,7 +363,7 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
           </button>
         </div>
       )}
-      {!final && review && (
+      {!final && !anyPending && review && (
         <div className="panel space-y-3 p-4" role="group" aria-label="Review deviations before finalizing">
           <h2 className="section-title">Review before finalizing</h2>
           <ul className="space-y-1 text-sm">
@@ -332,10 +406,10 @@ export function WeighView({ f, res, save }: { f: Formulation; res: CalculationRe
       )}
 
       {rec && (
-        <details className="border-t border-slate-200 pt-3">
+        <details ref={details} className="border-t border-slate-200 pt-3">
           <summary className="cursor-pointer text-sm font-semibold text-slate-800">Record details and results from the actual amounts</summary>
           <div className="mt-3">
-            <ActualTab f={f} res={res} set={(p) => save({ ...f, ...p })} recId={rec.id} embedded />
+            <ActualTab f={f} res={res} set={(p) => save({ ...f, ...p })} recId={rec.id} embedded unsaved={unsaved} onUnsaved={setUnsaved} />
           </div>
         </details>
       )}

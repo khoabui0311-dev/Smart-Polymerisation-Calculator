@@ -5,6 +5,7 @@ import type { Constraint, Formulation, FormulationLine, ReactionSystem } from '.
 import { calculate, C, formatSig, fromBase, getReactionModel, groupInventory, groupRegistry, isPredictive, newLine, newReactionSystem, REACTION_MODELS, describeConstraint, type CalculationResult } from '../../engine';
 import { formulationJSON, formulationRows, recipeHTML, toCSV, toXLSX } from '../../io/export';
 import { staleLines, withCurrentRecords } from '../../storage/db';
+import { LibraryUpdate } from '../components/LibraryUpdate';
 import { Empty, MenuItem, Modal, NumberField, Popover } from '../components/ui';
 import { ResultList } from '../components/Results';
 import { AdvancedConstraintEditor, LineSpecEditor } from '../components/ConstraintEditors';
@@ -17,7 +18,7 @@ import { TargetsSection } from '../components/Targets';
 import { SeriesView } from '../components/SeriesView';
 import { WeighView } from '../components/WeighView';
 import { Interpretation } from '../components/Interpretation';
-import { assumptions, friendlyStatus, lineName, suggestReactions, type FriendlyStatus, type StatusAction } from '../friendly';
+import { assumptions, checkedLineIds, friendlyStatus, inputChecks, lineName, suggestReactions, type Assumption, type FriendlyStatus, type StatusAction } from '../friendly';
 import type { SpecKind } from '../specs';
 import { rescaleToTotal, rescaleNotice } from '../rescale';
 
@@ -88,9 +89,18 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
   const res = useMemo(() => calculate(f), [f]);
   const status = useMemo(() => friendlyStatus(f, res), [f, res]);
   const assum = useMemo(() => assumptions(f, res), [f, res]);
+  const checks = useMemo(() => (res.solve.status === 'solved' ? inputChecks(f, res) : []), [f, res]);
   const { apply, undo, redo, canUndo, canRedo } = useUndo(f, updateFormulation);
   const [target, setTarget] = useState<{ lineId: string; kind?: SpecKind } | null>(null);
   const [propsLine, setPropsLine] = useState<string | null>(null);
+  const [purityLine, setPurityLine] = useState<string | null>(null);
+  const [updating, setUpdating] = useState(false);
+  /** Open the material at the value that is not stated. */
+  const reviewInput = (lineId: string) => {
+    if (tab !== 'recipe') setTab('recipe');
+    if (checks.some((c) => c.unstated === 'purity' && c.lineIds.includes(lineId))) setPurityLine(lineId);
+    else setPropsLine(lineId);
+  };
   const [advanced, setAdvanced] = useState<{ c?: Constraint } | null>(null);
   const [createName, setCreateName] = useState<string | null>(null);
   const [saveNote, setSaveNote] = useState<string | null>(null);
@@ -281,7 +291,7 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
           </div>
             <div className="recipe-actions flex flex-wrap items-center gap-2">
               {tab === 'recipe' && (
-                <button className="btn-primary" onClick={() => setTab('weigh')} disabled={!solved} title={solved ? 'Go to the Weigh view to record actual amounts' : 'Available when every amount is determined'}>
+                <button className="btn-primary" onClick={() => setTab('weigh')} disabled={!solved} aria-describedby={checks.length ? 'input-checks' : undefined} title={!solved ? 'Available when every amount is determined' : checks.length ? 'Go to the Weigh view. Some material values are assumed, see “to check” below.' : 'Go to the Weigh view to record actual amounts'}>
                   <Scale size={15} /> Start weighing
                 </button>
               )}
@@ -366,6 +376,7 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
               </span>
             )}
           </div>
+          {tab === 'recipe' && checks.length > 0 && <InputChecks f={f} checks={checks} onEdit={reviewInput} onWeigh={() => setTab('weigh')} />}
           {tab === 'recipe' && <div className="builder-view-switch"><div role="group" aria-label="Recipe layout"><button aria-pressed={builderView} onClick={() => changeRecipeView(true)}>Builder</button><button aria-pressed={!builderView} onClick={() => changeRecipeView(false)}>Spreadsheet</button></div></div>}
           </div>
         </div>
@@ -412,17 +423,9 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
                   {stale.length} material{stale.length > 1 ? 's were' : ' was'} edited in the library after being added; this formulation keeps its own copy of the values it was made with.{' '}
                   <button
                     className="font-medium text-teal-800 underline"
-                    onClick={() =>
-                      apply({
-                        ...f,
-                        lines: f.lines.map((l) => {
-                          const lib = db.library.find((c) => c.id === l.libraryId);
-                          return lib && stale.some((s) => s.lineId === l.id) ? { ...l, chemical: structuredClone(lib) } : l;
-                        }),
-                      })
-                    }
+                    onClick={() => setUpdating(true)}
                   >
-                    Use the updated library values
+                    Compare with the library…
                   </button>
                 </span>
               </div>
@@ -481,13 +484,13 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
               addRef={addRef}
               subsystem={sub}
               onConfirmReplace={(text, run) => setMsg({ text, tone: 'warn', confirm: { label: 'Replace the target', run } })}
-              afterTable={<StatusBox status={status} onAction={onAction} onNext={setTab} />}
+              afterTable={<StatusBox status={status} toCheck={checkedLineIds(checks).length} onAction={onAction} onNext={setTab} />}
             />
             {assum.length > 0 && <Assumptions items={assum} f={f} onEdit={setPropsLine} />}
           </div>
         )}
         {tab === 'analysis' && <AnalysisView f={f} res={res} apply={apply} sig={sig} assum={assum} onEdit={(id) => (setTab('recipe'), setPropsLine(id))} />}
-        {tab === 'weigh' && <WeighView f={f} res={res} save={updateFormulation} />}
+        {tab === 'weigh' && <WeighView f={f} res={res} save={updateFormulation} onReviewInput={reviewInput} />}
         {tab === 'series' && <SeriesView f={f} />}
       </div>
       </div>
@@ -519,6 +522,29 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
         />
       )}
       {propsLine && <LineEditor f={f} lineId={propsLine} setLine={setLine} onClose={() => setPropsLine(null)} />}
+      {purityLine && <LineEditor key={purityLine} f={f} lineId={purityLine} setLine={setLine} onClose={() => setPurityLine(null)} purity />}
+      {updating && (
+        <LibraryUpdate
+          items={stale.flatMap((s) => {
+            const line = f.lines.find((l) => l.id === s.lineId)!;
+            const lib = db.library.find((c) => c.id === line.libraryId);
+            return lib ? [{ line, lib }] : [];
+          })}
+          records={f.actuals.filter((a) => a.recipe).length}
+          onClose={() => setUpdating(false)}
+          onApply={(ids) => {
+            apply({
+              ...f,
+              lines: f.lines.map((l) => {
+                const lib = ids.includes(l.id) ? db.library.find((c) => c.id === l.libraryId) : undefined;
+                return lib ? { ...l, chemical: structuredClone(lib) } : l;
+              }),
+            });
+            setUpdating(false);
+            setMsg({ text: `Library values applied to ${ids.map((id) => lineName(f, id)).join(', ')}. Ctrl+Z restores the previous values.`, tone: 'ok' });
+          }}
+        />
+      )}
       {createName !== null && (
         <ChemicalEditor
           chemical={{ ...blankChemical(), name: createName }}
@@ -813,7 +839,56 @@ const TONE: Record<string, { cls: string; icon: typeof Info }> = {
   error: { cls: 'border border-red-200 bg-red-50 text-red-900', icon: XCircle },
 };
 
-function StatusBox({ status, onAction, onNext }: { status: FriendlyStatus; onAction: (a: StatusAction) => void; onNext?: (tab: 'analysis' | 'weigh' | 'series') => void }) {
+/**
+ * Values the calculation had to assume, next to "Start weighing": what they are, a direct way to each input, and
+ * the choice to go on with them. Nothing is filled in or marked as accepted.
+ */
+function InputChecks({ f, checks, onEdit, onWeigh }: { f: Formulation; checks: Assumption[]; onEdit: (lineId: string) => void; onWeigh: () => void }) {
+  const n = checkedLineIds(checks).length;
+  const label = `${n} material${n > 1 ? 's' : ''} to check before weighing`;
+  const ref = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={ref} className="self-center" data-input-checks>
+      <Popover
+        button={
+          <span id="input-checks" className="flex items-center gap-1.5">
+            <AlertTriangle size={14} className="shrink-0" /> {label}
+          </span>
+        }
+        className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
+        align="right"
+        panelClass="w-96"
+        panelRole="dialog"
+        label={label}
+      >
+        {(close) => (
+          <div className="space-y-3 p-2 text-sm">
+            {checks.map((c, i) => (
+              <div key={i}>
+                <p className="text-slate-800">{c.text}</p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {c.lineIds.map((id) => (
+                    <button key={id} type="button" className="btn !px-2 !py-0.5 text-xs" onClick={() => (close(), ref.current?.querySelector('button')?.focus(), onEdit(id))}>
+                      {c.unstated === 'purity' ? 'Enter purity of' : 'Open'} {lineName(f, id)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <div className="border-t border-slate-200 pt-2">
+              <p className="mb-1.5 text-xs text-slate-600">If these assumptions suit this preparation, you can go on. They stay marked as not stated.</p>
+              <button type="button" className="btn" onClick={() => (close(), onWeigh())}>
+                <Scale size={14} /> Weigh with these assumptions
+              </button>
+            </div>
+          </div>
+        )}
+      </Popover>
+    </div>
+  );
+}
+
+function StatusBox({ status, toCheck, onAction, onNext }: { status: FriendlyStatus; toCheck: number; onAction: (a: StatusAction) => void; onNext?: (tab: 'analysis' | 'weigh' | 'series') => void }) {
   const t = TONE[status.tone];
   const ok = status.tone === 'ok';
   return (
@@ -851,7 +926,15 @@ function StatusBox({ status, onAction, onNext }: { status: FriendlyStatus; onAct
             <div className="recipe-next-actions flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-600" data-next-steps>
               {onNext && (
                 <>
-                  <span>Next: Start weighing, or</span>
+                  {toCheck ? (
+                    <span data-readiness="check">
+                      Next: <b className="font-semibold text-amber-900">check {toCheck} material{toCheck > 1 ? 's' : ''}</b> (listed at the top), then Start weighing, or
+                    </span>
+                  ) : (
+                    <span data-readiness="ready">
+                      <b className="font-semibold text-emerald-900">Ready to weigh.</b> Next: Start weighing, or
+                    </span>
+                  )}
                   <button className="btn !px-2 !py-0.5 text-xs" onClick={() => onNext('analysis')}>
                     Check the analysis
                   </button>

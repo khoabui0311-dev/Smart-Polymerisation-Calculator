@@ -97,7 +97,7 @@ const openExample = async (t) => {
   await home();
   await page.locator('button.btn-primary', { hasText: 'New formulation' }).click();
   await page.getByRole('dialog', { name: 'New formulation' }).getByRole('menuitem', { name: new RegExp(t.replace(/[()+]/g, '.')) }).click();
-  await page.getByText('Ready to weigh.').waitFor();
+  await page.getByText('Amounts calculated.').waitFor();
 };
 const tab = (name) => page.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
 const setTotal = async (v) => {
@@ -135,7 +135,7 @@ try {
     assert.match(await page.locator('[data-status-why]').innerText(), /^Why: /);
     await addMaterial('DGEBA');
     await addMaterial('IPDA');
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     const s = await statusText();
     assert.match(s, /Satisfied:|targets and entries above are satisfied/);
     assert.match(await page.locator('[data-solved-disclaimer]').innerText(), /not a prediction of experimental success or safety/);
@@ -346,7 +346,7 @@ try {
       await shot('mobile-recipe-' + width);
     }
     await setTotal(25);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(await total(), '25.0000');
     assert.ok(num(await massOf(1)) > before, 'dependent mass recalculated');
     await page.setViewportSize({ width: 1366, height: 768 });
@@ -470,7 +470,7 @@ try {
     await d.getByLabel('Weight percent of final retained material',{exact:true}).fill('40');
     await d.getByLabel('Weight percent of final retained material',{exact:true}).press('Tab');
     await d.getByRole('button',{name:'Apply',exact:true}).click();
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.ok(Math.abs(num(await massOf(1))-20/3)<0.0001);
     assert.ok(Math.abs(num(await total())-200/3)<0.0001);
     await shot('wp3-retained-medium-formulation');

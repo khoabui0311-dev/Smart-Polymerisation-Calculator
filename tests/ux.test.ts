@@ -31,10 +31,10 @@ describe('friendly status messages (presentation only, engine unchanged)', () =>
     expect(s.actions.map((a) => a.kind)).toContain('add-ratio');
   });
 
-  it('solved → ready to weigh; contradictory → names the target ratio and conflicting entries', () => {
+  it('solved → amounts calculated (readiness is separate, see inputChecks); contradictory → names the target ratio and conflicting entries', () => {
     const { f, d, rx } = epoxy();
     f.constraints.push(C.batch('total', 10), C.stoich(rx, 'B', 1));
-    expect(friendlyStatus(f, calculate(f)).title).toBe('Ready to weigh.');
+    expect(friendlyStatus(f, calculate(f)).title).toBe('Amounts calculated.');
     f.constraints.push(C.fixedMass(d.id, 5));
     const s = friendlyStatus(f, calculate(f));
     expect(s.tone).toBe('error');

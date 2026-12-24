@@ -92,7 +92,7 @@ try {
 
   await step('open an example and calculate', async () => {
     await win.getByRole('button', { name: /Vinylogous urethane vitrimer/ }).click();
-    await win.getByText('Ready to weigh.').waitFor();
+    await win.getByText('Amounts calculated.').waitFor();
     await win.getByLabel('Formulation name').fill('Desktop persistence check');
     await win.getByLabel('Formulation name').press('Enter');
     await win.waitForTimeout(400);
@@ -176,7 +176,7 @@ try {
     await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Workspace' }).click();
     await win.getByRole('button', { name: 'New formulation', exact: true }).click();
     await win.getByRole('dialog', { name: 'New formulation' }).getByRole('menuitem', { name: /Epoxy–amine, off/ }).click();
-    await win.getByText('Ready to weigh.').waitFor();
+    await win.getByText('Amounts calculated.').waitFor();
     // a three-material recipe: targets, rows, total and status in the first view of the window
     const fold = await win.evaluate(() =>
       ['[data-target-row]', '[data-cell="total:mass"]', '[data-testid="calc-status"]', 'tbody tr.group'].map((q) => {

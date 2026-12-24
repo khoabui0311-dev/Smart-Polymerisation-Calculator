@@ -97,7 +97,7 @@ const openExample = async (t) => {
   await home();
   await page.getByRole('button', { name: 'New formulation', exact: true }).click();
   await page.getByRole('dialog', { name: 'New formulation' }).getByRole('menuitem', { name: new RegExp(t.replace(/[()+]/g, '.')) }).click();
-  await page.getByText('Ready to weigh.').waitFor();
+  await page.getByText('Amounts calculated.').waitFor();
 };
 const tab = (name) => page.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
 const setTotal = async (v) => {
@@ -120,10 +120,10 @@ try {
     await addMaterial('TBD');
     await page.getByText(/more quantity or target is needed/i).first().waitFor();
     await typeCell('3:mass', 0.05);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     await row('TBD').getByRole('button', { name: /^Fix / }).click({ force: true });
     await setTotal(10);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(await massOf(3), '0.0500');
     assert.equal(await total(), '10.0000');
     await shot('w1-vu-fixed-catalyst');
@@ -139,14 +139,14 @@ try {
     await axe('paste preview');
     await dlg.getByRole('button', { name: 'Cancel' }).click();
     assert.equal(await massOf(1), before);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
   });
 
   await step('3 thiol–acrylate (LCE-type inverse design): new batch size scales everything; Ctrl+Z restores', async () => {
     await openExample('Thiol–acrylate inverse design');
     const t0 = await total();
     await setTotal(num(t0) * 2);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(num(await total()).toFixed(3), (num(t0) * 2).toFixed(3));
     await page.locator('body').click({ position: { x: 5, y: 300 } });
     await page.keyboard.press('Control+z');
@@ -165,11 +165,11 @@ try {
     await home();
     await page.getByRole('button', { name: 'Quick calculation', exact: true }).first().click();
     await pasteInto('[aria-label="Add material"]', 'PEGDA-700\t2\tg\nTHF\t8\tg\n');
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(await total(), '10.0000');
     await row('PEGDA').getByRole('button', { name: /^Fix / }).click({ force: true });
     await setTotal(40);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(await massOf(0), '2.0000');
     assert.equal(await massOf(1), '38.0000');
     assert.match(await notice(), /Kept fixed/);
@@ -184,7 +184,7 @@ try {
     await openExample('Rubber compound (phr)');
     const m0 = num(await massOf(2)) / num(await total());
     await setTotal(500);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.ok(Math.abs(num(await massOf(2)) / num(await total()) - m0) < 1e-4);
     await shot('w6-rubber');
   });
@@ -236,7 +236,7 @@ try {
     await page.getByRole('button', { name: /^Duplicate/ }).click();
     await page.getByText(/\(copy\)/).first().waitFor();
     await setTotal(30);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     await home();
     await page.getByLabel('Group by').selectOption('none');
     const boxes = page.locator('input[type=checkbox][aria-label^="Select Epoxy–IPDA, N–H/epoxide 0.90"]');
@@ -271,13 +271,13 @@ try {
     await tab('Recipe');
     // batch size and ratio: one cell each
     await setTotal(25);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(await total(), '25.0000');
     rec('Change batch size', 1, 'type in the Total cell');
     const ratio = page.getByLabel(/ratio$/).first();
     await ratio.fill('1.05');
     await ratio.press('Enter');
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     rec('Change reaction ratio', 1, 'type in the ratio target');
     // duplicate
     const nBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('polylab.db.v1')).formulations.length);
@@ -305,7 +305,7 @@ try {
     await page.keyboard.press('Control+a');
     await page.keyboard.type('33'); // not confirmed with Enter
     await page.reload();
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(await total(), '33.0000');
     await nav('Settings');
     const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Export full backup/ }).click()]);

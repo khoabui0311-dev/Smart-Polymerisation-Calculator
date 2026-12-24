@@ -62,7 +62,7 @@ const base = await (async () => {
   const s = await open({});
   await s.page.getByRole('button', { name: 'New formulation', exact: true }).click();
   await s.page.getByRole('dialog', { name: 'New formulation' }).getByRole('menuitem', { name: /Epoxy–amine, off/ }).click();
-  await s.page.getByText('Ready to weigh.').waitFor();
+  await s.page.getByText('Amounts calculated.').waitFor();
   await saved(s.page, 'f && f.lines.length === 3');
   const db = await s.db();
   await s.page.context().close();
@@ -116,10 +116,10 @@ const scenarios = {
     await type('2:wt', '66.7');
     await type('1:wt', '33.3');
     await type('total:mass', '100');
-    await s.page.getByText('Ready to weigh.').waitFor();
+    await s.page.getByText('Amounts calculated.').waitFor();
     await type('0:mass', '0');
     await saved(s.page, "f.constraints.length === 4");
-    await s.page.getByText('Ready to weigh.').waitFor();
+    await s.page.getByText('Amounts calculated.').waitFor();
     assert.equal(await s.page.getByText(/Conflicting/).count(), 0);
     await s.page.goto(APP + weigh);
     await s.page.locator('.weigh-cell-target').first().waitFor();

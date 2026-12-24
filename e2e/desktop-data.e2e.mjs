@@ -41,7 +41,7 @@ try {
   console.log(`${mode}: ${appName} ${version}, data folder ${userData}`);
   if (mode === 'seed') {
     await win.getByRole('button', { name: /Vinylogous urethane vitrimer/ }).click();
-    await win.getByText('Ready to weigh.').waitFor();
+    await win.getByText('Amounts calculated.').waitFor();
     await win.getByLabel('Formulation name').fill(MARKER);
     await win.getByLabel('Formulation name').press('Enter');
     await win.waitForTimeout(800);
@@ -51,7 +51,7 @@ try {
     await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^(Saved Projects|Workspace)$/ }).click();
     await win.getByText(MARKER).first().waitFor();
     await win.getByText(MARKER).first().click();
-    await win.getByText('Ready to weigh.').waitFor();
+    await win.getByText('Amounts calculated.').waitFor();
     console.log(`found “${MARKER}” and it still calculates`);
   }
 } finally {

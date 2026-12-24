@@ -9,7 +9,9 @@ import { actualMasses, formulationWithActualStocks, recordBasis, updateActualRec
 import { restoreRevision } from '../../storage/db';
 import { recipeHTML } from '../../io/export';
 import { uid, nowIso } from '../../engine';
-import { Empty, Hint, NumberField, TextField } from './ui';
+import { Empty, Hint, TextField } from './ui';
+import { ReadingInput } from './ReadingInput';
+import { parseMassColumn } from '../readings';
 import { ResultList } from './Results';
 import type { groupRegistry } from '../../engine';
 import { openPrint } from '../store';
@@ -277,7 +279,25 @@ export function GelTab({ res }: { res: CalculationResult }) {
   );
 }
 
-export function ActualTab({ f, res, set, recId, embedded }: { f: Formulation; res: CalculationResult; set: (p: Partial<Formulation>) => void; recId?: string; embedded?: boolean }) {
+export function ActualTab({
+  f,
+  res,
+  set,
+  recId,
+  embedded,
+  unsaved = {},
+  onUnsaved = () => undefined,
+}: {
+  f: Formulation;
+  res: CalculationResult;
+  set: (p: Partial<Formulation>) => void;
+  recId?: string;
+  embedded?: boolean;
+  /** Readings that could not be saved, by input, and how to change them (kept by the Weigh view). */
+  unsaved?: Record<string, string>;
+  onUnsaved?: (input: string, text: string | undefined) => void;
+}) {
+  const [pasteResult, setPasteResult] = useState<{ ok: boolean; text: string }>();
   const [ownSel, setSel] = useState<string | undefined>(f.actuals[f.actuals.length - 1]?.id);
   const sel = embedded ? recId : ownSel;
   const rec0 = f.actuals.find((a) => a.id === sel);
@@ -304,17 +324,16 @@ export function ActualTab({ f, res, set, recId, embedded }: { f: Formulation; re
     } catch {
       text = prompt('Paste the actual masses (one per line, in table order):') ?? '';
     }
-    const vals = text
-      .split(/\r?\n/)
-      .map((s) => s.split('\t')[0].trim().replace(',', '.'))
-      .filter((s) => s !== '');
+    const column = parseMassColumn(text, basisF.lines.map((l) => l.chemical.abbreviation || l.chemical.name));
+    if (!column.ok) return setPasteResult({ ok: false, text: `Nothing was pasted. ${column.reason}` });
     setRec({
       entries: basisF.lines.map((l, i) => {
         const old = rec.entries.find((e) => e.lineId === l.id);
-        const v = Number(vals[i]);
-        return { ...old, lineId: l.id, mass: vals[i] !== undefined && Number.isFinite(v) ? v : old?.mass };
+        return { ...old, lineId: l.id, mass: column.values[i] ?? old?.mass };
       }),
     });
+    const n = column.values.filter((v) => v !== undefined).length;
+    setPasteResult({ ok: true, text: `Pasted ${n} mass${n === 1 ? '' : 'es'} (g).` });
   };
 
   if (!theo) return <Empty>The theoretical formulation must be solved before laboratory records can be compared with it.</Empty>;
@@ -358,6 +377,7 @@ export function ActualTab({ f, res, set, recId, embedded }: { f: Formulation; re
             </button>
             <button
               className="btn-danger"
+              aria-label="Delete this laboratory record"
               onClick={() => {
                 if (confirm(locked ? 'Delete this FINALIZED laboratory record? This cannot be undone.' : 'Delete this laboratory record?')) {
                   set({ actuals: f.actuals.filter((a) => a.id !== rec.id) });
@@ -370,6 +390,11 @@ export function ActualTab({ f, res, set, recId, embedded }: { f: Formulation; re
           </>
         )}
       </div>
+      {pasteResult && (
+        <div className={`msg ${pasteResult.ok ? 'msg-ok' : 'msg-error'}`} role="status" data-paste-result>
+          {pasteResult.text}
+        </div>
+      )}
       {!rec ? (
         <Hint>Lab records (Weigh tab) store what was actually weighed, separately from the theoretical formulation. Deviations and the actual stoichiometry are recalculated from the recorded amounts.</Hint>
       ) : (
@@ -378,19 +403,19 @@ export function ActualTab({ f, res, set, recId, embedded }: { f: Formulation; re
           <div className="grid gap-2 sm:grid-cols-4">
             <div>
               <label className="label">Sample ID</label>
-              <TextField value={rec.sampleId} onCommit={(v) => setRec({ sampleId: v })} />
+              <TextField ariaLabel="Sample ID" value={rec.sampleId} onCommit={(v) => setRec({ sampleId: v })} />
             </div>
             <div>
               <label className="label">Date</label>
-              <input type="date" className="field" value={rec.date} onChange={(e) => setRec({ date: e.target.value })} />
+              <input type="date" aria-label="Date" className="field" value={rec.date} onChange={(e) => setRec({ date: e.target.value })} />
             </div>
             <div>
               <label className="label">Operator</label>
-              <TextField value={rec.operator} onCommit={(v) => setRec({ operator: v || undefined })} />
+              <TextField ariaLabel="Operator" value={rec.operator} onCommit={(v) => setRec({ operator: v || undefined })} />
             </div>
             <div>
               <label className="label">Conditions (cure, T, time…)</label>
-              <TextField value={rec.conditions} onCommit={(v) => setRec({ conditions: v || undefined })} />
+              <TextField ariaLabel="Conditions" value={rec.conditions} onCommit={(v) => setRec({ conditions: v || undefined })} />
             </div>
           </div>
           <table className="w-full text-xs">
@@ -411,18 +436,19 @@ export function ActualTab({ f, res, set, recId, embedded }: { f: Formulation; re
                 const d = evalActual?.am.deviations[i];
                 const setE = (p: Partial<typeof e>) =>
                   setRec({ entries: [...rec.entries.filter((x) => x.lineId !== l.id), { ...e, ...p }] });
+                const reading = (kind: string) => ({ placeholder: 'unknown', unsaved: unsaved[`${kind}:${l.id}`], onUnsaved: (t: string | undefined) => onUnsaved(`${kind}:${l.id}`, t) });
                 const big = d?.rel !== undefined && Math.abs(d.rel) > 0.02;
                 return (
                   <tr key={l.id}>
                     <td className="td">{l.chemical.abbreviation || l.chemical.name}</td>
                     <td className="td num text-right">{theo[i].toFixed(4)}</td>
                     <td className="td text-right">
-                      <NumberField className="field-sm w-24 text-right" value={e.mass} onCommit={(v) => setE({ mass: v })} ariaLabel={`Actual mass ${l.chemical.name}`} />
+                      <ReadingInput {...reading('mass')} className="field-sm num w-24 text-right" value={e.mass} unit="g" ariaLabel={`Actual mass ${l.chemical.name}`} onCommit={(v) => setE({ mass: v })} />
                     </td>
                     <td className="td text-right">
-                      <NumberField className="field-sm w-20 text-right" value={e.volume} onCommit={(v) => setE({ volume: v })} ariaLabel={`Actual volume ${l.chemical.name}`} />
+                      <ReadingInput {...reading('volume')} className="field-sm num w-20 text-right" value={e.volume} unit="mL" ariaLabel={`Actual volume ${l.chemical.name}`} onCommit={(v) => setE({ volume: v })} />
                     </td>
-                    <td className="td text-right">{l.stock ? <NumberField className="field-sm w-20 text-right" value={e.stockValue} onCommit={(v) => setE({ stockValue: v })} placeholder={String(l.stock.value)} /> : '—'}</td>
+                    <td className="td text-right">{l.stock ? <ReadingInput {...reading('stock')} className="field-sm num w-20 text-right" value={e.stockValue} unit="" ariaLabel={`Actual stock concentration ${l.chemical.name}`} placeholder={String(l.stock.value)} onCommit={(v) => setE({ stockValue: v })} /> : '—'}</td>
                     <td className={`td num text-right ${big ? 'font-semibold text-amber-700' : ''}`}>{d?.abs !== undefined ? (d.abs >= 0 ? '+' : '') + d.abs.toFixed(4) : '—'}</td>
                     <td className={`td num text-right ${big ? 'font-semibold text-amber-700' : ''}`}>{d?.rel !== undefined ? `${d.rel >= 0 ? '+' : ''}${(d.rel * 100).toFixed(2)}` : '—'}</td>
                   </tr>
@@ -432,7 +458,7 @@ export function ActualTab({ f, res, set, recId, embedded }: { f: Formulation; re
           </table>
           <div>
             <label className="label">Observations / notes</label>
-            <textarea className="field" rows={2} value={rec.notes ?? ''} onChange={(e) => setRec({ notes: e.target.value || undefined })} />
+            <textarea className="field" rows={2} data-record-notes aria-label="Observations / notes" value={rec.notes ?? ''} onChange={(e) => setRec({ notes: e.target.value || undefined })} />
           </div>
           {evalActual?.am.missing.length ? (
             <div className="rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
