@@ -189,7 +189,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .recipe-tabs .tab:not([aria-selected="true"]):hover { background: #fff; }
 .recipe-surface { min-width: 0; }
 .recipe-setup {
-  padding: 8px 10px;
+  padding: 4px 10px;
   background: #f7faf9;
   border: 1px solid #e3ebe7;
   border-radius: 9px;
@@ -358,21 +358,15 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 /* Builder v2: chemistry first; the editable BOM stays the single source of quantities. */
 .builder-view-switch { display:flex; justify-content:flex-end; }
 .builder-view-switch [role="group"] { display:flex; padding:3px; border:1px solid #dfe5e9; border-radius:9px; background:#f3f5f7; }
-.builder-view-switch button { padding:5px 14px; border-radius:6px; font-size:12px; font-weight:600; color:#526170; }
+.builder-view-switch button { padding:4px 14px; border-radius:6px; font-size:12px; font-weight:600; color:#526170; }
 .builder-view-switch button[aria-pressed="true"] { background:#fff; color:#17283c; box-shadow:0 1px 3px #142b3020; }
 .builder-view { --builder-ink:#17283c; --builder-muted:#526170; }
-.builder-workbench { display:grid; grid-template-columns:minmax(245px, .75fr) minmax(0, 1.65fr); align-items:start; gap:16px; }
-.builder-workbench .recipe-setup { display:flex; flex-direction:column; gap:8px; padding:12px; background:#f8fafc; border:1px solid #dfe5e9; border-radius:10px; min-width:0; }
-.builder-workbench .recipe-setup > div { max-width:100%; min-width:0; }
-.builder-workbench .recipe-setup select { min-width:0; max-width:100%; }
-.builder-workbench .recipe-setup [data-target-row] { flex-wrap:wrap; gap:4px; }
-.builder-workbench .recipe-setup [data-subsystems] { max-width:100%; min-width:0; }
-.builder-system-heading { margin:-12px -12px 4px; padding:11px 12px; align-self:stretch; background:#17283c; color:#fff; border-radius:9px 9px 0 0; font-size:14px; font-weight:650; }
+.builder-workbench { display:flex; flex-direction:column; gap:8px; }
 .builder-materials { min-width:0; }
-.builder-section-heading { display:flex; gap:8px; align-items:center; justify-content:space-between; margin-bottom:10px; flex-wrap:wrap; }
+.builder-section-heading { display:flex; gap:2px 12px; align-items:baseline; margin-bottom:6px; flex-wrap:wrap; }
 .builder-section-heading h2 { font-size:19px; font-weight:650; letter-spacing:-.025em; color:var(--builder-ink); }
 .builder-section-heading p { font-size:12px; color:var(--builder-muted); }
-.builder-groups { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.builder-groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(215px,1fr)); gap:8px; }
 .builder-group { --group-color:#44586c; --group-tint:#f5f7fa; min-width:0; border:1px solid #dfe5e9; border-radius:9px; background:#fff; overflow:hidden; }
 .builder-group-a { --group-color:#9c303f; --group-tint:#fcf1f2; }
 .builder-group-b { --group-color:#23568f; --group-tint:#edf5ff; }
@@ -380,7 +374,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .builder-group-d { --group-color:#64439b; --group-tint:#f6f1fc; }
 .builder-group-title { display:flex; justify-content:space-between; gap:4px; align-items:center; background:var(--group-tint); padding:7px 10px; color:var(--group-color); }
 .builder-group-title h3 { font-weight:650; font-size:13px; overflow-wrap:anywhere; }
-.builder-add { display:grid; place-items:center; width:28px; height:28px; border:1px solid currentColor; border-radius:50%; flex-shrink:0; }
+.builder-add { display:grid; place-items:center; width:24px; height:24px; border:1px solid currentColor; border-radius:50%; flex-shrink:0; }
 .builder-add:hover { background:#fff; }
 .builder-empty { font-size:12px; color:#657182; padding:9px 10px; }
 .builder-material-row { display:flex; width:100%; gap:8px; align-items:center; justify-content:space-between; padding:9px 10px; text-align:left; border-top:1px solid #eef0f3; }
@@ -402,7 +396,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .builder-browser-list { min-width:0; max-height:52vh; overflow-y:auto; }
 .builder-browser-item { display:flex; align-items:center; gap:10px; width:100%; padding:11px 9px; text-align:left; border-bottom:1px solid #e8ecf1; }
 .builder-browser-item:hover { background:#eef5ff; }
-@media screen and (max-width: 899px) { .builder-workbench { grid-template-columns:1fr; } }
 @media screen and (max-width: 639px) {
   .builder-groups { grid-template-columns:1fr; gap:8px; }
   .builder-browser-body { grid-template-columns:1fr; }
@@ -437,12 +430,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   .app-header .app-nav-item[aria-current="page"] { color:#fff; background:#293d54; border-bottom-color:#a5d6c6; }
   .app-header .app-nav-item:hover { color:#fff; background:#293d54; }
 }
-.builder-batch-field { display:flex; flex-direction:column; gap:4px; padding:4px 0 8px; align-self:stretch; }
-.builder-batch-number { font-size:23px; font-weight:650; color:#17283c; background:#fff; height:42px; }
-.builder-section-heading h2 { font-size:18px; }
-.builder-group-title { padding:5px 10px; }
-.builder-material-row { padding:7px 10px; }
-.builder-bom-heading { margin-top:10px !important; }
+.builder-section-heading h2 { font-size:15px; }
+.builder-group-title { padding:3px 8px 3px 10px; }
+.builder-material-row { padding:5px 10px; }
+.builder-material-row small { line-height:1.3; }
+.builder-empty { padding:7px 10px; }
+.builder-bom-heading { margin-top:8px !important; padding:4px 12px; }
 .analysis-primary-parameters { order:-1; }
 .analysis-group-balance { border-top:1px solid #e6eaef; padding-top:12px; }
 .gel-key-card { background:#fff; padding:16px; }
@@ -462,3 +455,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .builder-selected { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding-top:10px; margin-top:10px; border-top:1px solid #dfe5e9; color:#34465a; }
 .builder-selected button { display:inline-flex; align-items:center; gap:6px; padding:4px 8px; border-radius:6px; background:#eef4f1; font-size:12px; color:#174e46; }
 @media screen and (max-width:639px) { .builder-category-label { flex-shrink:0; align-self:center; } }
+
+/* Recipe header: the tabs always stay whole; at laptop widths the controls beside them get tighter before they wrap. */
+@media screen and (min-width: 768px) and (max-width: 1279px) {
+  .recipe-tabs .tab { padding-left:8px; padding-right:8px; }
+  .builder-view-switch button { padding:4px 8px; }
+}

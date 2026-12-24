@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Plus, Trash2, Printer, RotateCcw } from 'lucide-react';
 import type { CalculationResult } from '../../engine';
@@ -300,6 +300,8 @@ export function ActualTab({
   const [pasteResult, setPasteResult] = useState<{ ok: boolean; text: string }>();
   const [ownSel, setSel] = useState<string | undefined>(f.actuals[f.actuals.length - 1]?.id);
   const sel = embedded ? recId : ownSel;
+  // The message is about the record that was pasted into.
+  useEffect(() => setPasteResult(undefined), [sel]);
   const rec0 = f.actuals.find((a) => a.id === sel);
   // A record is evaluated against the recipe it was weighed from (its snapshot), never the edited recipe.
   const basisF = useMemo(() => (rec0 ? recordBasis(f, rec0) : f), [f, rec0]);

@@ -17,6 +17,7 @@ export function NumberField({
   autoFocus,
   step,
   displayDecimals,
+  onDraft,
 }: {
   value: number | undefined;
   onCommit: (v: number | undefined) => void;
@@ -28,11 +29,23 @@ export function NumberField({
   step?: string;
   /** Format calculated values without changing their underlying precision. */
   displayDecimals?: number;
+  /**
+   * Called while typing with the number so far (undefined if empty or not valid) and the text. For fields whose effect is
+   * shown next to a button: nothing is left to change, and so nothing moves, when a click on that button leaves the field.
+   */
+  onDraft?: (v: number | undefined, text: string) => void;
 }) {
   const display = value === undefined || Number.isNaN(value) ? '' : displayDecimals === undefined || !Number.isFinite(value) ? String(value) : value !== 0 && Math.abs(value) < 0.5 * 10**(-displayDecimals) ? value.toExponential(displayDecimals) : value.toFixed(displayDecimals);
   const [text, setText] = useState(display);
   const [invalid, setInvalid] = useState(false);
   const focused = useRef(false);
+  const before = useRef<number | undefined>(undefined);
+  const drafted = (t0: string) => {
+    if (!onDraft) return;
+    const t = t0.trim().replace(',', '.');
+    const v = t === '' ? undefined : Number(t);
+    onDraft(v === undefined || !Number.isFinite(v) || (min !== undefined && v < min) ? undefined : v, t0);
+  };
   useEffect(() => {
     if (!focused.current) setText(display);
   }, [display]);
@@ -64,9 +77,13 @@ export function NumberField({
       placeholder={placeholder ?? 'unknown'}
       onFocus={(e) => {
         focused.current = true;
+        before.current = value;
         e.target.select();
       }}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e) => {
+        setText(e.target.value);
+        drafted(e.target.value);
+      }}
       onBlur={() => {
         focused.current = false;
         commit();
@@ -77,7 +94,9 @@ export function NumberField({
           (e.target as HTMLInputElement).blur();
         }
         if (e.key === 'Escape') {
-          setText(value === undefined ? '' : String(value));
+          const back = onDraft ? before.current : value;
+          setText(back === undefined ? '' : String(back));
+          drafted(back === undefined ? '' : String(back));
           (e.target as HTMLInputElement).blur();
         }
       }}

@@ -1,21 +1,13 @@
 import { useState } from 'react';
 import { Plus, X, Pencil } from 'lucide-react';
 import type { Basis, Constraint, Formulation } from '../../engine/types';
-import { C, describeConstraint, getReactionModel, toBase } from '../../engine';
+import { C, describeConstraint, getReactionModel } from '../../engine';
+import { isBatchTarget } from '../rescale';
 import { detectSpec, type SpecKind } from '../specs';
 import { readCompositionRatio } from '../compositionRatio';
 import { CompositionRatioEditor } from './CompositionRatioEditor';
 import { lineName, targetInfo } from '../friendly';
 import { MenuItem, NumberField, Popover } from './ui';
-
-/** "How much do you want to prepare?" — the basis in plain words; the expert term stays in the tooltip. */
-const BATCH_BASES: { id: Basis; label: string; title: string }[] = [
-  { id: 'total', label: 'in total (whole batch)', title: 'Batch size: total mass of everything weighed, solvent included' },
-  { id: 'reactive', label: 'of reactive components', title: 'Reactive mass: materials taking part in a reaction (monomers, crosslinkers, hardeners)' },
-  { id: 'solids', label: 'of dry solids', title: 'Dry matrix / other retained precursor mass: excludes removed solvent and explicitly designated retained liquid' },
-  { id: 'resin', label: 'of resin / rubber', title: 'Resin / rubber mass: the phr basis' },
-  { id: 'retained', label: 'of final dry material', title: 'Retained dry mass: solids after removal of reaction byproducts (e.g. water, alcohol)' },
-];
 
 /** Optional slider for a ratio target. Typing stays the precise way; the slider commits once, on release. */
 function RatioSlider({ value, label, onCommit }: { value: number; label: string; onCommit: (v: number) => void }) {
@@ -67,6 +59,7 @@ export function TargetsSection({
   onAdvanced,
   focusId,
   onAdded,
+  onBatch,
   only,
 }: {
   f: Formulation;
@@ -76,10 +69,13 @@ export function TargetsSection({
   onAdvanced: (c?: Constraint) => void;
   focusId?: string;
   onAdded?: (id: string) => void;
+  /** Ask for a batch mass on this basis (entered in the Batch row, which also lists the batch targets). */
+  onBatch: (basis: Basis) => void;
   /** Show only targets of this reaction subsystem (plus targets that refer to no reaction, such as the batch size). */
   only?: string;
 }) {
-  const allGlobals = f.constraints.filter((c) => !c.ownerLineId);
+  const allGlobals = f.constraints.filter((c) => !c.ownerLineId && !isBatchTarget(c));
+  const batchSet = (b: Basis) => f.constraints.some((c) => isBatchTarget(c) && c.target.basis === b);
   const globals = only ? allGlobals.filter((c) => { const j = JSON.stringify(c); return j.includes(only) || !f.reactions.some((r) => j.includes(r.id)); }) : allGlobals;
   const replace = (c: Constraint) => apply({ ...f, constraints: f.constraints.map((x) => (x.id === c.id ? c : x)) });
   const remove = (id: string) => apply({ ...f, constraints: f.constraints.filter((x) => x.id !== id) });
@@ -103,53 +99,14 @@ export function TargetsSection({
 
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-      {globals.length === 0 && materialTargets.length === 0 && <p className="py-1 text-sm text-slate-500">No targets yet. Amounts you type in the table are used as they are. Add a target (how much to prepare, a reaction ratio, a loading) to have the other amounts calculated.</p>}
+      {globals.length === 0 && materialTargets.length === 0 && <p className="py-1 text-sm text-slate-500">No ratio or loading targets yet. Amounts you type in the table are used as they are. Add a target (a reaction ratio, a loading) to have the other amounts calculated.</p>}
       <div className="contents">
         {globals.map((c) => {
           const t = targetInfo(c, f);
           const bad = conflictIds.includes(c.id);
           return (
             <div key={c.id} data-target-row className={`group flex min-h-9 items-center gap-2 ${bad ? 'rounded-md bg-red-50 px-2' : ''}`}>
-              {t.kind === 'batch' && c.type === 'value' && c.target.type === 'basis' ? (
-                <>
-                  <span className="text-sm font-medium text-slate-700" title="How much material do you want to prepare?">
-                    Prepare
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <NumberField
-                      className="field w-24 text-right"
-                      value={t.value}
-                      min={0}
-                      ariaLabel={t.label}
-                      autoFocus={focusId === c.id}
-                      onCommit={(v) => v !== undefined && replace({ ...c, value: toBase(v, t.unit ?? 'g') })}
-                    />
-                    <select
-                      className="rounded-md border-0 bg-transparent py-1 text-sm text-slate-600 hover:bg-slate-100"
-                      value={t.unit}
-                      aria-label="Unit"
-                      onChange={(e) => replace({ ...c, value: toBase(t.value ?? 0, e.target.value), displayUnit: e.target.value })}
-                    >
-                      <option>mg</option>
-                      <option>g</option>
-                      <option>kg</option>
-                    </select>
-                  </div>
-                  <select
-                    className="rounded-md border-0 bg-transparent py-1 pl-0 text-sm text-slate-600 hover:bg-slate-100"
-                    value={c.target.basis}
-                    aria-label="Basis of the batch target"
-                    title={BATCH_BASES.find((b) => b.id === (c.target as { basis?: Basis }).basis)?.title}
-                    onChange={(e) => replace({ ...c, target: C.basis(e.target.value as Basis) })}
-                  >
-                    {BATCH_BASES.map((b) => (
-                      <option key={b.id} value={b.id} title={b.title}>
-                        {gel && b.id==='retained' ? 'of final material (including retained liquid)' : gel && b.id==='solids' ? 'of matrix precursors (excluding retained liquid)' : b.label}
-                      </option>
-                    ))}
-                  </select>
-                </>
-              ) : t.kind === 'ratio' || t.kind === 'solids' || t.kind === 'share' ? (
+              {t.kind === 'ratio' || t.kind === 'solids' || t.kind === 'share' ? (
                 <>
                   <span className="text-sm text-slate-700" title={t.kind === 'ratio' ? 'Equivalent ratio of the reactive groups (1 = stoichiometric balance)' : t.kind === 'share' ? `${describeConstraint(c, f)} — composition only; it does not establish morphology` : 'Mass of dry solids as a percentage of the whole batch'}>
                     {t.kind === 'ratio' ? t.label.replace(' ratio',' eq ratio') : t.label}
@@ -217,14 +174,12 @@ export function TargetsSection({
               <>
                 {materialTargets.length>0 && <MenuItem onClick={()=>setManaging(true)}>Manage material targets ({materialTargets.length})</MenuItem>}
                 <div className="px-2.5 py-1 text-xs font-medium text-slate-500">Formulation</div>
-                <MenuItem
-                  onClick={() => {
-                    close();
-                    add(C.batch('total', 10));
-                  }}
-                >
-                  How much to prepare (batch size)
-                </MenuItem>
+                {([['total', 'Batch size: total mass (everything weighed)'], ['reactive', 'Batch size: reactive components only']] as const).map(([b, label]) => (
+                  <MenuItem key={b} onClick={() => (close(), onBatch(b))}>
+                    {label}
+                    {batchSet(b) && <span className="ml-auto text-xs text-slate-500">set</span>}
+                  </MenuItem>
+                ))}
                 {stepRx
                   .filter((r) => !hasRatio(r.id))
                   .map((r) => {

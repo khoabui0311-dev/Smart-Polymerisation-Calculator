@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Undo2, Redo2, Check, Layers, Save, Download, MoreHorizontal, Copy, Trash2, Printer, Scale, ChevronRight, CheckCircle2, AlertTriangle, XCircle, Info, Plus, X, FlaskConical, Microscope, History, Archive } from 'lucide-react';
 import { useStore, download, safeFileName, openPrint, type WorkspaceTab } from '../store';
-import type { Constraint, Formulation, FormulationLine, ReactionSystem } from '../../engine/types';
+import type { Basis, Constraint, Formulation, FormulationLine, ReactionSystem } from '../../engine/types';
 import { calculate, C, formatSig, fromBase, getReactionModel, groupInventory, groupRegistry, isPredictive, newLine, newReactionSystem, REACTION_MODELS, describeConstraint, type CalculationResult } from '../../engine';
 import { formulationJSON, formulationRows, recipeHTML, toCSV, toXLSX } from '../../io/export';
 import { staleLines, withCurrentRecords } from '../../storage/db';
@@ -15,12 +15,12 @@ import { FormulationSettings, LineEditor } from '../components/WorkspaceParts';
 import { FormulationTable } from '../components/FormulationTable';
 import { MaterialBuilder } from '../components/MaterialBuilder';
 import { TargetsSection } from '../components/Targets';
+import { BatchTargets, type BatchRequest } from '../components/BatchTargets';
 import { SeriesView } from '../components/SeriesView';
 import { WeighView } from '../components/WeighView';
 import { Interpretation } from '../components/Interpretation';
 import { assumptions, checkedLineIds, friendlyStatus, inputChecks, lineName, suggestReactions, type Assumption, type FriendlyStatus, type StatusAction } from '../friendly';
 import type { SpecKind } from '../specs';
-import { rescaleToTotal, rescaleNotice } from '../rescale';
 
 export function WorkspacePage({ id, tab }: { id: string; tab: WorkspaceTab }) {
   const { getFormulation, navigate } = useStore();
@@ -113,7 +113,33 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
   const addRef = useRef<HTMLInputElement>(null);
   const dec = db.settings.massDecimals;
   const sig = db.settings.sigFigs;
-  const setNotice = useCallback((text: string) => setMsg({ text, tone: 'info' }), []);
+  // A message above the content moves everything below it. While the mouse button is down (a click that also leaves an
+  // edited field), it waits, so that the click still reaches what was pressed.
+  const pressed = useRef(false);
+  const waiting = useRef<string>(undefined);
+  const setNotice = useCallback((text: string) => {
+    if (pressed.current) waiting.current = text;
+    else setMsg({ text, tone: 'info' });
+  }, []);
+  useEffect(() => {
+    const down = () => void (pressed.current = true);
+    const up = () => {
+      pressed.current = false;
+      const text = waiting.current;
+      waiting.current = undefined;
+      if (text !== undefined) setTimeout(() => setMsg({ text, tone: 'info' }));
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+  }, []);
+  const [batchRequest, setBatchRequest] = useState<BatchRequest>();
+  const askBatch = (basis: Basis) => setBatchRequest((x) => ({ basis, n: (x?.n ?? 0) + 1 }));
   const setTab = (t: WorkspaceTab) => navigate({ page: 'workspace', id: f.id, tab: t });
   const multi = f.reactions.length > 1;
   const sub = multi && f.reactions.some((r) => r.id === subsystem) ? subsystem : undefined;
@@ -171,12 +197,9 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
     if (a.kind === 'remove-constraint' && a.id) apply({ ...f, constraints: f.constraints.filter((c) => c.id !== a.id) });
     if (a.kind === 'add-batch') {
       if (tab !== 'recipe') setTab('recipe');
-      setTimeout(() => {
-        const el = document.querySelector<HTMLInputElement>('[data-cell="total:mass"]');
-        el?.scrollIntoView({ block: 'center' });
-        el?.focus();
-      }, 30);
+      askBatch('total');
     }
+    if (a.kind === 'phr-reference' && a.id) setTarget({ lineId: a.id, kind: 'phr' });
     if (a.kind === 'add-ratio' && a.id) {
       const m = getReactionModel(f.reactions.find((r) => r.id === a.id)!.config);
       const c = C.stoich(a.id, m.ratioNumerator ?? 'B', 1);
@@ -219,14 +242,12 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
     <div className="pb-16">
       {/* Formulation header: always visible */}
       <div className="recipe-header no-print sticky top-12 z-20 border-b border-slate-200 bg-[var(--color-canvas)]">
-        <div className="mx-auto max-w-[1400px] px-4 pt-2 sm:px-6">
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1">
+        <div className="mx-auto max-w-[1400px] px-4 pt-1.5 sm:px-6">
+          <div className="recipe-title-row flex flex-wrap items-center gap-x-3 gap-y-1">
+            <nav aria-label="Breadcrumb" className="flex min-w-0 max-w-[16rem] items-center gap-1 text-xs text-slate-500">
               <button className="hover:text-slate-900 hover:underline" onClick={() => navigate({ page: 'home' })}>
                 Workspace
               </button>
-              <ChevronRight size={12} className="shrink-0" />
-              <span className="truncate">{f.project ?? 'No project'}</span>
               {f.seriesName && (
                 <>
                   <ChevronRight size={12} className="shrink-0" />
@@ -236,19 +257,7 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
                 </>
               )}
             </nav>
-            <span className="ml-auto whitespace-nowrap" aria-live="polite">
-              {saveError ? <span className="font-medium text-red-700">Not saved</span> : savedAt ? 'All changes saved' : ''}
-              {f.archived && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">Archived</span>}
-            </span>
-            <button className="icon-btn" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
-              <Undo2 size={16} />
-            </button>
-            <button className="icon-btn" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
-              <Redo2 size={16} />
-            </button>
-          </div>
-          <div className="recipe-title-row flex flex-wrap items-center gap-x-4 gap-y-1">
-            <div className="min-w-0 max-w-full flex-1 basis-[20rem]">
+            <div className="min-w-0 max-w-full flex-1 basis-[15rem]">
               <h1 className="sr-only">{f.name}</h1>
               <TitleInput value={f.name} onCommit={(v) => apply({ ...f, name: v || 'Untitled formulation' })} />
             </div>
@@ -258,20 +267,20 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
             </label>
             <input
               id="sample-id"
-              className="field-quiet w-32 min-w-0"
+              className="field-quiet w-24 min-w-0"
               defaultValue={f.sampleId ?? ''}
               placeholder="—"
               key={f.sampleId}
               onBlur={(e) => e.target.value !== (f.sampleId ?? '') && apply({ ...f, sampleId: e.target.value || undefined })}
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
             />
-            <label htmlFor="project" className="ml-2 shrink-0 whitespace-nowrap">
+            <label htmlFor="project" className="ml-1 shrink-0 whitespace-nowrap">
               Project
             </label>
             <input
               id="project"
               list="project-names"
-              className="field-quiet w-40 min-w-0"
+              className="field-quiet w-32 min-w-0 xl:w-40"
               defaultValue={f.project ?? ''}
               placeholder="none (assign later)"
               key={`p-${f.project}`}
@@ -289,6 +298,36 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
               </span>
             )}
           </div>
+            <div className="flex items-center gap-1 text-xs text-slate-500">
+            <span className="whitespace-nowrap" aria-live="polite">
+              {saveError ? <span className="font-medium text-red-700">Not saved</span> : savedAt ? <span className="hidden xl:inline">All changes saved</span> : ''}
+              {f.archived && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">Archived</span>}
+            </span>
+            <button className="icon-btn" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
+              <Undo2 size={16} />
+            </button>
+            <button className="icon-btn" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
+              <Redo2 size={16} />
+            </button>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"><div role="tablist" aria-label="Formulation views" className="recipe-tabs -mb-px flex max-w-full flex-[1_0_auto] gap-1 overflow-x-auto">
+            {TABS.map((t) => (
+              <button key={t.id} role="tab" id={`tab-${t.id}`} aria-controls="workspace-panel" aria-selected={tab === t.id} className="tab" title={t.hint} onClick={() => setTab(t.id)}>
+                <t.icon size={15} />
+                {t.label}
+                {t.id === 'weigh' && f.actuals.length > 0 && <span className="text-xs text-slate-500">({f.actuals.length}{openRecords ? `, ${openRecords} open` : ''})</span>}
+                {t.id === 'series' && seriesCount > 0 && <span className="text-xs text-slate-500">({seriesCount})</span>}
+              </button>
+            ))}
+            {!solved && res.solve.status !== 'empty' && (
+              <span className={`ml-auto self-center whitespace-nowrap text-xs ${status.tone === 'error' ? 'text-red-700' : 'text-amber-800'}`} title={status.detail}>
+                {status.title}
+              </span>
+            )}
+          </div>
+          {tab === 'recipe' && checks.length > 0 && <InputChecks f={f} checks={checks} onEdit={reviewInput} onWeigh={() => setTab('weigh')} />}
+          {tab === 'recipe' && <div className="builder-view-switch"><div role="group" aria-label="Recipe layout"><button aria-pressed={builderView} onClick={() => changeRecipeView(true)}>Builder</button><button aria-pressed={!builderView} onClick={() => changeRecipeView(false)}>Spreadsheet</button></div></div>}
             <div className="recipe-actions flex flex-wrap items-center gap-2">
               {tab === 'recipe' && (
                 <button className="btn-primary" onClick={() => setTab('weigh')} disabled={!solved} aria-describedby={checks.length ? 'input-checks' : undefined} title={!solved ? 'Available when every amount is determined' : checks.length ? 'Go to the Weigh view. Some material values are assumed, see “to check” below.' : 'Go to the Weigh view to record actual amounts'}>
@@ -301,16 +340,18 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
                   const nid = duplicate(f.id);
                   if (nid) navigate({ page: 'workspace', id: nid });
                 }}
-                title="Make a copy to modify (the original stays unchanged)"
+                aria-label="Duplicate"
+                title="Duplicate: make a copy to modify (the original stays unchanged)"
               >
-                <Copy size={15} /> Duplicate
+                <Copy size={15} /> <span className="hidden xl:inline">Duplicate</span>
               </button>
               <Popover
                 button={
                   <>
-                    <Download size={15} /> Export
+                    <Download size={15} /> <span className="hidden xl:inline">Export</span>
                   </>
                 }
+                label="Export"
                 className="btn"
                 align="right"
                 panelClass="w-60"
@@ -360,24 +401,6 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
                 )}
               </Popover>
             </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-x-3"><div role="tablist" aria-label="Formulation views" className="recipe-tabs -mb-px mt-1 flex min-w-0 flex-1 gap-1 overflow-x-auto">
-            {TABS.map((t) => (
-              <button key={t.id} role="tab" id={`tab-${t.id}`} aria-controls="workspace-panel" aria-selected={tab === t.id} className="tab" title={t.hint} onClick={() => setTab(t.id)}>
-                <t.icon size={15} />
-                {t.label}
-                {t.id === 'weigh' && f.actuals.length > 0 && <span className="text-xs text-slate-500">({f.actuals.length}{openRecords ? `, ${openRecords} open` : ''})</span>}
-                {t.id === 'series' && seriesCount > 0 && <span className="text-xs text-slate-500">({seriesCount})</span>}
-              </button>
-            ))}
-            {!solved && res.solve.status !== 'empty' && (
-              <span className={`ml-auto self-center whitespace-nowrap text-xs ${status.tone === 'error' ? 'text-red-700' : 'text-amber-800'}`} title={status.detail}>
-                {status.title}
-              </span>
-            )}
-          </div>
-          {tab === 'recipe' && checks.length > 0 && <InputChecks f={f} checks={checks} onEdit={reviewInput} onWeigh={() => setTab('weigh')} />}
-          {tab === 'recipe' && <div className="builder-view-switch"><div role="group" aria-label="Recipe layout"><button aria-pressed={builderView} onClick={() => changeRecipeView(true)}>Builder</button><button aria-pressed={!builderView} onClick={() => changeRecipeView(false)}>Spreadsheet</button></div></div>}
           </div>
         </div>
         {msg && (
@@ -432,20 +455,12 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
             )}
             <div className={builderView ? 'builder-workbench' : ''}>
             <div className="recipe-setup grid items-start gap-x-4 gap-y-1 md:grid-cols-[5.5rem_minmax(0,1fr)]">
-              {builderView && <h2 className="builder-system-heading">System &amp; targets</h2>}
-              {builderView && (() => {
-                const batch = f.constraints.find(c => !c.ownerLineId && c.type === 'value' && c.target.type === 'basis' && c.target.basis === 'total' && c.quantity === 'mass');
-                return <div className="builder-batch-field">
-                  <label className="text-xs font-medium text-slate-600">Total batch mass (g)</label>
-                  <NumberField className="field builder-batch-number" ariaLabel="Builder batch mass (g)" value={batch?.type === 'value' ? batch.value : res.evaluation?.totals.total} displayDecimals={batch?.type === 'value' ? undefined : dec} min={0} placeholder="Set batch size" onCommit={v => {
-                    if (v === undefined) return;
-                    const r = rescaleToTotal(f,v,'g');
-                    if (!r.ok) return setNotice(r.reason);
-                    apply(r.f); setNotice(rescaleNotice(r,`${v} g`));
-                  }}/>
-                  <span className="text-xs text-slate-600">Includes all materials as weighed.</span>
-                </div>;
-              })()}
+              <div className="pt-1.5 text-sm font-medium text-slate-500" title="How much do you want to prepare? The mass always refers to a stated basis.">
+                Batch
+              </div>
+              <div className="min-w-0">
+                <BatchTargets f={f} res={res} apply={apply} conflictIds={status.conflictConstraintIds} onNotice={setNotice} request={batchRequest} />
+              </div>
               <div className="pt-1.5 text-sm font-medium text-slate-500" title="Choose the chemistry to get equivalents, ratios and network predictions. Leave as a physical mixture for dilutions and blends.">
                 {multi ? 'Networks' : 'Reaction'}
               </div>
@@ -465,6 +480,7 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
                   onAdvanced={(c) => setAdvanced({ c })}
                   focusId={focusTarget}
                   onAdded={setFocusTarget}
+                  onBatch={askBatch}
                   only={sub}
                 />
               </div>
@@ -502,9 +518,9 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
           lineId={target.lineId}
           initialKind={target.kind}
           onClose={() => setTarget(null)}
-          onApply={(c) => {
+          onApply={(c, resinLineIds) => {
             const rest = f.constraints.filter((x) => x.ownerLineId !== target.lineId);
-            apply({ ...f, constraints: c ? [...rest, c] : rest });
+            apply({ ...f, constraints: c ? [...rest, c] : rest, ...(resinLineIds ? { resinLineIds } : {}) });
             setTarget(null);
           }}
         />
@@ -707,7 +723,7 @@ function TitleInput({ value, onCommit }: { value: string; onCommit: (v: string) 
   return (
     <input
       aria-label="Formulation name"
-      className="-ml-1.5 w-full rounded-md border border-transparent bg-transparent px-1.5 py-0 text-[22px] font-semibold tracking-tight text-slate-900 hover:border-slate-200 focus:border-teal-600 focus:bg-white focus:outline-none"
+      className="-ml-1.5 w-full rounded-md border border-transparent bg-transparent px-1.5 py-0 text-lg font-semibold tracking-tight text-slate-900 hover:border-slate-200 focus:border-teal-600 focus:bg-white focus:outline-none"
       value={t}
       onChange={(e) => setT(e.target.value)}
       onBlur={() => t !== value && onCommit(t.trim())}
@@ -742,12 +758,12 @@ function ReactionControls({ f, apply, onNotice, only }: { f: Formulation; apply:
   const suggestions = f.reactions.every((r) => r.config.modelId === 'none') ? suggestReactions(f) : [];
   const multi = f.reactions.length > 1;
   return (
-    <div className="space-y-1">
+    <div className={multi ? 'space-y-1' : 'flex flex-wrap items-center gap-x-3 gap-y-1'}>
       {f.reactions.map((r, idx) => {
         if (only && r.id !== only) return null;
         const m = getReactionModel(r.config);
         return (
-          <div key={r.id} className="flex flex-wrap items-center gap-2">
+          <div key={r.id} className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             {multi && (
               <input
                 className="w-56 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm font-medium hover:border-slate-200 focus:border-teal-600 focus:outline-none"
@@ -852,7 +868,7 @@ function InputChecks({ f, checks, onEdit, onWeigh }: { f: Formulation; checks: A
       <Popover
         button={
           <span id="input-checks" className="flex items-center gap-1.5">
-            <AlertTriangle size={14} className="shrink-0" /> {label}
+            <AlertTriangle size={14} className="shrink-0" /> <span>{n} material{n > 1 ? 's' : ''} to check<span className="hidden xl:inline"> before weighing</span></span>
           </span>
         }
         className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900 hover:bg-amber-100"

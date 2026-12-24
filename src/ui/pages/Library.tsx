@@ -241,7 +241,8 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot =
   const { db } = useStore();
   const [c, setC] = useState<Chemical>(chemical);
   const reg = useMemo(() => groupRegistry(db.customGroups), [db.customGroups]);
-  const set = (p: Partial<Chemical>) => setC((x) => ({ ...x, ...p }));
+  const [unread, setUnread] = useState(false);
+  const set = (p: Partial<Chemical>) => (setUnread(false), setC((x) => ({ ...x, ...p })));
   const setGroup = (i: number, p: Partial<GroupEntry>) => set({ groups: c.groups.map((g, k) => (k === i ? { ...g, ...p } : g)) });
   const formulaM = tryMolarMass(c.formula);
   const M = c.mn ?? c.mw;
@@ -307,6 +308,17 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot =
   ).length;
   const polymeric = c.kind !== 'small_molecule';
   const physicalErrors=materialPropertyErrors(c);
+  // Text in the purity field that is not a purity. It is never replaced by the last value or by "unknown" on saving.
+  const [badPurity, setBadPurity] = useState<string>();
+  const save = () => {
+    const bad = document.querySelector<HTMLInputElement>('[role="dialog"] input[aria-invalid="true"]');
+    if (bad) {
+      setUnread(true);
+      bad.focus();
+      return;
+    }
+    onSave({ ...c, name: c.name.trim(), lot: c.lot?.trim() || undefined, updatedAt: nowIso() });
+  };
 
   return (
     <Modal
@@ -318,7 +330,7 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot =
           <button className="btn" onClick={onCancel}>
             Cancel
           </button>
-          <button className="btn-primary" disabled={!valid || physicalErrors.length>0} onClick={() => onSave({ ...c, name: c.name.trim(), lot: c.lot?.trim() || undefined, updatedAt: nowIso() })}>
+          <button className="btn-primary" disabled={!valid || physicalErrors.length>0 || badPurity !== undefined} onClick={save}>
             Save material
           </button>
         </>
@@ -326,6 +338,7 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot =
     >
       <p className="mb-4 text-sm text-slate-500">Only the name is required. Molar mass is needed for moles; functional groups for reaction ratios. Leave unknown values empty — they are flagged, never guessed.</p>
       {physicalErrors.length>0 && <div role="alert" className="mb-2 text-sm text-red-700">{physicalErrors.map((message,i)=><p key={i}>{message}</p>)}</div>}
+      {unread && <p role="alert" className="mb-2 text-sm text-red-700">Not saved: the marked value is not a number that can be used. Correct it, or clear it if it is unknown.</p>}
       {duplicateLot && <p className="mb-2 text-sm text-red-700">This commercial grade already has a record for this lot number. Edit the existing lot instead.</p>}
       {requireLot && <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3"><p className="mb-2 text-sm text-slate-700">New independent lot. Previous batch measurements have not been copied. Enter the new CoA values; existing formulations are unchanged.</p><label className="label" htmlFor="new-lot-number">Lot / batch number *</label><input id="new-lot-number" className="field" value={c.lot ?? ""} onChange={e=>set({lot:e.target.value})}/></div>}
       <div className="grid gap-x-4 gap-y-3 md:grid-cols-4">
@@ -390,9 +403,10 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot =
         </div>
         <div>
           <label className="label">Purity (%)</label>
-          <NumberField value={c.purity} onCommit={(v) => set({ purity: v })} min={0} ariaLabel="Purity" placeholder="unknown" autoFocus={focusPurity} />
+          <NumberField value={c.purity} onDraft={(v, text) => { setUnread(false); setBadPurity(v === undefined && text.trim() ? text.trim() : undefined); if (v !== undefined || !text.trim()) set({ purity: v }); }} onCommit={(v) => set({ purity: v })} min={0} ariaLabel="Purity" placeholder="unknown" autoFocus={focusPurity} />
           <Hint>{c.purity === undefined ? "Unknown: calculations using molecular data assume 100% and flag this." : "Purity of non-volatile material. Measured as-supplied EW is not corrected again."}</Hint>
           {c.purity !== undefined && !(c.purity>0 && c.purity<=100) && <p className="text-xs text-red-700">Enter a value greater than 0 and at most 100%.</p>}
+          {badPurity !== undefined && <p role="alert" className="text-xs text-red-700" data-bad-purity>“{badPurity.slice(0, 20)}” is not a purity and is not saved. Enter a value greater than 0 and at most 100 %, or clear the field if it is unknown.</p>}
         </div>
       </div>
 

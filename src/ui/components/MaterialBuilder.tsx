@@ -58,8 +58,8 @@ export function MaterialBuilder({ f, res, apply, onProperties, subsystem, onNoti
   };
   return <section className="builder-materials" aria-label="Formulation builder">
     <div className="builder-section-heading">
-      <div><h2>Build your formulation</h2><p>Select materials from your library. Quantities are edited in the bill of materials below.</p></div>
-      <button className="btn-primary" onClick={() => setPick('all')}><Plus size={16}/> Browse chemicals</button>
+      <h2>Build your formulation</h2><p>Select materials here; quantities are edited in the table below.</p>
+      <button className="btn-primary ml-auto" onClick={() => setPick('all')}><Plus size={16}/> Browse chemicals</button>
     </div>
     {subsystem && <p className="mb-2 text-xs text-slate-600">Showing selected network reactants and batch-wide auxiliaries.</p>}
     <div className="builder-groups">

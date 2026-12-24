@@ -44,6 +44,8 @@ Baseline: `25a81bfdac977806fe6f3b55b6476d3418124d78` (PR #10). Interface and wor
 
 ## Backlog (optional review findings, not fixed here)
 
+Both were fixed later, see `RECIPE_SETUP_UX.md`.
+
 - After *Paste masses column* in one record, its result message is still shown when another record is selected. No value is affected.
 - *Enter purity*: a text that is not a purity (`abc`, `-5`) closes with *Save material* without a message. The purity stays
   unknown and flagged. Older field behaviour.

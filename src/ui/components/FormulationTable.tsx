@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Lock, LockOpen, MoreHorizontal, Columns3, ClipboardCopy, Plus, ArrowUp, ArrowDown, Trash2, Settings2, Target, Check, Star, Replace } from 'lucide-react';
 import type { Chemical, Constraint, Formulation, Role } from '../../engine/types';
-import { C, calculate, formatSig, fromBase, groupRegistry, newLine, toBase, type CalculationResult } from '../../engine';
+import { C, calculate, describeConstraint, formatSig, fromBase, groupRegistry, newLine, toBase, type CalculationResult } from '../../engine';
 import { roleLabel } from '../../io/export';
 import { useStore } from '../store';
 import { detectSpec } from '../specs';
@@ -656,7 +656,7 @@ export function FormulationTable({
                   {cols.target && (
                     <td data-mobile-label="Target" className="recipe-cell-target border-b border-slate-100 px-2 py-1">
                       {tgt && !ent ? (
-                        <button className={`max-w-[15rem] truncate text-left text-sm ${conflict ? 'text-red-700' : 'text-teal-800'} hover:underline`} onClick={() => onTarget(l.id)} title={tgt.text}>
+                        <button className={`max-w-[15rem] truncate text-left text-sm ${conflict ? 'text-red-700' : 'text-teal-800'} hover:underline`} onClick={() => onTarget(l.id)} title={own ? describeConstraint(own, f) : tgt.text}>
                           {tgt.text}
                         </button>
                       ) : (
@@ -875,6 +875,7 @@ function AddMaterial({
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const listId = useId();
   const favs = db.settings.favorites ?? [];
   const recent = useMemo(() => {
@@ -938,8 +939,14 @@ function AddMaterial({
           setOpen(true);
           setActive(0);
         }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onFocus={() => {
+          clearTimeout(closing.current); // back in the field: the list belongs to it again
+          setOpen(true);
+        }}
+        onBlur={() => {
+          clearTimeout(closing.current);
+          closing.current = setTimeout(() => setOpen(false), 150);
+        }}
         onPaste={(e) => {
           const t = e.clipboardData.getData('text');
           if (onPasteRows && /\n|\t/.test(t.trim())) {

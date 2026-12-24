@@ -83,9 +83,14 @@ From top to bottom: reaction, **targets** on one or two lines, the **materials t
 visible below. On a 1366 × 768 screen at 100 % a three-material recipe (and the IPN example) fits without
 scrolling; at 125 % the status needs a short scroll.
 
-**Targets in plain words.** *Prepare [10] [g] [in total]* is the batch size; the last menu says what the amount
-refers to — the whole batch, the reactive components, the dry solids, the resin (phr basis) or the final dry
-material (after removal of reaction byproducts such as water). A functional-group ratio keeps its chemical name
+**Batch.** *Prepare [10] [g] [in total]* is the batch size; the last menu says what the mass refers to. *In total* is
+everything you weigh. *Of reactive components* counts only the materials that react; solvent, catalysts and additives
+come on top. Dry solids, resin (phr basis) and final dry material (after removal of reaction byproducts such as water)
+are also available. The other mass is shown beside it. If you change what the mass refers to, KPA asks whether *the
+recipe* or *the number* should stay. You can set both masses (**+ Add target → Batch size**); if they cannot both hold,
+both are kept and each *Keep …* button shows what the other one becomes.
+
+**Targets in plain words.** A functional-group ratio keeps its chemical name
 (e.g. *N–H : Epoxide ratio*, 1 = balanced). Beside it, an optional **slider** lets you explore (0.5–1.5): the value
 is applied when you release it, as one undo step. Typing in the field is always the exact way.
 
@@ -115,6 +120,10 @@ becomes an entry (white box, teal bar); calculated values are plain. A row's *Ta
 as "30 % of NH₂ equivalents". Add other targets (molar ratio, mol % of a group, catalyst loading, phr, solids
 content, stock concentration) with **+ Add target** or from the row menu (⋯).
 
+**phr** asks *100 parts of which material(s)?* Tick the resin or rubber; hardener and additives normally stay outside.
+The preview shows the reference, the mass to weigh and which materials are recalculated before you *Apply*. The
+reference is saved with the recipe and used for all its phr values.
+
 **If the status says something is missing or contradictory**, it names the targets involved and offers
 fixes. Ctrl+Z undoes any change.
 
@@ -134,7 +143,7 @@ everything as it was; *Apply paste* is one undo step.
 **Changing a material.** Row menu ⋯ → *Replace with another material…* keeps the row's amount or target and
 swaps the chemical (e.g. MXDA → another diamine). *Properties, stock solution…* edits the copy used in this formulation (the library entry is unchanged).
 
-**Changing the batch size.** Type a new value in the *Total* row.
+**Changing the batch size.** Type a new mass in the *Batch* row, or a new total in the *Total* row of the table.
 - If nothing is fixed, the recipe is **scaled proportionally**: every amount you entered is multiplied by the
   same factor and all ratios stay.
 - Amounts with a closed **lock** icon (click the lock next to a value) are **fixed**: they stay exactly as they
@@ -142,7 +151,8 @@ swaps the chemical (e.g. MXDA → another diamine). *Properties, stock solution�
   a stock, a polymer you have a fixed amount of, or a dilution (fix the polymer, raise the total → only the
   solvent grows). Ratios that involve a fixed amount (e.g. catalyst phr) then change accordingly — the notice
   says which amounts were kept.
-- If the formulation has a batch-size target (e.g. "3 g reactive"), typing a total sets that target.
+- If the formulation has a batch-size target (e.g. "3 g reactive"), typing a new mass there sets that target. Typing a
+  total in the table then scales the target with the recipe, and the message says so.
 - If the fixed amounts alone are larger than the new total, nothing changes and the reason is shown.
 - *Fix* on a calculated row turns the current amount into a fixed one (its previous target, if any, is replaced;
   Ctrl+Z restores it).

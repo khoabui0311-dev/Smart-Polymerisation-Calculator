@@ -18,6 +18,8 @@ const STATUS_SHORT: Record<string, string> = {
   empty: 'empty',
 };
 
+const MAX_SAMPLES = 50;
+
 interface OutputOpt {
   id: string;
   label: string;
@@ -143,7 +145,7 @@ export function SeriesView({ f }: { f: Formulation }) {
   const invalidate = () => { setMembers(undefined); setSaved(false); setErr(undefined); };
   const readyCount = members?.filter((m) => m.result.solve.status === 'solved').length ?? 0;
 
-  const values = mode === 'range' ? (start !== undefined && end !== undefined && steps && steps >= 2 ? linspace(start, end, Math.round(steps)) : []) : parseValueList(list);
+  const values = mode === 'range' ? (start !== undefined && end !== undefined && steps && steps >= 2 ? linspace(start, end, Math.min(Math.round(steps), MAX_SAMPLES + 1)) : []) : parseValueList(list);
   const opts = useMemo(() => (members ? outputOptions(members) : []), [members]);
   const chosen = opts.filter((o) => outputs.includes(o.id));
   const variable = c ? seriesVariableName(c, f) : '';
@@ -181,7 +183,7 @@ export function SeriesView({ f }: { f: Formulation }) {
     setSaved(false);
     if (!c) return setErr('Choose the target to vary.');
     if (!values.length) return setErr('Enter a range (start, end and at least 2 samples) or a list of values.');
-    if (values.length > 50) return setErr('At most 50 samples per series.');
+    if (values.length > MAX_SAMPLES) return setErr(`At most ${MAX_SAMPLES} samples per series.`);
     const ms = generateSeries(f, c.id, values, undefined, seriesName.trim() || undefined);
     setMembers(ms);
     setSetupOpen(false);
@@ -226,16 +228,17 @@ export function SeriesView({ f }: { f: Formulation }) {
               </div>
               {mode === 'range' ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  <NumberField className="field min-w-0 flex-1" value={start} onCommit={(v) => { setStart(v); if (v !== start) invalidate(); }} ariaLabel="From" placeholder="from" />
+                  <NumberField className="field min-w-0 flex-1" value={start} onDraft={(v) => { setStart(v); invalidate(); }} onCommit={setStart} ariaLabel="From" placeholder="from" />
                   <span className="text-slate-500">to</span>
-                  <NumberField className="field min-w-0 flex-1" value={end} onCommit={(v) => { setEnd(v); if (v !== end) invalidate(); }} ariaLabel="To" placeholder="to" />
-                  <NumberField className="field w-20" value={steps} onCommit={(v) => { setSteps(v); if (v !== steps) invalidate(); }} ariaLabel="Samples" placeholder="n" />
+                  <NumberField className="field min-w-0 flex-1" value={end} onDraft={(v) => { setEnd(v); invalidate(); }} onCommit={setEnd} ariaLabel="To" placeholder="to" />
+                  <NumberField className="field w-20" value={steps} onDraft={(v) => { setSteps(v); invalidate(); }} onCommit={setSteps} ariaLabel="Samples" placeholder="n" />
                   <span className="text-slate-500">samples</span>
                 </div>
               ) : (
                 <input className="field" value={list} onChange={(e) => { setList(e.target.value); invalidate(); }} placeholder="e.g. 0.9, 1.0, 1.05, 1.1" aria-label="Values" />
               )}
-              {values.length > 0 && <p className="mt-1 text-xs text-slate-500">{values.map((v) => +v.toPrecision(6)).join(', ')}</p>}
+              {/* Follows the typing: leaving the field to click "Generate series" must not move that button. */}
+              <p className="mt-1 min-h-4 text-xs text-slate-500" data-series-values>{values.length > MAX_SAMPLES ? `At most ${MAX_SAMPLES} samples per series.` : values.map((v) => +v.toPrecision(6)).join(', ')}</p>
             </div>
           </div>
           {c && f.constraints.length > 1 && (
@@ -259,12 +262,12 @@ export function SeriesView({ f }: { f: Formulation }) {
             <input id="series-name" className="field" value={seriesName} onChange={(e) => { setSeriesName(e.target.value); invalidate(); }} placeholder={suggestedName} />
             <p className="mt-1 text-xs text-slate-500">Each generation creates new samples with a new series id; saved samples and earlier series are never overwritten.</p>
           </div>
-          {err && <p className="msg msg-error">{err}</p>}
           <div>
             <button className="btn-primary" onClick={generate}>
               Generate series
             </button>
           </div>
+          {err && <p className="msg msg-error" role="alert">{err}</p>}
           </div>
           </details>
 

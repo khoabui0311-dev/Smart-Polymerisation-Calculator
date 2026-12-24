@@ -27,7 +27,8 @@ import {
 import { useStore } from '../store';
 import { TEMPLATES } from '../../engine/templates';
 import { newFormulation, newLine, calculate, C, getReactionModel, REACTION_MODELS, isPredictive, uid, nowIso } from '../../engine';
-import type { Formulation } from '../../engine/types';
+import type { Basis, Formulation } from '../../engine/types';
+import { BATCH_BASES } from '../components/BatchTargets';
 import { formulationFileSchema } from '../../storage/db';
 import { checkedLineIds, inputChecks } from '../friendly';
 import { MenuItem, Modal, NumberField, Popover } from '../components/ui';
@@ -630,10 +631,12 @@ function NewForm({ onCreate }: { onCreate: (f: Formulation) => void }) {
   const [name, setName] = useState('');
   const [model, setModel] = useState('');
   const [batch, setBatch] = useState<number | undefined>(5);
+  const [chosen, setBasis] = useState<Basis>();
+  const basis = chosen ?? (model && model !== 'none' ? 'reactive' : 'total');
   const families = [...new Set(REACTION_MODELS.filter((m) => m.id !== 'none').map((m) => m.family))];
   const create = () => {
     const f = newFormulation(name.trim() || 'New formulation', model || 'none');
-    if (batch && batch > 0) f.constraints.push(C.batch(model && model !== 'none' ? 'reactive' : 'total', batch));
+    if (batch && batch > 0) f.constraints.push(C.batch(basis, batch));
     const m = getReactionModel(f.reactions[0].config);
     if (m.mechanism === 'step') f.constraints.push(C.stoich(f.reactions[0].id, m.ratioNumerator ?? 'B', 1));
     onCreate(f);
@@ -661,11 +664,16 @@ function NewForm({ onCreate }: { onCreate: (f: Formulation) => void }) {
           </optgroup>
         ))}
       </select>
-      <div className="flex items-center gap-2">
-        <label className="flex flex-1 items-center gap-1.5 text-sm text-slate-600">
-          Batch
-          <NumberField className="field" value={batch} onCommit={setBatch} ariaLabel="Batch size (g)" />g
+      <div className="flex items-center gap-1.5 text-sm text-slate-600">
+        <label className="flex items-center gap-1.5">
+          Prepare
+          <NumberField className="field w-16" value={batch} onCommit={setBatch} ariaLabel="Batch size (g)" />g
         </label>
+        <select className="field min-w-0 flex-1" aria-label="What the batch size refers to" value={basis} onChange={(e) => setBasis(e.target.value as Basis)} title={BATCH_BASES.find((b) => b.id === basis)!.title}>
+          {BATCH_BASES.filter((b) => b.id === 'total' || b.id === 'reactive').map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+        </select>
+      </div>
+      <div className="flex justify-end">
         <button type="submit" className="btn-primary">
           Create
         </button>

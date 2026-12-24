@@ -22,7 +22,7 @@ export const BASIS_NOUN: Record<Basis, string> = {
 };
 
 const BATCH_LABEL: Record<Basis, string> = {
-  total: 'Batch size',
+  total: 'Total batch mass',
   reactive: 'Reactive mass',
   solids: 'Dry solids mass',
   resin: 'Resin / rubber mass',
@@ -140,7 +140,7 @@ export function constraintName(f: Formulation, id: string): string {
 export type Tone = 'ok' | 'info' | 'warn' | 'error';
 export interface StatusAction {
   label: string;
-  kind: 'remove-constraint' | 'add-batch' | 'add-ratio' | 'focus-line';
+  kind: 'remove-constraint' | 'add-batch' | 'add-ratio' | 'focus-line' | 'phr-reference';
   id?: string;
 }
 export interface FriendlyStatus {
@@ -274,6 +274,21 @@ export function friendlyStatus(f: Formulation, res: CalculationResult): Friendly
           out.actions = removeActions(ids);
         }
         out.conflictConstraintIds = ids;
+        return out;
+      }
+      if (first && ['phr-basis-unconfirmed', 'phr-overlap'].includes(first.code)) {
+        const ids = first.constraintIds ?? [];
+        const own = f.constraints.find((c) => c.id === ids[0])?.ownerLineId;
+        out.title = first.code === 'phr-overlap' ? 'A material in phr cannot be part of its own reference.' : 'Choose what the 100 parts of phr refer to.';
+        out.detail =
+          first.code === 'phr-overlap'
+            ? `“${ids.map((id) => constraintName(f, id)).join(', ')}” counts the material itself in the 100 parts. Change the reference, or use weight % for this material.`
+            : `“${ids.map((id) => constraintName(f, id)).join(', ')}” needs a base resin or rubber. A recipe with reactive materials does not say which of them it is, and the hardener is not included by default.`;
+        out.conflictConstraintIds = ids;
+        out.conflictLineIds = lineIdsOf(f, ids);
+        // Only a phr target of a material has the editor that asks for the reference.
+        if (own) out.actions.push({ label: 'Choose the phr reference…', kind: 'phr-reference', id: own });
+        out.actions.push(...removeActions(ids));
         return out;
       }
       if (first?.code === 'missing-property') {

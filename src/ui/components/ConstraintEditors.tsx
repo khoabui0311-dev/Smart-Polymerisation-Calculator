@@ -4,6 +4,7 @@ import { C, describeConstraint, groupRegistry, getReactionModel, unitsFor, toBas
 import { BASIS_OPTIONS, SPEC_OPTIONS, buildSpec, detectSpec, type SpecKind, type SpecParams } from '../specs';
 import { Modal, NumberField, Hint } from './ui';
 import { useStore } from '../store';
+import { PhrReference, phrChange, phrReference } from './PhrReference';
 
 const lname = (f: Formulation, id: string) => {
   const l = f.lines.find((x) => x.id === id);
@@ -54,11 +55,12 @@ function LinesMulti({ f, selected, exclude, onChange }: { f: Formulation; select
   );
 }
 
-export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f: Formulation; lineId: string; onApply: (c: Constraint | null) => void; onClose: () => void; initialKind?: SpecKind }) {
+export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f: Formulation; lineId: string; onApply: (c: Constraint | null, resinLineIds?: string[]) => void; onClose: () => void; initialKind?: SpecKind }) {
   const { db } = useStore();
   const det = useMemo(() => detectSpec(f, lineId), [f, lineId]);
   const [kind, setKind] = useState<SpecKind>(initialKind ?? (det.kind === 'custom' ? 'free' : det.kind));
   const [p, setP] = useState<SpecParams>({ unit: 'g', basis: 'total', a: 1, b: 1, side: 'A', reactionId: f.reactions[0]?.id, ...det.params });
+  const [resin, setResin] = useState<string[]>(() => phrReference(f) ?? []);
   const [error, setError] = useState<string>();
   const [showAll, setShowAll] = useState(false);
   const hasReaction = f.reactions.some((r) => r.config.modelId !== 'none');
@@ -71,7 +73,9 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
     if (kind === 'free') return onApply(null);
     const r = buildSpec(kind, lineId, p);
     if (r.error) return setError(r.error);
-    onApply(r.c!);
+    const ref = kind === 'phr' ? phrChange(f, lineId, resin) : {};
+    if (ref.error) return setError(ref.error);
+    onApply(r.c!, ref.resinLineIds);
   };
   return (
     <Modal
@@ -140,10 +144,10 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
         {kind === 'phr' && (
           <div className="space-y-2">
             <div className="flex items-center gap-2">
-              <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="phr" />
+              <NumberField value={p.value} onCommit={(v) => set({ value: v })} onDraft={(v) => set({ value: v })} min={0} autoFocus ariaLabel="phr" />
               <span className="text-sm">phr</span>
             </div>
-            <Hint>Reference: {f.resinLineIds === undefined && f.lines.some(l=>l.role==='reactive') ? 'not confirmed — select the resin basis in Advanced settings' : f.lines.filter(l=>f.resinLineIds ? f.resinLineIds.includes(l.id) : l.role==='polymer').map(l=>l.chemical.abbreviation||l.chemical.name).join(', ') || 'none'}. Do not include this ingredient in its own reference.</Hint>
+<PhrReference f={f} lineId={lineId} value={p.value} selected={resin} onChange={(ids) => (setResin(ids), setError(undefined))} />
           </div>
         )}
         {kind === 'molratio' && (
@@ -219,7 +223,7 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
             <span className="text-sm">mol/L of total volume</span>
           </div>
         )}
-        {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+        {error && <p className="mt-2 text-sm text-red-700" role="alert">{error}</p>}
       </div>
     </Modal>
   );
