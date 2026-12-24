@@ -16,3 +16,10 @@ Verdict: **CHANGES REQUIRED** (one reproduced workflow blocker). Nothing in the 
 - **F3 (minor, older behaviour in a new path).** *Enter purity of …* with `abc` or `-5`, then *Save material*: closes with no message; purity stays unknown and flagged.
 
 `probe.mjs` holds the independent probes. Not tested: Windows, packaged desktop app, screen readers, real users.
+
+## Delta review `f478dbc..97c174a297394dc7c814afca97fdc2388e097fd4`: ACCEPT (UX only)
+
+- CP0: live head, one commit by the developer's session, handoff read, no earlier verdict on this head.
+- CP1: F1 reproduced on `f478dbc`, fixed on `97c174a`; edge cases `f1undoReload`, `legacy`, `legacyUndo`, `crossRecord` pass.
+- CP2: unit 467; e2e 21/21 (18/21 on `f478dbc`), 33, 12, 15, 11. Parity with the base identical. CI stopped before any test (artifact quota).
+- CP3: verdict posted on the PR. Deferred: F2, F3. Not validated: Windows packaging, real data.
