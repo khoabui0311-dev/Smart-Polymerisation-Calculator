@@ -130,6 +130,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: KPA-Formulation-and-Calculation-windows
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/') && 90 || 7 }} # version tags are kept longer
           path: |
             release/*.exe
             release/SHA256SUMS.txt

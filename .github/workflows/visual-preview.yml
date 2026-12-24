@@ -175,6 +175,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: KPA-Formulation-and-Calculation-visual-windows
+          retention-days: 7
           path: |
             release/*.exe
             release/SHA256SUMS.txt
