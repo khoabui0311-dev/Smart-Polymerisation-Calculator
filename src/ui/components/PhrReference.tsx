@@ -28,11 +28,32 @@ export function phrChange(f: Formulation, lineId: string, ref: string[]): { erro
   return same(ref, phrReference(f)) ? {} : { resinLineIds: ref };
 }
 
+/** Materials counted "of resin" now. Without a chosen reference the engine counts reactive materials and polymers. */
+const resinNow = (f: Formulation) => f.resinLineIds ?? f.lines.filter((l) => l.role === 'reactive' || l.role === 'polymer').map((l) => l.id);
+
+export interface PhrAffected {
+  id: string;
+  name: string;
+  from: string;
+  to: string;
+}
+/** The other targets and entries that count "of resin" and would count something else with this reference. */
+export function phrAffected(f: Formulation, lineId: string, ref: string[]): PhrAffected[] {
+  const names = (ids: string[]) => f.lines.filter((l) => ids.includes(l.id)).map((l) => lineName(f, l.id)).join(' + ') || 'nothing';
+  const known = phrReference(f);
+  return f.constraints.flatMap((c: Constraint) => {
+    if (c.ownerLineId === lineId || !JSON.stringify(c).includes('"basis":"resin"')) return [];
+    const open = c.type === 'ratio' && c.scale === 'phr' && !known; // blocked until a reference is chosen
+    if (!open && same(resinNow(f), ref)) return [];
+    return [{ id: c.id, name: constraintName(f, c.id), from: open ? 'not chosen' : names(resinNow(f)), to: names(ref) }];
+  });
+}
+
 export function PhrReference({ f, lineId, value, selected, onChange }: { f: Formulation; lineId: string; value?: number; selected: string[]; onChange: (ids: string[]) => void }) {
   const now = phrReference(f);
   const name = lineName(f, lineId);
   const changed = !!now && !same(now, selected);
-  const shared = f.constraints.filter((c: Constraint) => c.ownerLineId !== lineId && JSON.stringify(c).includes('"basis":"resin"'));
+  const affected = phrAffected(f, lineId, selected);
   const preview = useMemo(() => {
     const p = phrChange(f, lineId, selected);
     if (value === undefined || p.error) return undefined;
@@ -62,8 +83,12 @@ export function PhrReference({ f, lineId, value, selected, onChange }: { f: Form
               : 'Saved with the recipe and used for all its phr values.'}
         </p>
       </fieldset>
-      {changed && shared.length > 0 && (
-        <p className="msg msg-warn" role="note">The new reference also changes: {shared.map((c) => constraintName(f, c.id)).join('; ')}.</p>
+      {affected.length > 0 && (
+        <p className="msg msg-warn" role="note" data-phr-affected>
+          {selected.length
+            ? `This reference also changes: ${affected.map((a) => `${a.name} (counted on ${a.from} → ${a.to})`).join('; ')}.`
+            : `The reference is shared. It also applies to: ${affected.map((a) => `${a.name} (now counted on ${a.from})`).join('; ')}.`}
+        </p>
       )}
       <div className="min-h-16 rounded border border-slate-200 bg-white p-2 text-sm" aria-live="polite" data-phr-preview>
         <div className="font-medium text-slate-900">
@@ -81,10 +106,12 @@ function Outcome({ f, lineId, g, r, before }: { f: Formulation; lineId: string; 
   const was = before.solve.status === 'solved' ? before.solve.masses : undefined;
   const mass = (x: number) => `${formatSig(x, 5)} g`;
   const moved = was ? f.lines.flatMap((l, i) => (l.id !== lineId && Math.abs(m[i] - was[i]) > 1e-9 * Math.max(1e-9, Math.abs(was[i])) ? [`${lineName(f, l.id)} ${mass(was[i])} → ${mass(m[i])}`] : [])) : [];
+  const total = [before, r].map((x) => x.evaluation?.totals.total);
   return (
     <div className="text-xs text-slate-700">
       Reference {mass(r.evaluation!.totals.resin)} (without stock solvent or carrier) → {lineName(f, lineId)} {mass(m[f.lines.findIndex((l) => l.id === lineId)])} to weigh.
       {was && <> {moved.length ? `Recalculated: ${moved.join(', ')}.` : 'All other amounts stay the same.'}</>}
+      {was && total[0] !== undefined && total[1] !== undefined && Math.abs(total[1] - total[0]) > 1e-9 * total[0] && ` Total to weigh ${mass(total[0])} → ${mass(total[1])}.`}
     </div>
   );
 }

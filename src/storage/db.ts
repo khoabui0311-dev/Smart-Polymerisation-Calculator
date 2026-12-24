@@ -143,6 +143,27 @@ export function databaseIdentityErrors(d: Database): string[] {
   return errors.slice(0, 5);
 }
 
+/** Objects already found readable. They are never mutated, so an unchanged recipe is checked once, not on every save. */
+const readable = new WeakSet<object>();
+function unreadable(schema: z.ZodType, row: object, label: string): string | undefined {
+  if (readable.has(row)) return undefined;
+  const r = schema.safeParse(row);
+  if (r.success) {
+    readable.add(row);
+    return undefined;
+  }
+  return `${label}: ${r.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`;
+}
+/**
+ * Why a recipe could not be opened again if it were stored (a target without a number, an infinite amount, …).
+ * The rules are those of `validateDatabase`: whatever loading refuses must never be written.
+ */
+export const formulationValueError = (f: Formulation): string | undefined => unreadable(formulationSchema, f, `Recipe ${f.name}`);
+export function databaseValueErrors(d: Database): string[] {
+  const errors = [...d.formulations.map(formulationValueError), ...d.library.map((c) => unreadable(chemicalSchema, c, `Material ${c.name}`))];
+  return errors.filter((e): e is string => !!e).slice(0, 5);
+}
+
 export function validateDatabase(data: unknown): { ok: true; db: Database } | { ok: false; error: string } {
   const r = databaseSchema.safeParse(data);
   if (!r.success) return { ok: false, error: r.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') };
@@ -288,6 +309,7 @@ export function loadDatabase(kv: KV): { db: Database; notices: string[] } {
 export function saveDatabase(kv: KV, db: Database): { ok: boolean; error?: string } {
   try {
     const errors=databaseIdentityErrors(db);
+    if(!errors.length) errors.push(...databaseValueErrors(db)); // the stored data stay as they are
     if(errors.length) return {ok:false,error:errors.join('; ')};
     kv.setItem(STORAGE_KEY, JSON.stringify({ ...db, savedAt: nowIso() }));
     return { ok: true };
@@ -420,7 +442,7 @@ export function backupReminder(db: Database, now = new Date()): { due: boolean; 
   return { due: old || changed >= 10, changed };
 }
 
-/* ---------------- Recovery from ambiguous IDs ---------------- */
+/* ---------------- Recovery of refused data ---------------- */
 
 export interface IdentityRecovery {
   db: Database;
@@ -428,6 +450,8 @@ export interface IdentityRecovery {
   changes: string[];
   /** Recipes left out of the copy, because including them would mean choosing between conflicting data. */
   setAside: string[];
+  /** Targets left out of the copy, because no number is stored for them. */
+  withoutValue?: string[];
 }
 
 /** Keep the ID of one holder and give the others a new one; `renamed` receives each changed row and its old ID. */
@@ -511,11 +535,40 @@ export function planIdentityRecovery(raw: string): IdentityRecovery | undefined 
   }
 }
 
+/**
+ * Prepare (not apply) a usable copy of data refused only because targets have no readable number. Such a target says
+ * nothing about an amount, so it is left out and named; every recipe, material and lab record is kept as it is.
+ */
+export function planValueRecovery(raw: string): IdentityRecovery | undefined {
+  try {
+    const d = JSON.parse(raw) as Database;
+    const withoutValue: string[] = [];
+    for (const f of rowsOf(d.formulations)) {
+      const rows = rowsOf(f.constraints);
+      const kept = rows.filter((c) => typeof c.value === 'number' && Number.isFinite(c.value));
+      if (kept.length === rows.length) continue;
+      const lines = rowsOf(f.lines);
+      const nameOf = (id: unknown) => String((lines.find((l) => l.id === id)?.chemical as Row | undefined)?.name ?? id);
+      for (const c of rows.filter((x) => !kept.includes(x))) {
+        const basis = (c.target as Row | undefined)?.basis;
+        withoutValue.push(`Recipe ${String(f.name)}: ${c.ownerLineId ? `the amount or target of ${nameOf(c.ownerLineId)}` : basis ? `the batch size (${String(basis)})` : 'a ratio or other target'}`);
+      }
+      f.constraints = kept;
+    }
+    if (!withoutValue.length) return undefined;
+    const v = validateDatabase(d);
+    return v.ok ? { db: v.db, changes: [], setAside: [], withoutValue } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** What the person agrees to before a recovered copy is used. */
 export function describeRecovery(p: IdentityRecovery): string {
   const list = (xs: string[]) => xs.slice(0, 8).map((x) => `• ${x}`).join('\n') + (xs.length > 8 ? `\n• … and ${xs.length - 8} more` : '');
   return [
     `The copy has ${p.db.formulations.length} formulations and ${p.db.library.length} materials.`,
+    p.withoutValue?.length ? `NOT in the copy, because no number is stored for them (${p.withoutValue.length}); set them again if you need them:\n${list(p.withoutValue)}\nAll recipes and weighed records are kept.` : '',
     p.changes.length ? `Kept with a new ID (${p.changes.length}):\n${list(p.changes)}` : '',
     p.setAside.length ? `NOT in the copy, because the program cannot know which entry is right (${p.setAside.length}); they stay in the original data:\n${list(p.setAside)}` : '',
   ].filter(Boolean).join('\n\n');

@@ -167,7 +167,24 @@ function lineIdsOf(f: Formulation, ids: string[]): string[] {
   return ids.map((id) => f.constraints.find((c) => c.id === id)?.ownerLineId).filter(Boolean) as string[];
 }
 
+const PHR_CODES = ['phr-basis-unconfirmed', 'phr-overlap'];
+
+/** The status in plain words. A missing phr reference can be chosen from it, whichever problem is named first. */
 export function friendlyStatus(f: Formulation, res: CalculationResult): FriendlyStatus {
+  const out = statusOf(f, res);
+  if (res.solve.status !== 'invalid') return out;
+  for (const d of res.diagnostics.filter((x) => PHR_CODES.includes(x.code))) {
+    const id = f.constraints.find((c) => c.id === d.constraintIds?.[0])?.ownerLineId;
+    const text = id ? `Choose what the 100 parts of phr refer to for ${lineName(f, id)}.` : 'Choose what the 100 parts of phr refer to.';
+    out.detail = out.detail?.replace(d.message, text);
+    if (out.actions.some((a) => a.kind === 'phr-reference')) continue;
+    if (!out.title.includes('phr') && !out.detail?.includes(text)) out.notes.push({ tone: 'warn', text, actions: [] });
+    if (id) out.actions.unshift({ label: 'Choose the phr reference…', kind: 'phr-reference', id });
+  }
+  return out;
+}
+
+function statusOf(f: Formulation, res: CalculationResult): FriendlyStatus {
   const s = res.solve.status;
   const diags = res.diagnostics;
   const out: FriendlyStatus = { tone: 'ok', title: '', missingLineIds: [], conflictLineIds: [], conflictConstraintIds: [], actions: [], notes: [] };
@@ -276,7 +293,7 @@ export function friendlyStatus(f: Formulation, res: CalculationResult): Friendly
         out.conflictConstraintIds = ids;
         return out;
       }
-      if (first && ['phr-basis-unconfirmed', 'phr-overlap'].includes(first.code)) {
+      if (first && PHR_CODES.includes(first.code)) {
         const ids = first.constraintIds ?? [];
         const own = f.constraints.find((c) => c.id === ids[0])?.ownerLineId;
         out.title = first.code === 'phr-overlap' ? 'A material in phr cannot be part of its own reference.' : 'Choose what the 100 parts of phr refer to.';

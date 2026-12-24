@@ -461,3 +461,35 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   .recipe-tabs .tab { padding-left:8px; padding-right:8px; }
   .builder-view-switch button { padding:4px 8px; }
 }
+
+/* Recipe table: group and role beside the name, names stay in view when scrolling sideways, read-only columns are tinted. */
+.recipe-group-tag { margin-right: 6px; padding: 0 5px; border: 1px solid #cfe0db; border-radius: 4px; background: #eef5f3; color: #174e46; font-weight: 550; }
+.recipe-readonly { background: #f6f7f9; }
+.recipe-grid tbody tr.group { background-color: #fff; }
+.recipe-grid tbody tr.recipe-row-selected, .recipe-grid tbody tr.recipe-row-selected:hover { background-color: #e3efec; }
+.recipe-grid tr.recipe-row-selected .recipe-readonly { background: transparent; }
+@media screen and (min-width: 640px) {
+  .recipe-material-full { flex: 1 1 0; width: 0; min-width: 0; }
+  .recipe-material-name > button { flex: none; max-width: 20rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .recipe-grid .recipe-head-name, .recipe-grid .recipe-cell-name { width: 99%; }
+  .recipe-grid input[data-cell] { width: 5.5rem; min-width: 5.5rem; margin-left: auto; display: block; }
+  .recipe-grid .recipe-head-mass select { width: auto; }
+  .recipe-grid td .flex > input[data-cell] { margin-left: auto; }
+  .recipe-grid tr > :first-child, .recipe-grid .recipe-head-name, .recipe-grid .recipe-cell-name, .recipe-grid .recipe-total-label { position: sticky; z-index: 1; }
+  .recipe-grid tr > :first-child { left: 0; width: 2rem; min-width: 2rem; max-width: 2rem; }
+  .recipe-grid .recipe-head-name, .recipe-grid .recipe-cell-name, .recipe-grid .recipe-total-label { left: 2rem; }
+  .recipe-grid tbody tr.group > .recipe-cell-index, .recipe-grid tbody tr.group > .recipe-cell-name { background: inherit; }
+  .recipe-add-row > td { background: #fff; }
+  .recipe-add-row > td > div { position: sticky; left: 2.25rem; z-index: 2; }
+}
+/* Too narrow for one line: the tags go under the name, the full name is in the tooltip. */
+@media screen and (min-width: 640px) and (max-width: 1023px) {
+  .recipe-material-name { flex-wrap: wrap; row-gap: 0; line-height: 1.25; }
+  .recipe-material-name { max-width: 13rem; }
+  .recipe-material-name > button { flex: 1 0 100%; max-width: 100%; }
+  .recipe-material-full { display: none; }
+  .recipe-cell-target button.truncate { min-width: 9.5rem; max-width: 11rem; white-space: normal; line-height: 1.25; }
+}
+@media screen and (max-width: 639px) {
+  .recipe-material-name .recipe-material-tags > span { display: inline; }
+}

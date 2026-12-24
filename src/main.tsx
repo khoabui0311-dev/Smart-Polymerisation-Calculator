@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client';
 import './index.css';
 import { App } from './ui/App';
 import { StoreProvider, download } from './ui/store';
-import { describeRecovery, loadDatabase, LocalDatabaseRecoveryError, planIdentityRecovery, recoverLocalDatabase } from './storage/db';
+import { describeRecovery, loadDatabase, LocalDatabaseRecoveryError, planIdentityRecovery, planValueRecovery, recoverLocalDatabase } from './storage/db';
 import { bootstrapWorkspace, nativeFiles, parseWorkspace, serializeWorkspace } from './ui/fileWorkspace';
 
 const root=ReactDOM.createRoot(document.getElementById('root')!);
@@ -22,7 +22,7 @@ try{
 function Recovery({error, raw, file}:{error:string;raw?:string;file?:string}){
   const [message,setMessage]=React.useState(error);
   const [busy,setBusy]=React.useState(false);
-  const plan=React.useMemo(()=>raw===undefined?undefined:planIdentityRecovery(raw),[raw]);
+  const plan=React.useMemo(()=>raw===undefined?undefined:planIdentityRecovery(raw)??planValueRecovery(raw),[raw]);
   const openRepaired=async()=>{setBusy(true);try{
     const kept=file?'The original file is not changed: '+file+'. Choose a different folder for the copy.':'The original data are kept unchanged next to the copy; Settings can export them.';
     if(!confirm('Open a repaired copy?\n\n'+describeRecovery(plan!)+'\n\n'+kept))return;
@@ -36,7 +36,7 @@ function Recovery({error, raw, file}:{error:string;raw?:string;file?:string}){
     <h1 className="text-xl font-semibold">Workspace could not be opened</h1>
     <p role="alert" className="text-sm text-red-800">{message}</p>
     <p className="text-sm">No database has been replaced. Editing is disabled until a valid database is opened. Export the original data if available, then use a compatible version or recover from a valid backup.</p>
-    {plan && <div className="msg msg-info whitespace-pre-line text-sm" data-recovery-plan>{'Some records share an ID. A repaired copy can be opened without choosing between them.\n\n'+describeRecovery(plan)}</div>}
+    {plan && <div className="msg msg-info whitespace-pre-line text-sm" data-recovery-plan>{(plan.withoutValue?'Some targets have no number. A repaired copy can be opened without them.':'Some records share an ID. A repaired copy can be opened without choosing between them.')+'\n\n'+describeRecovery(plan)}</div>}
     <div className="flex flex-wrap gap-2">
       <button className="btn-primary" onClick={()=>location.reload()}>Retry original workspace</button>
       {raw !== undefined && <button className="btn" onClick={()=>download('polylab-original-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json',raw,'application/octet-stream')}>Export original data</button>}

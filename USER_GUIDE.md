@@ -120,6 +120,10 @@ becomes an entry (white box, teal bar); calculated values are plain. A row's *Ta
 as "30 % of NH₂ equivalents". Add other targets (molar ratio, mol % of a group, catalyst loading, phr, solids
 content, stock concentration) with **+ Add target** or from the row menu (⋯).
 
+**Reading the table.** Beside each material stand its functional group with the count per molecule (`SH ×2`) and its role. *meq* gives the
+reactive equivalents. *Target* says how the amount is set: a target, *entered*, *fixed* or *calculated*. You can type over a calculated
+value with a dotted line; tinted columns are always calculated. More columns: the column button at the top right.
+
 **phr** asks *100 parts of which material(s)?* Tick the resin or rubber; hardener and additives normally stay outside.
 The preview shows the reference, the mass to weigh and which materials are recalculated before you *Apply*. The
 reference is saved with the recipe and used for all its phr values.

@@ -40,6 +40,7 @@ export function NumberField({
   const [invalid, setInvalid] = useState(false);
   const focused = useRef(false);
   const before = useRef<number | undefined>(undefined);
+  const discard = useRef(false);
   const drafted = (t0: string) => {
     if (!onDraft) return;
     const t = t0.trim().replace(',', '.');
@@ -63,7 +64,9 @@ export function NumberField({
       return;
     }
     setInvalid(false);
-    if (v !== value) onCommit(v);
+    if (v === value) return;
+    onCommit(v);
+    setText(display); // a refused value does not stay in the field; an accepted one arrives as the new `value`
   };
   return (
     <input
@@ -86,17 +89,17 @@ export function NumberField({
       }}
       onBlur={() => {
         focused.current = false;
-        commit();
+        if (discard.current) discard.current = false;
+        else commit();
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          commit();
-          (e.target as HTMLInputElement).blur();
-        }
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); // leaving the field commits, once
         if (e.key === 'Escape') {
-          const back = onDraft ? before.current : value;
-          setText(back === undefined ? '' : String(back));
-          drafted(back === undefined ? '' : String(back));
+          const back = onDraft ? (before.current === undefined ? '' : String(before.current)) : display;
+          setText(back);
+          setInvalid(false);
+          drafted(back);
+          discard.current = true; // what was typed is dropped, not stored on leaving
           (e.target as HTMLInputElement).blur();
         }
       }}

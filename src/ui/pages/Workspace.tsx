@@ -41,7 +41,7 @@ export function WorkspacePage({ id, tab }: { id: string; tab: WorkspaceTab }) {
 }
 
 /** Undo/redo of recipe edits (in memory, per open workspace). Lab records and saved versions are never rolled back. */
-function useUndo(f: Formulation, update: (f: Formulation) => void) {
+function useUndo(f: Formulation, update: (f: Formulation) => boolean) {
   const past = useRef<Formulation[]>([]);
   const future = useRef<Formulation[]>([]);
   const [, bump] = useState(0);
@@ -49,10 +49,10 @@ function useUndo(f: Formulation, update: (f: Formulation) => void) {
   cur.current = f;
   const apply = useCallback(
     (g: Formulation) => {
+      if (!update(g)) return; // refused: nothing changed, so there is nothing to undo
       past.current.push(cur.current);
       if (past.current.length > 100) past.current.shift();
       future.current = [];
-      update(g);
       bump((x) => x + 1);
     },
     [update],
@@ -85,11 +85,18 @@ const TABS: { id: WorkspaceTab; label: string; icon: typeof Info; hint: string }
 type Msg = { text: string; tone: 'info' | 'ok' | 'warn'; confirm?: { label: string; run: () => void } };
 
 function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
-  const { db, updateFormulation, commitVersion, navigate, duplicate, deleteFormulation, upsertChemical, setSettings, savedAt, saveError } = useStore();
+  const { db, updateFormulation: store, commitVersion, navigate, duplicate, deleteFormulation, upsertChemical, setSettings, savedAt, saveError } = useStore();
   const res = useMemo(() => calculate(f), [f]);
   const status = useMemo(() => friendlyStatus(f, res), [f, res]);
   const assum = useMemo(() => assumptions(f, res), [f, res]);
   const checks = useMemo(() => (res.solve.status === 'solved' ? inputChecks(f, res) : []), [f, res]);
+  /** Store a change of this recipe; false, with a message, if it was refused and the recipe is as before. */
+  const updateFormulation = useCallback((g: Formulation) => {
+    const refused = store(g);
+    if (refused) setMsg({ text: 'Not applied: a value is missing or too large to be stored. The recipe is as it was before.', tone: 'warn' });
+    return !refused;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const { apply, undo, redo, canUndo, canRedo } = useUndo(f, updateFormulation);
   const [target, setTarget] = useState<{ lineId: string; kind?: SpecKind } | null>(null);
   const [propsLine, setPropsLine] = useState<string | null>(null);
@@ -140,6 +147,12 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
   }, []);
   const [batchRequest, setBatchRequest] = useState<BatchRequest>();
   const askBatch = (basis: Basis) => setBatchRequest((x) => ({ basis, n: (x?.n ?? 0) + 1 }));
+  // A request to focus a new target is for this visit of the recipe only.
+  useEffect(() => {
+    if (tab === 'recipe') return;
+    setBatchRequest(undefined);
+    setFocusTarget(undefined);
+  }, [tab]);
   const setTab = (t: WorkspaceTab) => navigate({ page: 'workspace', id: f.id, tab: t });
   const multi = f.reactions.length > 1;
   const sub = multi && f.reactions.some((r) => r.id === subsystem) ? subsystem : undefined;

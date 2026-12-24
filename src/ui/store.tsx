@@ -6,6 +6,8 @@ import type { Chemical, CustomGroupDef, Formulation } from '../engine/types';
 import {
   duplicateFormulation,
   databaseIdentityErrors,
+  databaseValueErrors,
+  formulationValueError,
   importFormulationTransaction,
   importMaterialsTransaction,
   loadDatabase,
@@ -102,8 +104,11 @@ interface StoreValue {
   setCustomGroups: (g: CustomGroupDef[]) => void;
   // formulations
   getFormulation: (id: string) => Formulation | undefined;
-  /** Autosave the working state (no revision snapshot). */
-  updateFormulation: (f: Formulation) => void;
+  /**
+   * Autosave the working state (no revision snapshot). A recipe that could not be opened again is refused: the previous
+   * one stays, in the app and in storage, and the reason is returned.
+   */
+  updateFormulation: (f: Formulation) => string | undefined;
   /** Explicit "save version": creates a revision snapshot of the previous state. */
   commitVersion: (f: Formulation, note?: string) => void;
   createFormulation: (f: Formulation) => void;
@@ -135,7 +140,7 @@ export function StoreProvider({ children, fileInitial, localInitial }: { childre
   const [fileWorkspace,setFileWorkspace]=useState(fileInitial?.workspace);
   const workspaceRef=useRef(fileInitial?.workspace);
   const saveCurrent=(data:Database)=>{
-    const errors=databaseIdentityErrors(data);
+    const errors=[...databaseIdentityErrors(data),...databaseValueErrors(data)];
     if(errors.length)return {ok:false,error:errors.join('; ')};
     if(workspaceRef.current){try{nativeFiles()!.workspaceSave(serializeWorkspace(data));return {ok:true}}catch(e){return {ok:false,error:String(e)}}}
     return kv?saveDatabase(kv,data):{ok:false,error:'Storage unavailable'};
@@ -281,7 +286,9 @@ export function StoreProvider({ children, fileInitial, localInitial }: { childre
     deleteChemical: (id) => setDb((d) => ({ ...d, library: d.library.filter((c) => c.id !== id) })),
     setCustomGroups: (g) => setDb((d) => ({ ...d, customGroups: g })),
     getFormulation: (id) => db.formulations.find((f) => f.id === id),
-    updateFormulation: (f) =>
+    updateFormulation: (f) => {
+      const refused = formulationValueError(f);
+      if (refused) return refused;
       setDb((d) => {
         const idx = d.formulations.findIndex((x) => x.id === f.id);
         const fs = [...d.formulations];
@@ -289,7 +296,9 @@ export function StoreProvider({ children, fileInitial, localInitial }: { childre
         if (idx >= 0) fs[idx] = g;
         else fs.unshift(g);
         return { ...d, formulations: fs };
-      }),
+      });
+      return undefined;
+    },
     commitVersion: (f, note) => setDb((d) => upsertFormulation(d, f, note)),
     createFormulation: (f) => setDb((d) => upsertFormulation(d, f)),
     addFormulations: (fs) => setDb((d) => fs.reduce((acc, f) => upsertFormulation(acc, f), d)),

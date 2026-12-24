@@ -35,14 +35,18 @@ reactive materials is blocked until a reference is confirmed, and also if a mate
 - Total and reactive mass stay separate targets. One, both or neither can be set.
 - Without a batch target, a new mass scales the entered amounts; locked amounts stay. A batch target on another basis that is scaled
   too is named in the message with its old and new value.
-- Changing the basis asks what to keep: *the recipe* (the number is converted) or *the number* (the recipe changes). Nothing changes before that.
+- Changing the basis always asks what to keep: *the recipe* (the number is converted) or *the number* (the recipe changes), with the
+  resulting total. If the recipe cannot be kept, because it is not solved or the new mass is not known, the reason is shown and that
+  choice is not offered. If both masses are the same, the new meaning is still confirmed. Escape or *Cancel* changes nothing.
+- The question belongs to the recipe it was asked for. If the recipe changes in any way, it closes and says so.
 - An additional batch target starts empty. No mass is invented.
 - Two targets that cannot both hold are both kept. The message says why, and each *Keep …* button shows what the other mass becomes.
 - *New formulation* states the basis and lets you choose it. The defaults are as before.
 
 **phr asks for its reference in the same dialog.** Nothing is preselected unless the recipe already has a reference (or is polymer-only, the
 existing rule). Before *Apply*, a preview shows for example *5 g TREN per 100 g TMP-AcAc*, the reference mass, the mass to weigh and every
-material that is recalculated. Target and reference are one undo step. If a stored recipe is blocked, the message opens this dialog.
+material that is recalculated. Every other target counted on the resin is named with its old and new reference, also for the first choice:
+until then, "of resin" counts all reactive materials and polymers. Target and reference are one undo step. If a stored recipe is blocked, the message opens this dialog.
 
 **Series.** Values follow the typing, so leaving a field no longer moves the button. Errors appear below it.
 
@@ -51,6 +55,17 @@ a correction; the same holds for other unreadable numbers in that form. Messages
 
 *Add material* no longer closes its list when you leave the field and return within 0.15 s; this was also why `e2e/human.e2e.mjs`
 failed now and then, on the baseline too.
+
+**Values that cannot be stored.** A recipe with a missing or infinite number is refused when it is changed and again when it is saved: the
+previous recipe stays, in the app and in storage, and a message says so. Before, such a value made the whole workspace unopenable. This
+was possible on the baseline too (`1e308` typed with the unit kg). A workspace already damaged in this way offers a copy without the
+targets that have no number. The copy opens only after confirmation and the original is kept.
+
+**Typed text.** Escape drops it, removes the error mark and stores nothing. Coming back to *Recipe* no longer repeats a request to fill in a target.
+
+**Table.** Same columns and typing as before. Beside each name stand the functional group and its count (`SH ×2`) and the role. *meq* is
+shown by default. The *Target* column says *entered*, *fixed* or *calculated* for materials without a target. A dotted line marks a calculated value
+that can be typed over; tinted columns are always calculated. Names stay in view when the table scrolls sideways.
 
 **Layout.** The header has two rows, and settings and material groups use the full width.
 
@@ -69,10 +84,13 @@ failed now and then, on the baseline too.
 At 150 % the table still starts below the first screen in Builder (512 px high), and so do the rows of the IPN example at 100 %. *Spreadsheet* shows them earlier.
 
 Screenshots of the same steps: `docs/screenshots/recipe-setup/before` and `after` (100, 125 and 150 % equivalent of a 1366 × 768 screen).
-Regressions: `tests/recipe-setup.test.ts`, `e2e/recipe-setup.e2e.mjs`.
+Regressions: `tests/recipe-setup.test.ts`, `tests/recipe-review-fixes.test.ts`, `e2e/recipe-setup.e2e.mjs`.
 
 ## Limits
 
+- Changing the unit of the batch size keeps the number (5 g becomes 5 kg), as on the baseline.
+- The number of groups is the declared count per molecule. Equivalents (meq) follow the reaction, for example two N–H per NH₂ with epoxides.
+- With all columns shown, the table scrolls sideways at every laptop size.
 - The *Total* cell of the table can still be edited, as in a spreadsheet. It is the same total mass as in the *Batch* row, not another setting.
 - A message that appears because of an edit, such as two batch sizes in conflict, still moves what is below it.
 - The resin list in *Analysis → Analysis settings → Advanced settings* still exists and edits the same stored reference.
