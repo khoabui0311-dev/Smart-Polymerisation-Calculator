@@ -12,10 +12,10 @@
     "typecheck": { "run": "npm run -s typecheck", "needs": "node_modules", "lane": "quick" },
     "unit": { "run": "npm test --silent", "needs": "node_modules", "tests": true, "lane": "quick" },
     "numeric": { "run": "npx --no-install vitest run tests/reference-cases.test.ts tests/network-models.test.ts tests/reaction-families.test.ts", "needs": "node_modules", "tests": true, "about": "expected values derived in the tests from molar masses and textbook equations, not from the engine" },
-    "build": { "run": "npm run -s build", "needs": "node_modules", "about": "browser checks test dist/, so it is always rebuilt first" },
-    "e2e": { "run": "npm run -s e2e", "needs": ["node_modules", "dist/index.html"], "lane": "e2e", "steps": "passed: (\\d+) steps" },
-    "e2e-walkthroughs": { "run": "npm run -s e2e:walkthroughs", "needs": ["node_modules", "dist/index.html"], "lane": "e2e", "steps": "passed: (\\d+) steps" },
-    "e2e-human": { "run": "npm run -s e2e:human", "needs": ["node_modules", "dist/index.html"], "steps": "passed: (\\d+) steps", "about": "same port as e2e: never at the same time" },
+    "build": { "run": "npm run -s build", "needs": "node_modules", "about": "every browser check tests dist/, so the runner rebuilds it first" },
+    "e2e": { "run": "npm run -s e2e", "after": "build", "needs": ["node_modules", "dist/index.html"], "lane": "e2e", "steps": "passed: (\\d+) steps" },
+    "e2e-walkthroughs": { "run": "npm run -s e2e:walkthroughs", "after": "build", "needs": ["node_modules", "dist/index.html"], "lane": "e2e", "steps": "passed: (\\d+) steps" },
+    "e2e-human": { "run": "npm run -s e2e:human", "after": "build", "needs": ["node_modules", "dist/index.html"], "steps": "passed: (\\d+) steps", "about": "same port as e2e: never at the same time" },
     "windows": { "external": "installer, upgrade and packaged-app tests run only in CI (windows-build.yml, started by the owner)", "ci": "^windows$" }
   },
   "focus": {
