@@ -18,6 +18,8 @@ const STATUS_SHORT: Record<string, string> = {
   empty: 'empty',
 };
 
+const MAX_SAMPLES = 50;
+
 interface OutputOpt {
   id: string;
   label: string;
@@ -139,8 +141,11 @@ export function SeriesView({ f }: { f: Formulation }) {
   const [saved, setSaved] = useState(false);
   const [err, setErr] = useState<string>();
   const [seriesName, setSeriesName] = useState('');
+  const [setupOpen, setSetupOpen] = useState(true);
+  const invalidate = () => { setMembers(undefined); setSaved(false); setErr(undefined); };
+  const readyCount = members?.filter((m) => m.result.solve.status === 'solved').length ?? 0;
 
-  const values = mode === 'range' ? (start !== undefined && end !== undefined && steps && steps >= 2 ? linspace(start, end, Math.round(steps)) : []) : parseValueList(list);
+  const values = mode === 'range' ? (start !== undefined && end !== undefined && steps && steps >= 2 ? linspace(start, end, Math.min(Math.round(steps), MAX_SAMPLES + 1)) : []) : parseValueList(list);
   const opts = useMemo(() => (members ? outputOptions(members) : []), [members]);
   const chosen = opts.filter((o) => outputs.includes(o.id));
   const variable = c ? seriesVariableName(c, f) : '';
@@ -178,9 +183,12 @@ export function SeriesView({ f }: { f: Formulation }) {
     setSaved(false);
     if (!c) return setErr('Choose the target to vary.');
     if (!values.length) return setErr('Enter a range (start, end and at least 2 samples) or a list of values.');
-    if (values.length > 50) return setErr('At most 50 samples per series.');
+    if (values.length > MAX_SAMPLES) return setErr(`At most ${MAX_SAMPLES} samples per series.`);
     const ms = generateSeries(f, c.id, values, undefined, seriesName.trim() || undefined);
+    const tooLarge = ms.find((m) => !m.formulation.constraints.every((x) => Number.isFinite(x.value)));
+    if (tooLarge) return setErr(`The value ${tooLarge.value} is too large. No samples were generated.`);
     setMembers(ms);
+    setSetupOpen(false);
     if (!outputs.length) {
       const ro = outputOptions(ms).find((o) => o.id.endsWith('|ratio'));
       if (ro) setOutputs([ro.id]);
@@ -188,17 +196,20 @@ export function SeriesView({ f }: { f: Formulation }) {
   };
 
   return (
-    <div className="space-y-6 pt-3">
+    <div className="space-y-4 pt-3">
       <SavedSeries f={f} />
-      <h2 className="section-title border-t border-slate-200 pt-5">New one-factor series</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-xl font-semibold tracking-tight text-slate-900">Plan a series</h2><p className="text-sm text-slate-600">Explore one variable while keeping the other targets unchanged.</p></div></div>
       {candidates.length === 0 ? (
         <p className="text-sm text-slate-600">A series varies one of your entries or targets. Add a batch size, an amount or a ratio first.</p>
       ) : (
-        <div className="space-y-5 text-sm">
-          <div className="grid gap-5 md:grid-cols-2">
+        <div className="space-y-3 text-sm">
+          <details open={setupOpen} onToggle={(e) => setSetupOpen(e.currentTarget.open)} className="series-setup">
+          <summary className="cursor-pointer font-semibold text-slate-900">{members ? `Series settings · ${variable} · ${members.length} samples` : 'Set up your samples'}</summary>
+          <div className="mt-3 space-y-3">
+          <div className="grid gap-3 md:grid-cols-2">
             <div>
               <div className="mb-1 font-medium text-slate-800">1. What changes between samples?</div>
-              <select className="field" value={cid} onChange={(e) => (setCid(e.target.value), setMembers(undefined))} aria-label="Variable to change">
+              <select className="field" value={cid} onChange={(e) => { setCid(e.target.value); invalidate(); }} aria-label="Variable to change">
                 {candidates.map((x) => (
                   <option key={x.id} value={x.id}>
                     {constraintName(f, x.id)}
@@ -211,24 +222,25 @@ export function SeriesView({ f }: { f: Formulation }) {
               <div className="mb-1 font-medium text-slate-800">2. Values</div>
               <div className="mb-1.5 flex gap-4 text-sm">
                 <label className="flex items-center gap-1.5">
-                  <input type="radio" checked={mode === 'range'} onChange={() => setMode('range')} /> evenly spaced
+                  <input type="radio" checked={mode === 'range'} onChange={() => { setMode('range'); invalidate(); }} /> evenly spaced
                 </label>
                 <label className="flex items-center gap-1.5">
-                  <input type="radio" checked={mode === 'list'} onChange={() => setMode('list')} /> list
+                  <input type="radio" checked={mode === 'list'} onChange={() => { setMode('list'); invalidate(); }} /> list
                 </label>
               </div>
               {mode === 'range' ? (
-                <div className="flex items-center gap-2">
-                  <NumberField value={start} onCommit={setStart} ariaLabel="From" placeholder="from" />
+                <div className="flex flex-wrap items-center gap-2">
+                  <NumberField className="field min-w-0 flex-1" value={start} onDraft={(v) => { setStart(v); invalidate(); }} onCommit={setStart} ariaLabel="From" placeholder="from" />
                   <span className="text-slate-500">to</span>
-                  <NumberField value={end} onCommit={setEnd} ariaLabel="To" placeholder="to" />
-                  <NumberField className="field w-20" value={steps} onCommit={setSteps} ariaLabel="Samples" placeholder="n" />
+                  <NumberField className="field min-w-0 flex-1" value={end} onDraft={(v) => { setEnd(v); invalidate(); }} onCommit={setEnd} ariaLabel="To" placeholder="to" />
+                  <NumberField className="field w-20" value={steps} onDraft={(v) => { setSteps(v); invalidate(); }} onCommit={setSteps} ariaLabel="Samples" placeholder="n" />
                   <span className="text-slate-500">samples</span>
                 </div>
               ) : (
-                <input className="field" value={list} onChange={(e) => setList(e.target.value)} placeholder="e.g. 0.9, 1.0, 1.05, 1.1" aria-label="Values" />
+                <input className="field" value={list} onChange={(e) => { setList(e.target.value); invalidate(); }} placeholder="e.g. 0.9, 1.0, 1.05, 1.1" aria-label="Values" />
               )}
-              {values.length > 0 && <p className="mt-1 text-xs text-slate-500">{values.map((v) => +v.toPrecision(6)).join(', ')}</p>}
+              {/* Follows the typing: leaving the field to click "Generate series" must not move that button. */}
+              <p className="mt-1 min-h-4 text-xs text-slate-500" data-series-values>{values.length > MAX_SAMPLES ? `At most ${MAX_SAMPLES} samples per series.` : values.map((v) => +v.toPrecision(6)).join(', ')}</p>
             </div>
           </div>
           {c && f.constraints.length > 1 && (
@@ -249,18 +261,25 @@ export function SeriesView({ f }: { f: Formulation }) {
             <label className="label" htmlFor="series-name">
               Series name
             </label>
-            <input id="series-name" className="field" value={seriesName} onChange={(e) => setSeriesName(e.target.value)} placeholder={suggestedName} />
+            <input id="series-name" className="field" value={seriesName} onChange={(e) => { setSeriesName(e.target.value); invalidate(); }} placeholder={suggestedName} />
             <p className="mt-1 text-xs text-slate-500">Each generation creates new samples with a new series id; saved samples and earlier series are never overwritten.</p>
           </div>
-          {err && <p className="msg msg-error">{err}</p>}
           <div>
             <button className="btn-primary" onClick={generate}>
               Generate series
             </button>
           </div>
+          {err && <p className="msg msg-error" role="alert">{err}</p>}
+          </div>
+          </details>
 
           {members && (
-            <div className="space-y-3 border-t border-slate-200 pt-4">
+            <div className="space-y-3 pt-1">
+              <div className="series-result-summary" role="status">
+                <div><div className="text-xs font-medium text-slate-600">Generated samples</div><div className="num text-2xl font-semibold text-slate-900">{members.length}</div></div>
+                <div><div className="text-xs font-medium text-slate-600">Targets satisfied</div><div className="num text-2xl font-semibold text-teal-800">{readyCount} / {members.length}</div></div>
+                {readyCount < members.length && <span className="text-sm text-amber-800">{members.length - readyCount} need review</span>}
+              </div>
               {opts.length > 0 && (
                 <details>
                   <summary className="cursor-pointer text-sm font-medium text-slate-700">Compare calculated properties ({chosen.length} selected)</summary>
@@ -331,8 +350,8 @@ export function SeriesView({ f }: { f: Formulation }) {
                   className="btn-primary"
                   disabled={saved}
                   onClick={() => {
-                    addFormulations(members.map((m) => m.formulation));
-                    setSaved(true);
+                    if (addFormulations(members.map((m) => m.formulation))) setErr('Not saved: a value is missing or too large to be stored.');
+                    else setSaved(true);
                   }}
                 >
                   <Save size={15} /> {saved ? 'Saved' : `Save ${members.length} formulations`}

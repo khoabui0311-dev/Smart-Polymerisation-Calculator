@@ -52,6 +52,29 @@ export interface GroupEntry {
   ewSource?: string;
 }
 
+/** Where one value of a material comes from. A value without a stated source is shown as "Not stated", never as published. */
+export interface ValueSource {
+  kind: 'calculated' | 'published' | 'datasheet' | 'typical' | 'measured' | 'entered';
+  /** Handbook, product, certificate, … as a person would cite it. */
+  ref?: string;
+  url?: string;
+}
+/** Values of a material that carry a source. */
+export type SourcedValue = 'molarMass' | 'density' | 'purity' | 'ahew' | 'solidsContent';
+
+/** One physical container of a lot. Every field but the label can stay unknown. Dates are YYYY-MM-DD. */
+export interface Bottle {
+  id: string;
+  label: string;
+  receivedOn?: string;
+  openedOn?: string;
+  /** Expiry or retest date, as printed on the label. */
+  useBy?: string;
+  place?: string;
+  /** Finished or discarded: kept for the records, not offered when weighing. */
+  emptiedOn?: string;
+}
+
 export interface StockSolution {
   /** How the concentration is expressed. */
   basis: 'wt_percent' | 'g_per_L' | 'mol_per_L';
@@ -105,11 +128,19 @@ export interface Chemical {
   /** Optional default stock solution applied when added to a formulation. */
   defaultStock?: StockSolution;
   supplier?: string;
+  /** Stable commercial-grade family identity. Older standalone records use their own id. */
+  gradeId?: string;
   lot?: string;
   reference?: string;
   costPerKg?: number;
   /** Free text: where the property values come from. */
   propertySource?: string;
+  /** Where each value comes from. Absent = not stated (records made before 2.3). */
+  sources?: Partial<Record<SourcedValue, ValueSource>>;
+  /** Date of manufacture of this lot (YYYY-MM-DD). */
+  madeOn?: string;
+  /** Containers of this lot. Inventory only: never copied into a recipe, and a change is not a new revision of the material. */
+  bottles?: Bottle[];
   notes?: string;
   /** True for the built-in example records shipped with the application. */
   builtin?: boolean;
@@ -140,6 +171,8 @@ export interface FormulationLine {
   /** Library id the snapshot was taken from (may no longer exist). */
   libraryId?: string;
   role: Role;
+  /** Formulation-specific processing intent for a non-reactive solvent/additive. Unset preserves legacy behavior. */
+  processingFate?: 'removed' | 'retained_liquid';
   stock?: StockSolution;
   notes?: string;
 }
@@ -166,7 +199,7 @@ export type Selector =
  *  eq          mol of reactive sites (for side/reaction selectors: in that reaction; for a group
  *              selector: mol of that group)
  *  solidsMass  non-volatile mass (g)
- *  retainedMass theoretical retained dry mass: solids − removed condensation byproduct at the
+ *  retainedMass theoretical final retained mass: matrix + explicitly retained liquid − removed condensation byproduct at the
  *              explicitly stated reaction extent
  */
 export type Quantity = 'mass' | 'volume' | 'activeMass' | 'moles' | 'eq' | 'solidsMass' | 'retainedMass';
@@ -273,6 +306,10 @@ export interface ActualLineEntry {
   volume?: number;
   /** Actual stock concentration if different from the nominal one (same basis as line stock). */
   stockValue?: number;
+  /** Lot number read from the bottle that was weighed. Absent = not recorded; it is never filled in from the recipe. */
+  lot?: string;
+  /** Label of the bottle that was weighed from. Absent = not recorded. */
+  bottle?: string;
 }
 
 export interface ActualRecord {

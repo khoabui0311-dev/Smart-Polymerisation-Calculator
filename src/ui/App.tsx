@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { FlaskConical, AlertTriangle, X, Check, Download } from 'lucide-react';
+import { FlaskConical, AlertTriangle, X, Check, Download, FolderOpen, Database, Settings, BookOpen } from 'lucide-react';
 import { backupReminder } from '../storage/db';
 import { WHERE } from './platform';
 import { useStore, exportBackup, type Route } from './store';
@@ -11,7 +11,7 @@ import { MethodsPage } from './pages/Methods';
 import { SettingsPage } from './pages/Settings';
 
 export function App() {
-  const { db, route, navigate, notices, dismissNotice, saveError, savedAt, storageFraction, setSettings } = useStore();
+  const { db, route, navigate, notices, dismissNotice, saveError, savedAt, storageFraction, setSettings, fileWorkspace } = useStore();
   const reminder = backupReminder(db);
   // The backup reminder is shown on the overview pages, not while working in a formulation.
   const showReminder = reminder.due && (route.page === 'home' || route.page === 'settings');
@@ -25,38 +25,43 @@ export function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pageKey]);
-  const nav: { label: string; r: Route; active: boolean }[] = [
-    { label: 'Workspace', r: { page: 'home' }, active: route.page === 'home' || route.page === 'workspace' || route.page === 'compare' },
-    { label: 'Materials', r: { page: 'library' }, active: route.page === 'library' },
-    { label: 'Settings', r: { page: 'settings' }, active: route.page === 'settings' || route.page === 'methods' },
+  const nav: { label: string; r: Route; active: boolean; icon: typeof FlaskConical }[] = [
+    { label: 'Recipes', icon: FolderOpen, r: { page: 'home' }, active: route.page === 'home' || route.page === 'workspace' || route.page === 'compare' },
+    { label: 'Materials', icon: Database, r: { page: 'library' }, active: route.page === 'library' },
+    { label: 'Help and theory', icon: BookOpen, r: { page: 'methods' }, active: route.page === 'methods' },
+    { label: 'Settings', icon: Settings, r: { page: 'settings' }, active: route.page === 'settings' },
   ];
   return (
-    <div className="min-h-full">
-      <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-12 max-w-[1400px] items-center gap-6 px-4 sm:px-6">
-          <button className="flex items-center gap-1.5 text-[15px] font-semibold tracking-tight text-slate-900" onClick={() => navigate({ page: 'home' })}>
-            <FlaskConical className="text-teal-700" size={20} />
-            PolyLab <span className="text-teal-700">AI</span>
+    <div className="app-shell min-h-full">
+      <header className="app-header no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-6 px-4 sm:px-7">
+          <button className="flex shrink-0 items-center gap-1.5 text-[15px] font-semibold tracking-tight text-slate-900" aria-label="KPA Formulation and Calculation" title="KPA Formulation and Calculation" onClick={() => navigate({ page: 'home' })}>
+            <FlaskConical className="shrink-0 text-teal-700" size={20} />
+            <span className="flex flex-col items-start leading-tight">
+              <span>KPA</span>{' '}{/* Keep the two visible lines separated in DOM text. */}
+              <span className="hidden text-[10px] font-medium sm:block">Formulation and Calculation</span>
+            </span>
           </button>
-          <nav className="flex h-full items-stretch gap-1 overflow-x-auto" aria-label="Main">
+          <nav className="app-nav flex h-full min-w-0 flex-1 items-stretch gap-1 overflow-x-auto" aria-label="Main">
             {nav.map((n) => (
               <button
                 key={n.label}
                 onClick={() => navigate(n.r)}
                 aria-current={n.active ? 'page' : undefined}
-                className={`whitespace-nowrap border-b-2 px-2.5 text-sm ${n.active ? 'border-teal-700 font-medium text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}
+                className={`app-nav-item whitespace-nowrap text-sm ${n.r.page === 'methods' ? 'sm:ml-auto' : ''}`}
               >
+                <n.icon className="app-nav-icon" size={21} aria-hidden="true" />
                 {n.label}
               </button>
             ))}
           </nav>
-          <span className="ml-auto whitespace-nowrap text-xs" data-testid="save-state" title={`Data are stored only ${WHERE}; nothing is sent anywhere.`}>
+          <span className="app-save-state whitespace-nowrap text-xs" data-testid="save-state" title={fileWorkspace?fileWorkspace.file:`Data are stored only ${WHERE}; nothing is sent anywhere.`}>
             {saveError ? (
               <span className="font-medium text-red-700">Not saved</span>
             ) : savedAt ? (
               <span className="text-slate-500">
                 <Check size={12} className="mr-0.5 inline text-teal-700" />
-                Saved {WHERE}
+                {fileWorkspace?'Saved to workspace':'Saved '+WHERE}
               </span>
             ) : null}
           </span>
@@ -106,7 +111,7 @@ export function App() {
         {route.page === 'library' && <LibraryPage />}
         {route.page === 'workspace' && <WorkspacePage key={route.id} id={route.id} tab={route.tab ?? 'recipe'} />}
         {route.page === 'compare' && <ComparePage ids={route.ids} />}
-        {route.page === 'methods' && <MethodsPage />}
+        {route.page === 'methods' && <MethodsPage key={route.topic??'all'} />}
         {route.page === 'settings' && <SettingsPage />}
       </main>
     </div>

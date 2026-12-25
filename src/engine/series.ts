@@ -1,4 +1,4 @@
-import type { ActualRecord, Constraint, Formulation } from './types';
+import type { ActualLineEntry, ActualRecord, Constraint, Formulation } from './types';
 import { calculate, uid, nowIso, type CalculationResult } from './index';
 import { describeConstraint } from './describe';
 import { SCALE_FACTOR } from './solver';
@@ -181,6 +181,16 @@ export function recipeChangedSince(f: Formulation, rec: ActualRecord): boolean {
   return pick(f) !== pick(rec.recipe.snapshot);
 }
 
+/**
+ * Edit one lab record. A finalized record changes only by reopening it, and an ID that does not name exactly
+ * one record changes nothing, so an edit can never reach a record other than the one shown.
+ */
+export function updateActualRecord(actuals: ActualRecord[], id: string, change: Partial<ActualRecord>): ActualRecord[] {
+  const matches = actuals.filter((a) => a.id === id);
+  if (matches.length !== 1 || (matches[0].status === 'final' && change.status !== 'draft')) return actuals;
+  return actuals.map((a) => (a.id === id ? { ...a, ...change } : a));
+}
+
 /** Weighing summary: completion and acceptance are separate. */
 export function weighingSummary(targets: number[], actual: (number | undefined)[], tolerancePct: number) {
   const n = targets.length;
@@ -202,6 +212,23 @@ export { SCALE_FACTOR };
 
 // ---------------------------------------------------------------------------------------
 // Actual laboratory records
+
+/** A finalized record from before recipe snapshots: its targets are those of the current recipe and move with it. */
+export const targetsNotFrozen = (rec: ActualRecord) => rec.status === 'final' && !rec.recipe;
+
+/**
+ * Amounts a record holds for materials that are no longer in its recipe. The record itself has no name for them. One is
+ * given only if the saved versions of the formulation agree on it.
+ */
+export function removedMaterials(f: Formulation, rec: ActualRecord): (ActualLineEntry & { name?: string })[] {
+  const lines = recordBasis(f, rec).lines;
+  return rec.entries
+    .filter((e) => !lines.some((l) => l.id === e.lineId) && (e.mass !== undefined || e.volume !== undefined))
+    .map((e) => {
+      const names = new Set(f.history.flatMap((h) => h.snapshot.lines.filter((l) => l.id === e.lineId).map((l) => l.chemical.name)));
+      return { ...e, name: names.size === 1 ? [...names][0] : undefined };
+    });
+}
 
 export interface ActualEvaluation {
   masses: number[];

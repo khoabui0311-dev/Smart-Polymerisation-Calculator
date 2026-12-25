@@ -1,5 +1,6 @@
-import type { Chemical, ChemicalCategory, ChemicalKind, GroupEntry } from './types';
+import type { Chemical, ChemicalCategory, ChemicalKind, GroupEntry, ValueSource } from './types';
 import { molarMassFromFormula } from './formula';
+import { EXTRA_SEEDS } from './libraryExtra';
 
 /**
  * Built-in example library.
@@ -12,7 +13,7 @@ import { molarMassFromFormula } from './formula';
 const SRC_FORMULA = 'Molar mass from molecular formula (IUPAC atomic weights).';
 const SRC_DENSITY = 'Density: typical supplier value at 25 °C — verify for your lot.';
 
-interface Seed {
+export interface Seed {
   id: string;
   name: string;
   abbreviation?: string;
@@ -22,6 +23,7 @@ interface Seed {
   kind?: ChemicalKind;
   groups?: GroupEntry[];
   density?: number;
+  densitySource?: ValueSource;
   mn?: number;
   ahew?: number;
   notes?: string;
@@ -101,11 +103,15 @@ const seeds: Seed[] = [
   { id: 'fumed_silica', name: 'Fumed silica (hydrophilic)', cas: '112945-52-5', category: 'filler', kind: 'mixture', density: 2.2, source: 'Skeletal density of amorphous silica (typical).' },
 ];
 
+const TYPICAL: ValueSource = { kind: 'typical', ref: 'Typical supplier value at about 25 °C. Check it for your lot.' };
+const FORMULA: ValueSource = { kind: 'calculated', ref: 'From the molecular formula (IUPAC abridged atomic weights)' };
+const GRADE: ValueSource = { kind: 'datasheet', ref: 'Nominal value of the commercial grade. Replace it with the certificate of your lot.' };
+
 export function builtinLibrary(): Chemical[] {
   const t = '2026-01-01T00:00:00.000Z';
-  return seeds.map((s) => {
+  return [...seeds, ...EXTRA_SEEDS].map((s) => {
     const mw = s.formula ? molarMassFromFormula(s.formula) : undefined;
-    const sources = [s.formula ? SRC_FORMULA : undefined, s.density !== undefined && !s.source ? SRC_DENSITY : undefined, s.source].filter(Boolean);
+    const sources = [s.formula ? SRC_FORMULA : undefined, s.densitySource ? undefined : s.density !== undefined && !s.source ? SRC_DENSITY : undefined, s.source].filter(Boolean);
     return {
       id: `builtin_${s.id}`,
       name: s.name,
@@ -121,7 +127,12 @@ export function builtinLibrary(): Chemical[] {
       ahew: s.ahew,
       volatile: s.category === 'solvent' ? true : undefined,
       vocExempt: s.vocExempt,
-      propertySource: sources.join(' '),
+      propertySource: sources.join(' ') || 'No molar mass or density is given: it depends on the grade. Enter them from the datasheet or certificate.',
+      sources: {
+        ...(s.mn ? { molarMass: GRADE } : mw !== undefined ? { molarMass: FORMULA } : {}),
+        ...(s.density !== undefined ? { density: s.densitySource ?? TYPICAL } : {}),
+        ...(s.ahew !== undefined ? { ahew: GRADE } : {}),
+      },
       notes: s.notes,
       builtin: true,
       createdAt: t,

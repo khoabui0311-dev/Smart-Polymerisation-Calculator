@@ -3,6 +3,42 @@
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow
 semantic versioning.
 
+## [2.3.0] — 2026-12-25 — New screens and material database
+
+Details: [docs/RELEASE_2.3.0.md](docs/RELEASE_2.3.0.md). No change to the equations.
+
+### Added
+- 151 more materials (193 in total), and the source of each value beside it.
+- Lots with the values of their certificate, and bottles with dates and place.
+- Import of a material list from Excel, with a template to fill in and a preview.
+- Weighing one material at a time, with the bottles of the lab to choose from.
+- The arithmetic beside every result in Analysis.
+- A share in % says what it is a share of, with the mass that each choice gives.
+
+### Changed
+- *Workspace* is now *Recipes*: one list with filters for project and status, in place of the project sidebar and shortcuts.
+- One Recipe page in place of the Builder and Spreadsheet views, with key results and group balance.
+
+### Fixed
+- Rounding noise in residual groups is shown as 0.
+- The Weigh tab no longer fails when a recipe becomes unsolved while it is open.
+- Missing labels for screen readers, and text with too little contrast in the recipe table.
+
+## [2.2.0-rc.4] — 2026-12-25 — Complete lab records
+
+Details: [docs/CANDIDATE_2.2.0-rc.4.md](docs/CANDIDATE_2.2.0-rc.4.md). No change to the calculation. Versions between 1.4 and this one are
+described in the pull requests and in `docs/`.
+
+### Added
+- **Lot used** for each weighed material, separate from the planned lot, on screen and in the printed record.
+
+### Fixed
+- The printed record now lists amounts of materials that were later removed from the recipe.
+- A finalized record from before recipes were kept with records says that its targets follow the current recipe.
+- Amounts too large to add up are refused; a total no longer reads *Infinity*.
+- A new record gets the date of the place where the computer is, not the UTC date.
+- A long lot number is shown in full in the recipe table.
+
 ## [1.4.0-rc.1] — 2026-12-14 — Release candidate 1 (human-centered product design v3)
 
 No change to the scientific engine (reaction models, solver, network theory, evaluation). All capabilities,

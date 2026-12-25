@@ -1,6 +1,6 @@
 import type { Formulation, ReactionSystem } from './types';
 import type { Evaluation } from './evaluate';
-import { groupInventory } from './evaluate';
+import { groupEqPerGram } from './coefficients';
 import { groupRegistry } from './groups';
 import type { ReactionModel } from './reactions';
 import {
@@ -119,6 +119,15 @@ export function stepConversions(r: ReactionSystem, eqA: number, eqB: number): { 
   return { pA, pB: p };
 }
 
+/** The pure step-growth thiol–ene model cannot resolve competing radical propagation. */
+function mixedThiolEneScope(f: Formulation, ev: Evaluation, r: ReactionSystem, model: ReactionModel): string | undefined {
+  if (model.id !== 'thiol_ene') return undefined;
+  const ambiguous = ev.lines.filter((l, j) => l.mass > 0 && l.eq[r.id] && f.lines[j].chemical.groups.some(g =>
+    ['acrylate', 'methacrylate', 'vinyl'].includes(g.group) && (g.count !== 0 || g.ew !== undefined)));
+  if (!ambiguous.length) return undefined;
+  return `${ambiguous.map(l => '"' + l.name + '"').join(', ')}: these (meth)acrylate or generic vinyl/styrenic groups may undergo competing radical homopolymerization (mixed-mode step/chain growth). The pure step-growth model cannot resolve group consumption, gelation or network structure for this formulation. Initial feed equivalents remain calculable; use a model justified for the actual mechanism.`;
+}
+
 function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: ReactionModel): ReactionAnalysis {
   const warnings: string[] = [];
   const sections: ResultSection[] = [];
@@ -160,6 +169,14 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
   stoich.push(exact('concA', `${labA} concentration`, eqA !== undefined ? mmolPerG(eqA, reactingMass) : undefined, 'mmol/g', 'per g of reacting components'));
   stoich.push(exact('concB', `${labB} concentration`, eqB !== undefined ? mmolPerG(eqB, reactingMass) : undefined, 'mmol/g', 'per g of reacting components'));
   sections.push({ title: 'Functional group balance', items: stoich });
+  const scope = mixedThiolEneScope(f, ev, r, model);
+  if (scope) {
+    // Feed counts remain exact; no claims about limiting group after reaction or residual sites.
+    warnings.push(scope);
+    sections.push({ title: 'Model applicability', items: [unknown('network', 'Gel point, molar mass and network structure', scope)] });
+    return { reactionId: r.id, name: r.name, model, sections, warnings };
+  }
+
 
   if (A.unknown || B.unknown) {
     warnings.push('Functionality-based predictions need the molar mass (or EW and group count) of every reacting component.');
@@ -174,7 +191,7 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
   const hasAB = abLines.length > 0;
   if (hasAB) {
     warnings.push(
-      `${abLines.map((l) => `"${l.name}"`).join(', ')} carries both ${labA} and ${labB} groups (AB-type). The two-population Flory–Stockmayer/Macosko–Miller models are not applied; molecule-counting Xn remains valid.`,
+      `${abLines.map((l) => `"${l.name}"`).join(', ')} carries both ${labA} and ${labB} groups (AB-type). The two-population Flory–Stockmayer/Macosko–Miller models are not applied; molecule counting is only reported when the pre-gel tree-like assumption is supported (nonbranching molecules or zero conversion).`,
     );
   }
 
@@ -195,7 +212,7 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
     fun.push(exact('fwB', `Group-weighted f_w (${labB})`, fWeightAvg(B.species), ''));
     fun.push(exact('BB', `Branching factor B_${labB}`, branchingFactor(B.species), ''));
     fun.push(exact('fnAll', 'Overall molecule-number-average functionality', N0 > 0 ? (eqA + eqB) / N0 : undefined, '', 'Σ sites / Σ molecules'));
-    const xl = [...A.species, ...B.species].filter((s) => s.f >= 3 - 1e-9);
+    const xl = [...allSpecies.values()].filter((s) => s.f >= 3 - 1e-9);
     const xlMol = xl.reduce((s, x) => s + x.n, 0);
     fun.push(
       exact('xlConc', 'Nominal crosslinker molecule concentration (f ≥ 3)', mmolPerG(xlMol, reactingMass), 'mmol/g', 'Molecules able to become junctions. Not an effective crosslink density.'),
@@ -221,7 +238,7 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
     fsResult = floryStockmayerAB(eqLim, eqEx, limIsA ? BA : BB, limIsA ? BB : BA);
     const pAc = limIsA ? fsResult.pLim : fsResult.pEx;
     const pBc = limIsA ? fsResult.pEx : fsResult.pLim;
-    if (BA * BB <= 1 + 1e-12 && BA <= 1 + 1e-12 && BB <= 1 + 1e-12) {
+    if ([...allSpecies.values()].every(s=>s.f<=2+1e-12)) {
       gel.push({
         key: 'fsGel',
         label: 'Ideal gel point (Flory–Stockmayer)',
@@ -246,7 +263,7 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
     const cp = carothersPinnerGel(eqLim, N0);
     gel.push(
       cp.reachable
-        ? theo('carGel', `Carothers/Pinner gel conversion (limiting ${limIsA ? labA : labB})`, cp.pc, '', 'Carothers (mean-field)', `f_av = 2·eq_lim/N = ${cp.fav.toFixed(4)}; higher than Flory–Stockmayer (number-average criterion)`)
+        ? theo('carGel', `Carothers/Pinner gel conversion (limiting ${limIsA ? labA : labB})`, cp.pc, '', 'Carothers (mean-field)', `f_av = 2·eq_lim/N = ${cp.fav.toFixed(4)}; number-average mean-field criterion`)
         : { key: 'carGel', label: 'Carothers/Pinner gel point', kind: 'theoretical', model: 'Carothers (mean-field)', text: `Not reached (f_av = ${cp.fav.toFixed(4)} ≤ 2).` },
     );
   }
@@ -276,11 +293,14 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
       const s = [...A.species, ...B.species].find((x) => x.lineId === id)!;
       return { n: s.n, f: 0, M: s.M };
     }));
-    const beforeGel = !fsResult || !fsResult.reachable || (limIsA ? pA : pB) < (limIsA ? fsResult.pLim : fsResult.pLim) - 1e-12;
+    const pLim=limIsA?pA:pB;
+    const nonbranching=[...allSpecies.values()].every(s=>s.f<=2+1e-12);
+    const atGel=!!fsResult?.reachable && !nonbranching && Math.abs(pLim-fsResult.pLim)<=1e-12;
+    const beforeGel=nonbranching||pLim===0||!!fsResult&&(!fsResult.reachable||pLim<fsResult.pLim-1e-12);
     items.push(theo(`${tag}pA`, `p_${labA}`, pA, '', 'Group balance', 'p_A·eq_A = p_B·eq_B'));
     items.push(theo(`${tag}pB`, `p_${labB}`, pB, '', 'Group balance'));
-    items.push(theo(`${tag}resA`, `Residual ${labA} groups`, mmolPerG(eqA * (1 - pA), reactingMass), 'mmol/g', 'Ideal, no side reactions'));
-    items.push(theo(`${tag}resB`, `Residual ${labB} groups`, mmolPerG(eqB * (1 - pB), reactingMass), 'mmol/g', 'Ideal, no side reactions'));
+    items.push(theo(`${tag}resA`, `Residual ${labA} groups`, mmolPerG(cancelNoise(eqA - eqA * pA, eqA), reactingMass), 'mmol/g', 'Ideal, no side reactions'));
+    items.push(theo(`${tag}resB`, `Residual ${labB} groups`, mmolPerG(cancelNoise(eqB - eqB * pB, eqB), reactingMass), 'mmol/g', 'Ideal, no side reactions'));
     items.push(theo(`${tag}bonds`, 'Bonds formed', mmolPerG(bonds, reactingMass), 'mmol/g', 'Ideal'));
     for (const pg of model.produces ?? []) {
       const reg = groupRegistry().get(pg.group);
@@ -293,7 +313,7 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
       items.push(theo(`${tag}bp`, `${model.byproduct.name} generated`, byMass, 'g', 'Reaction stoichiometry', `${(byMol * 1000).toFixed(4)} mmol`));
       items.push(theo(`${tag}mfinal`, 'Reacting mass after byproduct release', reactingMass - byMass, 'g', 'Mass balance', 'Initial reacting mass minus generated byproduct'));
     }
-    if (funcOK && beforeGel) {
+    if (funcOK && beforeGel && N0-bonds>1e-12*N0 && mSpecies>=byMass) {
       const mc = moleculeCountingXn(N0, bonds, mSpecies, byMass);
       items.push(theo(`${tag}Xn`, 'Number-average degree of polymerization X̄n', mc.Xn, '', 'Molecule counting (ideal)', 'Structural units = initial molecules; Xn = N₀/(N₀ − bonds)'));
       items.push(theo(`${tag}Mn`, 'Number-average molar mass M̄n', mc.Mn, 'g/mol', 'Molecule counting (ideal)', model.byproduct ? 'Byproduct mass subtracted' : undefined));
@@ -306,10 +326,18 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
       } else if (model.byproduct) {
         items.push(unknown(`${tag}Mw`, 'M̄w', 'Not computed for condensation reactions (Macosko–Miller implementation without byproduct correction).'));
       }
-    } else if (funcOK && !hasAB && fsResult?.reachable) {
+    } else if (atGel) {
+      items.push({key:tag+'gel',label:'State',kind:'theoretical',model:'Flory–Stockmayer',text:'At the ideal gel threshold; finite post-gel network properties are not available.'});
+    } else if (funcOK && !hasAB && fsResult?.reachable && !nonbranching && pLim>fsResult.pLim+1e-12) {
       const pg = macoskoMillerPostGelAB(A.species, B.species, pA, pB);
       const mNet = reactingMass - byMass;
       items.push({ key: `${tag}gel`, label: 'State', kind: 'theoretical', model: 'Flory–Stockmayer', text: 'Beyond the ideal gel point (network formed)' });
+      if (!pg.converged) {
+        const reason=pg.reason??'Post-gel numerical result unavailable.';
+        warnings.push(reason);
+        items.push(unknown(tag+'nu','Elastically active strands',reason),unknown(tag+'wsol','Ideal sol fraction',reason));
+        return {title:label,items};
+      }
       items.push(theo(`${tag}wsol`, 'Ideal sol fraction', pg.solFraction, '', 'Macosko–Miller (ideal)', 'Ideal value; measured extractables can differ (cyclization, unequal reactivity, side reactions, incomplete conversion).'));
       if (pg.integerFunctionality) {
         const nu = mmolPerG(pg.strands, mNet);
@@ -317,7 +345,7 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
         items.push(theo(`${tag}mu`, 'Elastically effective junctions μ_e', mu, 'mmol/g', 'Macosko–Miller (ideal)', 'Junctions with ≥ 3 paths to the gel'));
         items.push(theo(`${tag}nu`, 'Elastically active strands ν_e', nu, 'mmol/g', 'Macosko–Miller (ideal)', 'Ideal estimate (loops, dangling ends and entanglements are not counted); NOT an experimentally measured crosslink density'));
         items.push(theo(`${tag}xi`, 'Cycle rank ξ = ν_e − μ_e', mmolPerG(pg.cycleRank, mNet), 'mmol/g', 'Phantom network'));
-        if (nu && nu > 0) items.push(theo(`${tag}Mc`, 'Mc (ideal) = 1/ν_e', 1000 / nu, 'g/mol', 'Ideal network', 'Mass of network per elastically active strand'));
+        if (nu && nu > 0) items.push(theo(`${tag}Mc`, 'Mc (ideal) = 1/ν_e', 1000 / nu, 'g/mol', 'Ideal network', 'Reacted component mass (after theoretical byproduct loss, including sol fraction) per active strand; not directly the mean molecular mass of a gel strand'));
         const rho = f.analysis.networkDensity;
         const T = f.analysis.temperatureK;
         if (rho && nu) {
@@ -335,6 +363,8 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
         items.push(unknown(`${tag}nu`, 'Elastically active strands', 'Requires integer functionality of every species (measured average f given).'));
       }
       items.push(unknown(`${tag}real`, 'Experimental crosslink density, modulus, Tg', 'Requires measurement (e.g. swelling / Flory–Rehner, rubbery-plateau DMA). Entanglements, loops and dangling chains are not in the ideal model.'));
+    } else if(funcOK){
+      items.push(unknown(tag+'Xn','Number-average degree of polymerization X̄n','No supported finite pre-gel molecule count at this conversion.'));
     }
     return { title: label, items };
   };
@@ -367,16 +397,6 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
   }
 
   // Mechanism-specific warnings
-  if (model.id === 'thiol_ene') {
-    const acr = ev.lines.filter((l, j) => {
-      const chem = f.lines[j].chemical;
-      return l.eq[r.id] && chem.groups.some((g) => ['acrylate', 'methacrylate'].includes(g.group));
-    });
-    if (acr.length)
-      warnings.push(
-        `${acr.map((l) => `"${l.name}"`).join(', ')}: (meth)acrylates homopolymerize under radical conditions. Radical thiol–(meth)acrylate is mixed-mode (step + chain) and the step-growth predictions are NOT valid. Use thiol–Michael (catalysed) or treat as a dual-cure system.`,
-      );
-  }
   if (model.id === 'thiol_michael') {
     const ma = f.lines.some((l, j) => ev.lines[j].eq[r.id] && l.chemical.groups.some((g) => g.group === 'methacrylate'));
     if (ma) warnings.push('Methacrylates react very slowly in thiol-Michael additions; complete conversion is unlikely.');
@@ -384,7 +404,7 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
   if (model.stoichiometryOnly) {
     // The statistical A–B network theory does not describe this mechanism: keep the exact
     // stoichiometry and group balance, withhold gel point / molar mass / network predictions.
-    const NETWORK = /(^|_)(Xn|Mn|XnCar|Mw|wsol|mu|nu|xi|Mc|nuV|Gaff|Gph|E)$|^(fsGel|carGel|pAc|pBc|gel)$/;
+    const NETWORK = /(^|_)(Xn|Mn|XnCar|Mw|wsol|mu|nu|xi|Mc|nuV|Gaff|Gph|E|gel|real)$|^(fsGel|carGel|pAc|pBc)$/;
     for (const sec of sections) sec.items = sec.items.filter((it) => !NETWORK.test(it.key));
     sections.push({ title: 'Network predictions', items: [unknown('network', 'Gel point, molar mass and network structure', model.stoichiometryOnly)] });
     return { reactionId: r.id, name: r.name, model, sections: sections.filter((x) => x.items.length), warnings };
@@ -407,21 +427,40 @@ function analyzeSelf(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
     items.push(ac !== undefined ? theo('gel', 'Ideal gel conversion α_c = 1/(f_w − 1)', ac, '', 'Flory (A_f)') : { key: 'gel', label: 'Ideal gel point', kind: 'theoretical', model: 'Flory (A_f)', text: 'No gelation (f_w ≤ 2)' });
   }
   sections.push({ title: 'Homo-condensation', items });
+  if (r.conversion !== undefined && !(r.conversion >= 0 && r.conversion <= 1)) {
+    warnings.push('Conversion must be between 0 and 1.');
+    return { reactionId: r.id, name: r.name, model, sections, warnings };
+  }
   if (r.conversion !== undefined && !A.unknown && A.species.length && eq) {
     const p = r.conversion;
     const bonds = (p * eq) / 2;
     const byMass = model.byproduct ? bonds * model.byproduct.M : 0;
     const fw = fWeightAvg(A.species)!;
     const it: ResultItem[] = [theo('bp', `${model.byproduct?.name ?? 'byproduct'} generated`, byMass, 'g', 'Stoichiometry')];
-    if (fw <= 2 || p < 1 / (fw - 1)) {
+    if (fw > 2 && Math.abs(p-1/(fw-1))<=1e-12) {
+      it.push({key:'state',label:'State',kind:'theoretical',model:'Flory (A_f)',text:'At the ideal gel threshold; finite post-gel network properties are not available.'});
+    } else if (fw <= 2 || p < 1 / (fw - 1)) {
       const N0 = moleculesOf(A.species);
       const mc = moleculeCountingXn(N0, bonds, mass, byMass);
-      it.push(theo('Xn', 'X̄n', mc.Xn, '', 'Molecule counting (ideal)'), theo('Mn', 'M̄n', mc.Mn, 'g/mol', 'Molecule counting (ideal)'));
+      if(N0-bonds>1e-12*N0 && mass>=byMass)it.push(theo('Xn', 'X̄n', mc.Xn, '', 'Molecule counting (ideal)'), theo('Mn', 'M̄n', mc.Mn, 'g/mol', 'Molecule counting (ideal)'));
+      else it.push(unknown('Xn','X̄n','No finite molecule count at this conversion.'));
       if (!model.byproduct) it.push(theo('Mw', 'M̄w', macoskoMillerMwAA(A.species, p), 'g/mol', 'Macosko–Miller'));
     } else {
       const pg = macoskoMillerPostGelAA(A.species, p);
+      if (!pg.converged) {
+        const reason=pg.reason??'Post-gel numerical result unavailable.';
+        warnings.push(reason);
+        it.push(unknown('nu','Elastically active strands',reason),unknown('wsol','Ideal sol fraction',reason));
+        sections.push({title:`At stated conversion p = ${p}`,items:it});
+        return {reactionId:r.id,name:r.name,model,sections,warnings};
+      }
       it.push(theo('wsol', 'Ideal sol fraction', pg.solFraction, '', 'Macosko–Miller (ideal)'));
-      if (pg.integerFunctionality) it.push(theo('nu', 'Elastically active strands ν_e', mmolPerG(pg.strands, mass - byMass), 'mmol/g', 'Macosko–Miller (ideal)'));
+      if (pg.integerFunctionality) {
+        const nu = mmolPerG(pg.strands, mass - byMass);
+        it.push(theo('nu', 'Elastically active strands ν_e', nu, 'mmol/g', 'Macosko–Miller (ideal)'));
+        it.push(theo('mu', 'Elastically effective junctions μ_e', mmolPerG(pg.junctions, mass - byMass), 'mmol/g', 'Macosko–Miller (ideal)'));
+        if (nu && nu > 0) it.push(theo('Mc', 'Mc (ideal) = 1/ν_e', 1000 / nu, 'g/mol', 'Ideal network', 'Reacted component mass (after theoretical byproduct loss, including sol fraction) per active strand; not directly the mean molecular mass of a gel strand'));
+      }
     }
     sections.push({ title: `At stated conversion p = ${p}`, items: it });
   }
@@ -560,8 +599,55 @@ function analyzeLiving(f: Formulation, ev: Evaluation, r: ReactionSystem, model:
   return { reactionId: r.id, name: r.name, model, sections, warnings };
 }
 
+/** Independent subsystem analysis is not a staged-inventory or selectivity model.
+ * Detect shared line populations and possible generated groups before reporting a conversion.
+ * Raw feed equivalents remain available in Evaluation for formulation arithmetic only.
+ */
+function stagedScope(f: Formulation, ev: Evaluation, r: ReactionSystem): string | undefined {
+  const model = ev.models[r.id];
+  const groups = (m: ReactionModel) => new Set([
+    ...(m.sideA?.sites??[]), ...(m.sideB?.sites??[]), ...(m.polymerizable??[]),
+  ].filter(s=>s.sites>0).map(s=>s.group));
+  const target = groups(model);
+  if(model.controlGroup)target.add(model.controlGroup);
+  if(!target.size)return undefined;
+  const amine = new Set(['amine_primary','amine_secondary']);
+  for(const other of f.reactions) {
+    if(other.id===r.id)continue;
+    const om=ev.models[other.id];
+    const og=groups(om);
+    if(om.controlGroup)og.add(om.controlGroup);
+    const earlier=other.stage<r.stage;
+    const same=other.stage===r.stage;
+    if(!earlier&&!same)continue;
+    if(earlier && other.conversion!==0) {
+      const generated=(om.produces??[]).filter(p=>p.perBond>0&&target.has(p.group));
+      const totals=ev.reactions[other.id];
+      const possible=om.mechanism==='step' ? (totals.eqA??1)>0&&(totals.eqB??1)>0 :
+        om.mechanism==='self' ? (totals.eqA??1)>0 : (totals.eqPoly??1)>0;
+      if(generated.length&&possible)return `Uses groups potentially generated in stage ${other.stage} ("${other.name}"): ${generated.map(p=>p.group).join(', ')}. The generated population and its allocation are not quantified by the independent feed model; stage predictions are withheld.`;
+    }
+    const shared=f.lines.filter((l,j)=>{
+      if(!(ev.lines[j].mass>0)||!ev.lines[j].eq[r.id]||!ev.lines[j].eq[other.id])return false;
+      const has=l.chemical.groups.some(g=>target.has(g.group)&&og.has(g.group)&&(g.count!==0||g.ew!==undefined));
+      const ahew=!!l.chemical.ahew&&[...target].some(g=>amine.has(g))&&[...og].some(g=>amine.has(g));
+      return has||ahew;
+    });
+    if(shared.length) {
+      const names=shared.map(l=>l.chemical.name).join(', ');
+      return same ? `Overlapping simultaneous stages: "${r.name}" and "${other.name}" share a functional-group population on ${names}. Independent consumption predictions would double-count these sites. A coupled allocation/selectivity model is required; stage predictions are withheld.`
+        : `Stage ${r.stage} reuses a population from stage ${other.stage} ("${other.name}") on ${names}. Its remaining inventory differs from the initial feed; independent stage predictions are withheld. Consult the staged ledger where supported.`;
+    }
+  }
+  return undefined;
+}
+
 export function analyzeReaction(f: Formulation, ev: Evaluation, r: ReactionSystem): ReactionAnalysis {
   const model = ev.models[r.id];
+  const scope=stagedScope(f,ev,r);
+  if(scope)return {reactionId:r.id,name:r.name,model,warnings:[scope],sections:[
+    {title:'Staged model applicability',items:[unknown('network','Stage conversion, residual groups and network predictions',scope)]},
+  ]};
   switch (model.mechanism) {
     case 'step':
       return analyzeStep(f, ev, r, model);
@@ -583,15 +669,32 @@ export function analyzeReaction(f: Formulation, ev: Evaluation, r: ReactionSyste
 
 export function formulationResults(f: Formulation, ev: Evaluation): ResultSection[] {
   const t = ev.totals;
+  const gel = t.retainedLiquid > 0;
+  const condensation=f.reactions.some(r=>!!ev.models[r.id]?.byproduct);
   const comp: ResultItem[] = [
     exact('total', 'Total formulation mass', t.total, 'g'),
     exact('reactive', 'Reactive component mass', t.reactive, 'g'),
-    exact('solids', 'Dry solids (non-volatile) mass', t.solids, 'g'),
-    exact('solvent', 'Solvent / volatile carrier mass', t.solvent, 'g'),
+    exact('solids', gel ? 'Matrix / other retained precursor mass (excluding gel medium)' : condensation ? 'Nonvolatile precursor mass (before reaction)' : 'Dry solids (non-volatile) mass', t.solids, 'g'),
+    exact('solvent', gel ? 'Processing solvent / carrier to remove' : 'Solvent / volatile carrier mass', t.solvent, 'g'),
     exact('resin', 'Resin / rubber mass (phr reference)', t.resin, 'g'),
-    exact('solidsPct', 'Solids content (mass)', t.total > 0 ? (100 * t.solids) / t.total : undefined, 'wt%'),
+    exact('solidsPct', gel || condensation ? 'Matrix precursor content (of initial batch)' : 'Solids content (mass)', t.total > 0 ? (100 * t.solids) / t.total : undefined, 'wt%'),
   ];
-  if (Number.isFinite(t.retained) && t.retained !== t.solids) comp.push(theo('retained', 'Theoretical retained dry mass', t.retained, 'g', 'Stated reaction extent', 'Solids minus removed condensation byproduct'));
+  if (t.removedNonvolatile > 0) comp.push(theo('removedNonvolatile','Nonvolatile material removed during processing',t.removedNonvolatile,'g','User-stated removal','Not volatile solvent or VOC.'));
+  if (gel) {
+    comp.push(theo('retainedLiquid','Designated retained liquid mass',t.retainedLiquid,'g','User-stated retention','Assumes complete retention of the selected liquid fraction.'));
+    if (Number.isFinite(t.retained) && t.retained > 0) comp.push(theo('gelLiquidPct','Designated liquid content of final material',100*t.retainedLiquid/t.retained,'wt%','Theoretical mass balance','Does not include unclassified liquids or retained reaction byproducts; not a swelling prediction.'));
+  }
+  if (!Number.isFinite(t.retained)) comp.push(unknown('retained','Theoretical final material mass','State the removed reaction byproduct extent; no final mass is inferred.'));
+  else if (gel || condensation || t.removedNonvolatile > 0 || t.retained !== t.solids) comp.push(theo('retained', 'Theoretical final material mass', t.retained, 'g', 'Stated processing and reaction extent', 'Nonvolatile precursor + designated retained liquid − removed condensation byproduct. Retained reaction byproducts remain included, not added a second time.'));
+  for(const r of f.reactions){
+    const model=ev.models[r.id];
+    if(!model?.byproduct || r.byproductFate!=='retained')continue;
+    const extent=r.byproductExtent;
+    const potential=ev.coefficients.reduce((sum,c,j)=>sum+(c.rx[r.id]?.byproductMolPerGram??0)*ev.lines[j].mass,0)*model.byproduct.M;
+    const known=ev.coefficients.every((c,j)=>ev.lines[j].mass===0||!c.rx[r.id]||(c.rx[r.id].eqA!==undefined&&c.rx[r.id].eqB!==undefined))&&!stagedScope(f,ev,r);
+    const label='Retained reaction byproduct ('+r.name+': '+model.byproduct.name+')';
+    comp.push(known&&extent!==undefined&&extent>=0&&extent<=1&&Number.isFinite(potential)?theo('retainedBP_'+r.id,label,extent*potential,'g','Stated byproduct extent','Already included in final material mass; not additional mass.'):unknown('retainedBP_'+r.id,label,'State the byproduct extent and provide known independent group inventories; retained byproduct quantity is not known.'));
+  }
   if (t.volume !== undefined) comp.push({ key: 'volume', label: 'Total volume (ideal mixing)', value: t.volume, unit: 'mL', kind: 'theoretical', model: 'Additive volumes' });
   else comp.push(unknown('volume', 'Total volume', 'Density missing for at least one component.'));
   if (t.volume) comp.push({ key: 'density', label: 'Mixture density (ideal mixing)', value: t.total / t.volume, unit: 'g/mL', kind: 'theoretical', model: 'Additive volumes' });
@@ -609,7 +712,7 @@ export function formulationResults(f: Formulation, ev: Evaluation): ResultSectio
     return l.solidsMass / chem.density;
   });
   const svKnown = solidsVol.every((v) => v !== undefined);
-  if (t.volume && svKnown) {
+  if (!gel && t.removedNonvolatile === 0 && t.volume && svKnown) {
     const vs = solidsVol.reduce<number>((a, v) => a + (v ?? 0), 0);
     coat.push({ key: 'volSolids', label: 'Volume solids', value: (100 * vs) / t.volume, unit: 'vol%', kind: 'theoretical', model: 'Additive volumes (no shrinkage)' });
     coat.push({ key: 'dryDensity', label: 'Theoretical dry/composite density', value: t.solids / vs, unit: 'g/mL', kind: 'theoretical', model: 'Rule of mixtures, void-free' });
@@ -619,11 +722,11 @@ export function formulationResults(f: Formulation, ev: Evaluation): ResultSectio
     if (f.analysis.wetFilmThickness) {
       coat.push({ key: 'dft', label: 'Theoretical dry film thickness', value: (f.analysis.wetFilmThickness * vs) / t.volume, unit: 'µm', kind: 'theoretical', model: 'DFT = WFT × volume solids', note: 'No shrinkage beyond solvent loss; uniform film' });
     }
-    // Volatile content per litre
+  }
+  // Estimate only the volatile fraction, never processing-removed nonvolatile mass.
+  if (t.volume && t.solvent > 0) {
     const voc = f.lines.reduce((a, l, j) => a + (l.chemical.vocExempt ? 0 : ev.lines[j].solventMass), 0);
-    if (t.solvent > 0) {
-      coat.push({ key: 'volatile', label: 'Volatile content (excluding exempt solvents) per litre of formulation', value: (voc / t.volume) * 1000, unit: 'g/L', kind: 'theoretical', model: 'Mass of volatiles / ideal volume', note: 'Informational estimate. Not a regulatory VOC determination (method, exempt list and reaction volatiles not considered).' });
-    }
+    coat.push({ key: 'volatile', label: 'Volatile content (excluding exempt solvents) per litre of formulation', value: (voc / t.volume) * 1000, unit: 'g/L', kind: 'theoretical', model: 'Mass of assumed removed volatiles / ideal volume', note: 'Informational estimate, not a regulatory VOC determination. Nonvolatile removal and retained liquids excluded; carrier exemptions are not independently modelled.' });
   }
   if (coat.length) sections.push({ title: 'Volume-based (coatings / composites)', items: coat });
 
@@ -670,100 +773,122 @@ export interface Ledger {
 }
 
 export function groupLedger(f: Formulation, ev: Evaluation): Ledger {
-  const reg = groupRegistry();
-  const groups = new Set<string>();
-  f.lines.forEach((l) => l.chemical.groups.forEach((g) => groups.add(g.group)));
-  const inv = new Map<string, { initial: number; frac: number; produced: number }>();
-  for (const g of groups) {
-    const n = groupInventory(f, ev, g);
-    inv.set(g, { initial: n ?? NaN, frac: 1, produced: 0 });
-  }
-  const notes: string[] = [];
-  const byproducts: Ledger['byproducts'] = [];
-  const stagesUsed: Ledger['stagesUsed'] = [];
-  const sorted = [...f.reactions].sort((a, b) => a.stage - b.stage);
-  const consumers = new Map<string, number>();
-  for (const r of sorted) {
-    const m = ev.models[r.id];
-    const sides = m.mechanism === 'step' ? [m.sideA, m.sideB] : m.mechanism === 'self' ? [m.sideA] : m.polymerizable ? [{ label: 'poly', sites: m.polymerizable }] : [];
-    for (const s of sides) for (const st of s?.sites ?? []) consumers.set(st.group, (consumers.get(st.group) ?? 0) + 1);
-  }
-  for (const [g, c] of consumers) if (c > 1 && inv.has(g)) notes.push(`${reg.get(g)?.name ?? g} can be consumed by more than one subsystem (dual cure): stages consume the groups remaining after earlier stages; each subsystem's network analysis uses the initial inventory.`);
-
-  for (const r of sorted) {
-    const m = ev.models[r.id];
-    // available sites on each side from lines in this subsystem, scaled by remaining fraction
-    const sideAvail = (sites: { group: string; sites: number }[] | undefined, key: 'A' | 'B' | 'poly') => {
-      let total = 0;
-      ev.lines.forEach((l) => {
-        const e = l.eq[r.id];
-        if (!e) return;
-        const v = e[key] ?? 0;
-        if (v <= 0) return;
-        // weight by remaining fraction of the groups on this side (equal reactivity)
-        const gs = (sites ?? []).filter((s) => f.lines.find((x) => x.id === l.lineId)!.chemical.groups.some((g) => g.group === s.group));
-        const frac = gs.length ? gs.reduce((a, s) => a + (inv.get(s.group)?.frac ?? 1), 0) / gs.length : 1;
-        total += v * frac;
-      });
-      return total;
-    };
-    let bonds = 0;
-    const stated = r.conversion !== undefined;
-    if (m.mechanism === 'step') {
-      const a = sideAvail(m.sideA?.sites, 'A');
-      const b = sideAvail(m.sideB?.sites, 'B');
-      if (a > 0 && b > 0) {
-        const lim = Math.min(a, b);
-        const conv = stepConversions(r, a, b);
-        bonds = conv && !conv.error ? conv.pA * a : lim;
-        for (const st of m.sideA?.sites ?? []) {
-          const x = inv.get(st.group);
-          if (x) x.frac *= 1 - bonds / a;
+  const reg=groupRegistry();
+  const unavailable=(reason:string):Ledger=>({rows:[],byproducts:[],stagesUsed:[],notes:['Group-consumption ledger is withheld: '+reason]});
+  const mixed=f.reactions.map(r=>mixedThiolEneScope(f,ev,r,ev.models[r.id])).filter((x):x is string=>!!x);
+  if(mixed.length)return unavailable('Unresolved mixed radical mechanism. '+mixed.join(' '));
+  type Pool={group:string;initial:number;remaining:number;multi:boolean;unknown:boolean;lastStage?:number};
+  type Site={pool:Pool;multiplier:number;byproductPerSite:number;line:number;virtual:boolean};
+  const notes:string[]=[];
+  const byproducts:Ledger['byproducts']=[];
+  const stagesUsed:Ledger['stagesUsed']=[];
+  const produced=new Map<string,number>();
+  const inventories=f.lines.map((l,j)=>{
+    const map=new Map<string,Pool>();
+    for(const g of l.chemical.groups){
+      const amount=groupEqPerGram(l,ev.coefficients[j],g.group).eq;
+      const n=amount===undefined?NaN:amount*ev.lines[j].mass;
+      map.set(g.group,{group:g.group,initial:n,remaining:n,multi:false,unknown:false});
+    }
+    return map;
+  });
+  const ahewPools=new Map<number,Pool>();
+  const amine=new Set(['amine_primary','amine_secondary']);
+  const stages=[...f.reactions].sort((a,b)=>a.stage-b.stage);
+  function sidePool(r:ReactionSystem,side:{sites:{group:string;sites:number;byproductPerSite?:number}[];useAhew?:boolean}|undefined,key:'A'|'B'|'poly'):Site[]{
+    const result:Site[]=[];
+    if(side?.sites.some(st=>(produced.get(st.group)??0)>0))throw Error('A later reaction may consume previously generated groups; allocation to molecules is not modeled.');
+    if(side&&new Set(side.sites.map(st=>st.group)).size!==side.sites.length)throw Error('Duplicate group entries on one reaction side are not supported in staged inventory.');
+    for(let j=0;j<f.lines.length;j++){
+      const l=f.lines[j],amount=ev.lines[j],eq=amount.eq[r.id]?.[key];
+      if(amount.mass<=0||eq===0||!amount.eq[r.id])continue;
+      if(eq===undefined||!Number.isFinite(eq))throw Error(`"${r.name}": unknown ${key} reactive-site amount for "${l.chemical.name}".`);
+      const hasAhew=!!side?.useAhew&&!!l.chemical.ahew&&side.sites.some(x=>amine.has(x.group));
+      if(hasAhew){
+        if([...inventories[j].values()].some(x=>amine.has(x.group)&&x.lastStage!==undefined))throw Error('AHEW-based staged amine consumption cannot be resolved after an earlier amine reaction.');
+        let p=ahewPools.get(j);
+        if(!p){
+          const n=ev.coefficients[j].materialFraction*amount.mass/l.chemical.ahew!;
+          p={group:'@AHEW',initial:n,remaining:n,multi:false,unknown:false};ahewPools.set(j,p);
         }
-        for (const st of m.sideB?.sites ?? []) {
-          const x = inv.get(st.group);
-          if (x) x.frac *= 1 - bonds / b;
-        }
-        if (m.byproduct) {
-          let bp = 0;
-          ev.lines.forEach((l, j) => {
-            const rc = ev.coefficients[j].rx[r.id];
-            if (rc) bp += rc.byproductMolPerGram * l.mass;
-          });
-          const mol = (bonds / (ev.reactions[r.id].eqA || 1)) * bp;
-          byproducts.push({ name: m.byproduct.name, mol, mass: mol * m.byproduct.M, fate: r.byproductFate ?? 'removed', stage: r.stage });
+        if(p.lastStage!==undefined)throw Error('AHEW-only or measured N–H inventory cannot resolve sequential amine chemistry.');
+        result.push({pool:p,multiplier:1,byproductPerSite:0,line:j,virtual:true});
+      }
+      for(const st of side?.sites??[]){
+        if(hasAhew&&amine.has(st.group))continue;
+        const p=inventories[j].get(st.group);
+        if(!p||p.initial===0)continue;
+        if(!Number.isFinite(p.initial)||p.unknown)throw Error(`"${r.name}": unresolved ${st.group} population in "${l.chemical.name}".`);
+        if(p.lastStage!==undefined&&(p.lastStage===r.stage||p.multi||st.sites!==1))
+          throw Error('Overlapping simultaneous stages or sequential multi-site group transformations require a selectivity model.');
+        result.push({pool:p,multiplier:st.sites,byproductPerSite:st.byproductPerSite??0,line:j,virtual:false});
+      }
+      const initial=result.filter(x=>x.line===j).reduce((sum,x)=>sum+x.pool.initial*x.multiplier,0);
+      if(Math.abs(initial-eq)>1e-9*Math.max(initial,eq,1e-12))throw Error(`"${r.name}": declared group inventory does not reproduce the reactive-site amount for "${l.chemical.name}".`);
+    }
+    return result;
+  }
+  const total=(xs:Site[])=>xs.reduce((sum,x)=>sum+x.pool.remaining*x.multiplier,0);
+  function consume(xs:Site[],p:number,stage:number){
+    let bp=0;
+    for(const x of xs){
+      const converted=x.pool.remaining*p;
+      bp+=converted*x.multiplier*x.byproductPerSite;
+      if(p>0){
+        x.pool.remaining=Math.max(0,x.pool.remaining-converted);
+        x.pool.lastStage=stage;
+        x.pool.multi||=x.multiplier!==1;
+        if(x.virtual){
+          for(const g of inventories[x.line].values())if(amine.has(g.group)){g.unknown=true;g.lastStage=stage}
+          notes.push(`"${f.lines[x.line].chemical.name}": AHEW counts N–H sites; remaining NH₂/NH group distribution is unavailable.`);
         }
       }
-    } else if (m.mechanism === 'self' || m.mechanism === 'trimerization' || m.mechanism === 'chain' || m.mechanism === 'living') {
-      const key = m.mechanism === 'self' ? 'A' : 'poly';
-      const sites = m.mechanism === 'self' ? m.sideA?.sites : m.polymerizable;
-      const a = sideAvail(sites, key);
-      if (stated && a > 0) {
-        const consumed = r.conversion! * a;
-        bonds = m.mechanism === 'self' ? consumed / 2 : consumed;
-        for (const st of sites ?? []) {
-          const x = inv.get(st.group);
-          if (x) x.frac *= 1 - r.conversion!;
-        }
-        if (m.byproduct && m.mechanism === 'self') byproducts.push({ name: m.byproduct.name, mol: bonds, mass: bonds * m.byproduct.M, fate: r.byproductFate ?? 'removed', stage: r.stage });
-      }
     }
-    for (const pg of m.produces ?? []) {
-      if (pg.perBond <= 0) continue;
-      const x = inv.get(pg.group) ?? { initial: 0, frac: 1, produced: 0 };
-      x.produced += bonds * pg.perBond;
-      inv.set(pg.group, x);
-    }
-    stagesUsed.push({ reaction: r.name, conversionStated: stated, bonds });
-    if (!stated && (m.mechanism === 'step')) notes.push(`"${r.name}": no conversion stated — complete conversion of the limiting group used in the ledger (theoretical limit).`);
+    return bp;
   }
-  const rows: LedgerRow[] = [...inv.entries()].map(([g, x]) => ({
-    group: g,
-    name: reg.get(g)?.name ?? g,
-    initial: x.initial,
-    remainingFraction: x.frac,
-    produced: x.produced,
-    dynamic: !!reg.get(g)?.dynamic,
-  }));
-  return { rows, byproducts, stagesUsed, notes };
+  try{
+    for(const r of stages){
+      const m=ev.models[r.id];
+      const stated=r.conversion!==undefined;
+      if(stated&&!(r.conversion!>=0&&r.conversion!<=1))throw Error(`"${r.name}": conversion must be between 0 and 1.`);
+      let bonds=0,bp=0;
+      if(m.mechanism==='step'){
+        const A=sidePool(r,m.sideA,'A'),B=sidePool(r,m.sideB,'B');
+        if(A.some(a=>B.some(b=>a.pool===b.pool)))throw Error('A single group population appears on both sides; a separate reaction model is needed.');
+        const a=total(A),b=total(B);
+        if(stated&&r.conversion!>0&&(!(a>0)||!(b>0)))throw Error(`"${r.name}": positive conversion requires available sites on both sides at this stage.`);
+        if(a>0&&b>0){
+          const conv=stepConversions(r,a,b);
+          if(conv?.error)throw Error(`"${r.name}": ${conv.error}`);
+          bonds=conv?Math.min(a,b,conv.pA*a):Math.min(a,b);
+          bp=consume(A,bonds/a,r.stage)+consume(B,bonds/b,r.stage);
+        }
+        if(!stated)notes.push(`"${r.name}": no conversion stated — complete conversion of the limiting group used in the ledger (theoretical limit).`);
+        if(m.stoichiometryOnly)notes.push(`"${r.name}": idealized alternating group balance only, not a network prediction.`);
+      }else if(['self','trimerization','chain','living'].includes(m.mechanism)){
+        const xs=m.mechanism==='self'?sidePool(r,m.sideA,'A'):sidePool(r,{sites:m.polymerizable??[]},'poly');
+        const a=total(xs);
+        if(stated&&r.conversion!>0&&!(a>0))throw Error(`"${r.name}": positive conversion requires available reactive sites at this stage.`);
+        if(stated&&a>0){
+          const consumed=r.conversion!*a;
+          bonds=m.mechanism==='self'?consumed/2:m.mechanism==='trimerization'?consumed/3:consumed;
+          bp=consume(xs,r.conversion!,r.stage);
+          if(m.mechanism==='chain'||m.mechanism==='living')notes.push(`"${r.name}": aggregate conversion is applied uniformly to the declared remaining polymerizable site populations; individual monomer selectivity is not predicted.`);
+        }
+      }
+      if(m.byproduct&&bp>0)byproducts.push({name:m.byproduct.name,mol:bp,mass:bp*m.byproduct.M,fate:r.byproductFate??'removed',stage:r.stage});
+      for(const pg of m.produces??[])if(pg.perBond>0)produced.set(pg.group,(produced.get(pg.group)??0)+bonds*pg.perBond);
+      stagesUsed.push({reaction:r.name,conversionStated:stated,bonds});
+    }
+  }catch(e){return unavailable(e instanceof Error?e.message:String(e))}
+  const groups=new Set([...inventories.flatMap(m=>[...m.keys()]),...produced.keys()]);
+  const rows:LedgerRow[]=[...groups].map(group=>{
+    const pools=inventories.flatMap(m=>m.has(group)?[m.get(group)!]:[]);
+    const initial=pools.reduce((sum,x)=>sum+x.initial,0);
+    const remaining=pools.reduce((sum,x)=>sum+x.remaining,0);
+    const unresolved=pools.some(x=>x.unknown||(x.multi&&x.remaining>1e-12*x.initial&&x.remaining<(1-1e-12)*x.initial));
+    if(unresolved)notes.push(`${reg.get(group)?.name??group}: the fraction of intact chemical groups cannot be inferred from aggregate multi-site conversion. See the side-specific reactive-site balance instead.`);
+    return {group,name:reg.get(group)?.name??group,initial,remainingFraction:unresolved?NaN:initial>0?remaining/initial:1,produced:produced.get(group)??0,dynamic:!!reg.get(group)?.dynamic};
+  });
+  return {rows,byproducts,stagesUsed,notes:[...new Set(notes)]};
 }

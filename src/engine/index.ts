@@ -11,12 +11,14 @@ import type {
   Selector,
   ValueConstraint,
 } from './types';
+import { withoutInventory } from './valueSources';
 import { solveFormulation, type Diagnostic, type SolveResult } from './solver';
 import { evaluateMasses, type Evaluation } from './evaluate';
 import { analyzeReaction, formulationResults, groupLedger, type Ledger, type ReactionAnalysis, type ResultSection } from './analysis';
 
 export * from './types';
 export * from './units';
+export * from './valueSources';
 export { solveFormulation, type Diagnostic, type SolveResult } from './solver';
 export { evaluateMasses, groupInventory, type Evaluation } from './evaluate';
 export { describeConstraint, selectorLabel } from './describe';
@@ -61,6 +63,8 @@ export function uid(prefix = 'id'): string {
 }
 
 export const nowIso = () => new Date().toISOString();
+/** The calendar date (YYYY-MM-DD) where the user is; the UTC date is another day for part of the day. */
+export const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function newReactionSystem(modelId = 'none', name?: string, stage = 1): ReactionSystem {
   return { id: uid('rx'), name: name ?? 'Reaction 1', config: { modelId }, stage };
@@ -101,7 +105,7 @@ export function defaultRoleFor(chem: Chemical): Role {
     case 'additive':
       return 'additive';
     case 'polymer':
-      return chem.groups.length ? 'reactive' : 'polymer';
+      return chem.groups.length || (chem.ahew !== undefined && chem.ahew > 0) ? 'reactive' : 'polymer';
     default:
       return 'reactive';
   }
@@ -110,7 +114,7 @@ export function defaultRoleFor(chem: Chemical): Role {
 export function newLine(chem: Chemical, role?: Role): FormulationLine {
   return {
     id: uid('ln'),
-    chemical: structuredClone(chem),
+    chemical: structuredClone(withoutInventory(chem)),
     libraryId: chem.id,
     role: role ?? defaultRoleFor(chem),
     stock: chem.defaultStock ? { ...chem.defaultStock } : undefined,

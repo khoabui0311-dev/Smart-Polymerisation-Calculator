@@ -35,10 +35,15 @@ describe('Epoxy–anhydride (alternating): 1 anhydride per epoxide', () => {
     close(t.ratio, 0.9);
     expect(t.limiting).toBe('B');
   });
-  it('without an explicit phr basis, phr refers to all reactive components (stated default)', () => {
+  it('blocks unconfirmed reactive phr; an explicitly selected combined reference still has its stated meaning', () => {
     const f = build(0.9);
     f.resinLineIds = undefined;
+    const blocked = calculate(f);
+    expect(blocked.solve.status).not.toBe('solved');
+    expect(blocked.diagnostics.some(d=>d.code==='phr-basis-unconfirmed')).toBe(true);
+    f.resinLineIds = [f.lines[0].id,f.lines[1].id];
     const r = calculate(f);
+    expect(r.solve.status).toBe('solved');
     close(r.solve.masses![2], (100 + r.solve.masses![1]) / 100);
   });
   it('no condensation byproduct; one ester per anhydride reacted; mass conserved', () => {

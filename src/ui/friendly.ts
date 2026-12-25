@@ -22,7 +22,7 @@ export const BASIS_NOUN: Record<Basis, string> = {
 };
 
 const BATCH_LABEL: Record<Basis, string> = {
-  total: 'Batch size',
+  total: 'Total batch mass',
   reactive: 'Reactive mass',
   solids: 'Dry solids mass',
   resin: 'Resin / rubber mass',
@@ -56,7 +56,8 @@ export function targetInfo(c: Constraint, f: Formulation): TargetInfo {
   if (c.type === 'value' && c.target.type === 'basis' && c.quantity === 'mass') {
     const unit = c.displayUnit ?? 'g';
     const value = +fromBase(c.value, unit).toPrecision(10);
-    const label = BATCH_LABEL[c.target.basis];
+    const gel = f.lines.some(l=>l.processingFate==='retained_liquid');
+    const label = gel && c.target.basis==='retained' ? 'Final material mass' : gel && c.target.basis==='solids' ? 'Matrix precursor mass' : BATCH_LABEL[c.target.basis];
     return { kind: 'batch', label, value, unit, basis: c.target.basis, text: `${label}: ${String(+value.toPrecision(6))} ${unit}` };
   }
   if (c.type === 'ratio' && c.num.type === 'side' && c.den.type === 'side' && c.numQuantity === 'eq' && c.denQuantity === 'eq') {
@@ -74,12 +75,13 @@ export function targetInfo(c: Constraint, f: Formulation): TargetInfo {
     c.numQuantity === 'mass' &&
     c.denQuantity === 'mass'
   ) {
-    return { kind: 'solids', label: 'Solids content', value: c.value, unit: 'wt%', text: `Solids content: ${String(+c.value.toPrecision(6))} wt%` };
+    const label=f.lines.some(l=>l.processingFate==='retained_liquid')?'Matrix precursor content':'Solids content';
+    return { kind: 'solids', label, value: c.value, unit: 'wt%', text: `${label}: ${String(+c.value.toPrecision(6))} wt%` };
   }
   // Share of one network (IPN subsystem) in a basis, e.g. 80 wt% of the retained dry material
   if (c.type === 'ratio' && c.scale === 'percent' && c.num.type === 'reaction' && c.den.type === 'basis' && c.numQuantity === c.denQuantity && !c.label) {
     const r = f.reactions.find((x) => x.id === (c.num as { reactionId: string }).reactionId);
-    const of = c.numQuantity === 'retainedMass' || c.den.basis === 'retained' ? 'final dry material' : c.numQuantity === 'solidsMass' ? 'dry solids' : BASIS_NOUN[c.den.basis];
+    const of = c.numQuantity === 'retainedMass' || c.den.basis === 'retained' ? (f.lines.some(l=>l.processingFate==='retained_liquid') ? 'final retained material' : 'final dry material') : c.numQuantity === 'solidsMass' ? 'dry solids' : BASIS_NOUN[c.den.basis];
     const label = `${r?.name ?? 'Network'} share of the ${of}`;
     return { kind: 'share', label, value: c.value, unit: 'wt%', text: `${label}: ${String(+c.value.toPrecision(6))} wt%` };
   }
@@ -98,8 +100,10 @@ export function lineTargetText(f: Formulation, lineId: string): { text: string; 
       return { text: `${v(p.value)} ${p.unit}`, isAmount: true };
     case 'wt':
       return { text: `${v(p.value)} wt% of ${BASIS_NOUN[p.basis ?? 'total']}`, isAmount: false };
+    case 'retainedwt':
+      return {text:`${v(p.value)} wt% of final retained material (retained fraction)`,isAmount:false};
     case 'phr':
-      return { text: `${v(p.value)} phr`, isAmount: false };
+      return { text: `${v(p.value)} phr${f.resinLineIds?.length && f.resinLineIds.length < 3 ? ` on ${names(f.resinLineIds)}` : ''}`, isAmount: false };
     case 'molratio':
       return { text: `${v(p.a)} : ${v(p.b)} mol to ${lineName(f, p.refLineId!)}`, isAmount: false };
     case 'molpct':
@@ -136,7 +140,7 @@ export function constraintName(f: Formulation, id: string): string {
 export type Tone = 'ok' | 'info' | 'warn' | 'error';
 export interface StatusAction {
   label: string;
-  kind: 'remove-constraint' | 'add-batch' | 'add-ratio' | 'focus-line';
+  kind: 'remove-constraint' | 'add-batch' | 'add-ratio' | 'focus-line' | 'phr-reference';
   id?: string;
 }
 export interface FriendlyStatus {
@@ -163,7 +167,24 @@ function lineIdsOf(f: Formulation, ids: string[]): string[] {
   return ids.map((id) => f.constraints.find((c) => c.id === id)?.ownerLineId).filter(Boolean) as string[];
 }
 
+const PHR_CODES = ['phr-basis-unconfirmed', 'phr-overlap'];
+
+/** The status in plain words. A missing phr reference can be chosen from it, whichever problem is named first. */
 export function friendlyStatus(f: Formulation, res: CalculationResult): FriendlyStatus {
+  const out = statusOf(f, res);
+  if (res.solve.status !== 'invalid') return out;
+  for (const d of res.diagnostics.filter((x) => PHR_CODES.includes(x.code))) {
+    const id = f.constraints.find((c) => c.id === d.constraintIds?.[0])?.ownerLineId;
+    const text = id ? `Choose what the 100 parts of phr refer to for ${lineName(f, id)}.` : 'Choose what the 100 parts of phr refer to.';
+    out.detail = out.detail?.replace(d.message, text);
+    if (out.actions.some((a) => a.kind === 'phr-reference')) continue;
+    if (!out.title.includes('phr') && !out.detail?.includes(text)) out.notes.push({ tone: 'warn', text, actions: [] });
+    if (id) out.actions.unshift({ label: 'Choose the phr reference…', kind: 'phr-reference', id });
+  }
+  return out;
+}
+
+function statusOf(f: Formulation, res: CalculationResult): FriendlyStatus {
   const s = res.solve.status;
   const diags = res.diagnostics;
   const out: FriendlyStatus = { tone: 'ok', title: '', missingLineIds: [], conflictLineIds: [], conflictConstraintIds: [], actions: [], notes: [] };
@@ -190,7 +211,9 @@ export function friendlyStatus(f: Formulation, res: CalculationResult): Friendly
       return out;
     case 'solved':
       out.tone = 'ok';
-      out.title = 'Ready to weigh.';
+      // The arithmetic is complete. Whether the material data behind it are good enough to weigh is a separate
+      // question: see inputChecks().
+      out.title = 'Amounts calculated.';
       out.detail = 'Every amount is determined, and all your targets and entered quantities are satisfied.';
       out.satisfied = f.constraints.filter((c) => !c.ownerLineId).map((c) => targetInfo(c, f).text);
       {
@@ -270,6 +293,21 @@ export function friendlyStatus(f: Formulation, res: CalculationResult): Friendly
         out.conflictConstraintIds = ids;
         return out;
       }
+      if (first && PHR_CODES.includes(first.code)) {
+        const ids = first.constraintIds ?? [];
+        const own = f.constraints.find((c) => c.id === ids[0])?.ownerLineId;
+        out.title = first.code === 'phr-overlap' ? 'A material in phr cannot be part of its own reference.' : 'Choose what the 100 parts of phr refer to.';
+        out.detail =
+          first.code === 'phr-overlap'
+            ? `“${ids.map((id) => constraintName(f, id)).join(', ')}” counts the material itself in the 100 parts. Change the reference, or use weight % for this material.`
+            : `“${ids.map((id) => constraintName(f, id)).join(', ')}” needs a base resin or rubber. A recipe with reactive materials does not say which of them it is, and the hardener is not included by default.`;
+        out.conflictConstraintIds = ids;
+        out.conflictLineIds = lineIdsOf(f, ids);
+        // Only a phr target of a material has the editor that asks for the reference.
+        if (own) out.actions.push({ label: 'Choose the phr reference…', kind: 'phr-reference', id: own });
+        out.actions.push(...removeActions(ids));
+        return out;
+      }
       if (first?.code === 'missing-property') {
         const id = first.constraintIds?.[0];
         const what = /: (.*) is unknown\.$/.exec(first.message)?.[1] ?? 'a property';
@@ -310,7 +348,18 @@ export interface Assumption {
   lineIds: string[];
   /** A chemistry warning from the reaction analysis (shown first, highlighted). */
   warn?: boolean;
+  /** A material value that is not stated and was filled in by the calculation. */
+  unstated?: 'purity' | 'molar-mass' | 'other';
 }
+
+/**
+ * What to check before weighing: values of materials in the recipe that nobody stated and the calculation had to
+ * assume. Chemistry warnings and choices made on purpose (e.g. a processing fate) are not in this list.
+ */
+export const inputChecks = (f: Formulation, res: CalculationResult): Assumption[] => assumptions(f, res).filter((a) => a.unstated && a.lineIds.length > 0);
+
+/** The materials concerned, each once. */
+export const checkedLineIds = (checks: Assumption[]): string[] => [...new Set(checks.flatMap((c) => c.lineIds))];
 
 export function assumptions(f: Formulation, res: CalculationResult): Assumption[] {
   const co = res.solve.coefficients;
@@ -325,18 +374,19 @@ export function assumptions(f: Formulation, res: CalculationResult): Assumption[
       out.push({ text: `${name}: ${w}`, lineIds: [], warn: true });
     }
   }
-  // Purity matters only where moles or equivalents are used.
-  const usesMoles = f.reactions.some((r) => getReactionModel(r.config).mechanism !== 'none') || f.constraints.some((c) => JSON.stringify(c).match(/"(moles|eq)"/));
+  // Purity matters only where moles, equivalents or the active mass are used.
+  const usesMoles = f.reactions.some((r) => getReactionModel(r.config).mechanism !== 'none') || f.constraints.some((c) => JSON.stringify(c).match(/"(moles|eq|activeMass)"/));
   const pur = co.filter((c) => c.purityAssumed).map((c) => c.lineId);
   if (usesMoles && pur.length)
     out.push({
       text: `${pur.length === 1 ? `${lineName(f, pur[0])} has` : `${pur.length} materials have`} unspecified purity. Calculations currently assume 100 %.`,
       lineIds: pur,
+      unstated: 'purity',
     });
   const inferred = co.filter((c) => c.molarMassInferred).map((c) => c.lineId);
-  if (inferred.length) out.push({ text: `Molar mass of ${inferred.map((id) => lineName(f, id)).join(', ')} is inferred from functionality × equivalent weight.`, lineIds: inferred });
+  if (inferred.length) out.push({ text: `Molar mass of ${inferred.map((id) => lineName(f, id)).join(', ')} is inferred from functionality × equivalent weight.`, lineIds: inferred, unstated: 'molar-mass' });
   const other = res.diagnostics.filter((d) => d.code === 'line-note' && !/^Purity of/.test(d.message) && !/inferred from functionality/.test(d.message));
-  for (const d of other) out.push({ text: d.message, lineIds: d.lineIds ?? [] });
+  for (const d of other) out.push({ text: d.message, lineIds: d.lineIds ?? [], unstated: /^Processing fate/.test(d.message) ? undefined : 'other' });
   for (const r of f.reactions) {
     const m = getReactionModel(r.config);
     if (m.byproduct && f.lines.length) {

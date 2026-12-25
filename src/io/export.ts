@@ -2,7 +2,7 @@ import { strToU8, zipSync } from 'fflate';
 import type { ActualRecord, Formulation } from '../engine/types';
 import { calculate, describeConstraint, type CalculationResult } from '../engine';
 import { BASIS_LABEL } from '../engine/solver';
-import { actualMasses, formulationWithActualStocks, type SeriesMember } from '../engine/series';
+import { actualMasses, formulationWithActualStocks, removedMaterials, targetsNotFrozen, type SeriesMember } from '../engine/series';
 import { analyzeMasses } from '../engine';
 import { formatSig, fromBase } from '../engine/units';
 
@@ -39,7 +39,7 @@ export function formulationRows(f: Formulation, res: CalculationResult, decimals
         : '';
     rows.push([
       l.chemical.abbreviation ? `${l.chemical.name} (${l.chemical.abbreviation})` : l.chemical.name,
-      roleLabel(l.role),
+      roleLabel(l.role)+(l.processingFate==='retained_liquid'?' — retained liquid':l.processingFate==='removed'?' — removed':''),
       lc?.molarMass !== undefined ? +lc.molarMass.toFixed(3) : '',
       stock,
       a ? +a.mass.toFixed(decimals) : '',
@@ -56,8 +56,11 @@ export function formulationRows(f: Formulation, res: CalculationResult, decimals
     rows.push([]);
     rows.push(['Total formulation mass (g)', '', '', '', +ev.totals.total.toFixed(decimals)]);
     rows.push(['Reactive mass (g)', '', '', '', +ev.totals.reactive.toFixed(decimals)]);
-    rows.push(['Dry solids mass (g)', '', '', '', +ev.totals.solids.toFixed(decimals)]);
+    rows.push([ev.totals.retainedLiquid>0||f.reactions.some(r=>ev.models[r.id]?.byproduct)?'Nonvolatile precursor mass (g)':'Dry solids mass (g)', '', '', '', +ev.totals.solids.toFixed(decimals)]);
     rows.push(['Solvent / volatile mass (g)', '', '', '', +ev.totals.solvent.toFixed(decimals)]);
+    if(ev.totals.removedNonvolatile>0)rows.push(['Nonvolatile material removed (g)','','','',+ev.totals.removedNonvolatile.toFixed(decimals)]);
+    if(ev.totals.retainedLiquid>0)rows.push(['Designated retained liquid (g)','','','',+ev.totals.retainedLiquid.toFixed(decimals)]);
+    if(ev.totals.retainedLiquid>0||ev.totals.removedNonvolatile>0||f.reactions.some(r=>ev.models[r.id]?.byproduct))rows.push(['Theoretical final material mass (g)','','','',Number.isFinite(ev.totals.retained)?+ev.totals.retained.toFixed(decimals):'Unknown — state byproduct extent']);
   }
   return rows;
 }
@@ -184,7 +187,7 @@ const h = (s: unknown) =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 
-export function recipeHTML(f: Formulation, res: CalculationResult, opts: { actual?: ActualRecord; decimals?: number } = {}): string {
+export function recipeHTML(f: Formulation, res: CalculationResult, opts: { actual?: ActualRecord; removed?: ReturnType<typeof removedMaterials>; decimals?: number } = {}): string {
   const d = opts.decimals ?? 4;
   const ev = res.evaluation;
   const act = opts.actual && res.solve.masses ? actualMasses(f, opts.actual, res.solve.masses) : undefined;
@@ -195,11 +198,18 @@ export function recipeHTML(f: Formulation, res: CalculationResult, opts: { actua
       const vol = a?.volume !== undefined ? (a.volume < 1 ? `${formatSig(fromBase(a.volume, 'µL'), 4)} µL` : `${a.volume.toFixed(3)} mL`) : '—';
       const stock = l.stock ? `${l.stock.value} ${l.stock.basis === 'wt_percent' ? 'wt%' : l.stock.basis === 'g_per_L' ? 'g/L' : 'mol/L'}${l.stock.solventName ? ' in ' + h(l.stock.solventName) : ''}` : '';
       const actual = act?.deviations[j];
-      return `<tr><td>${j + 1}</td><td><b>${h(l.chemical.name)}</b>${l.chemical.abbreviation ? ` (${h(l.chemical.abbreviation)})` : ''}${l.chemical.lot ? `<br><small>Lot ${h(l.chemical.lot)}</small>` : ''}${stock ? `<br><small>Stock: ${stock}</small>` : ''}</td><td>${h(roleLabel(l.role))}</td><td class="n">${a ? a.mass.toFixed(d) : '—'}</td><td class="n">${vol}</td><td class="n">${a?.moles !== undefined ? formatSig(a.moles * 1000, 5) : '—'}</td><td class="n">${a ? a.wtPercentTotal.toFixed(2) : '—'}</td>${
-        act ? `<td class="n">${actual?.actual !== undefined ? actual.actual.toFixed(d) : '—'}</td><td class="n">${actual?.rel !== undefined ? (actual.rel * 100).toFixed(2) + ' %' : '—'}</td>` : ''
+      const used = opts.actual?.entries.find((e) => e.lineId === l.id);
+      const lot = [used?.lot, used?.bottle].filter(Boolean).join(', ');
+      return `<tr><td>${j + 1}</td><td><b>${h(l.chemical.name)}</b>${l.chemical.abbreviation ? ` (${h(l.chemical.abbreviation)})` : ''}${l.chemical.lot ? `<br><small>${act ? 'Planned lot' : 'Lot'} ${h(l.chemical.lot)}</small>` : ''}${act ? `<br><small>Lot used: ${lot ? h(lot) : 'not recorded'}</small>` : ''}${stock ? `<br><small>Stock: ${stock}</small>` : ''}</td><td>${h(roleLabel(l.role))}${l.processingFate==='retained_liquid'?' — retained liquid':l.processingFate==='removed'?' — removed':''}</td><td class="n">${a ? a.mass.toFixed(d) : '—'}</td><td class="n">${vol}</td><td class="n">${a?.moles !== undefined ? formatSig(a.moles * 1000, 5) : '—'}</td><td class="n">${a ? a.wtPercentTotal.toFixed(2) : '—'}</td>${
+        act ? `<td class="n">${actual?.actual !== undefined ? actual.actual.toFixed(d) : '—'}</td><td class="n">${actual?.rel !== undefined ? (Number.isFinite(actual.rel * 100) ? (actual.rel * 100).toFixed(2) + ' %' : 'too large') : '—'}</td>` : ''
       }<td class="chk">☐</td></tr>`;
     })
     .join('');
+  const removed =
+    (opts.removed?.length
+      ? `<h2>Also weighed, no longer in the recipe</h2><ul>${opts.removed.map((e) => `<li>${e.name ? h(e.name) : 'Material not named in this record'}: ${e.mass !== undefined ? `${e.mass.toFixed(d)} g` : `${e.volume} mL`}${e.lot ? `, lot used ${h(e.lot)}` : ''}</li>`).join('')}</ul><p>Not included in the table above.</p>`
+      : '') +
+    (opts.actual && targetsNotFrozen(opts.actual) ? '<p><b>This record was finalized before recipes were kept with records. Targets and deviations are calculated from the recipe at the time of printing.</b></p>' : '');
   const constraints = f.constraints.map((c) => `<li>${h(describeConstraint(c, f))}</li>`).join('');
   const reactions = f.reactions
     .map((r) => {
@@ -216,9 +226,9 @@ export function recipeHTML(f: Formulation, res: CalculationResult, opts: { actua
     m?.assumptions.forEach((a) => assumptions.add(a));
   }
   const bases = ev
-    ? `<table class="kv"><tr><td>Total formulation mass</td><td>${ev.totals.total.toFixed(d)} g</td></tr><tr><td>Reactive component mass</td><td>${ev.totals.reactive.toFixed(d)} g</td></tr><tr><td>Dry solids mass</td><td>${ev.totals.solids.toFixed(d)} g</td></tr><tr><td>Solvent / volatile mass</td><td>${ev.totals.solvent.toFixed(d)} g</td></tr><tr><td>Additive reference basis "${BASIS_LABEL.resin}"</td><td>${ev.totals.resin.toFixed(d)} g</td></tr></table>`
+    ? `<table class="kv"><tr><td>Total formulation mass</td><td>${ev.totals.total.toFixed(d)} g</td></tr><tr><td>Reactive component mass</td><td>${ev.totals.reactive.toFixed(d)} g</td></tr><tr><td>${ev.totals.retainedLiquid>0||f.reactions.some(r=>ev.models[r.id]?.byproduct)?'Nonvolatile precursor mass':'Dry solids mass'}</td><td>${ev.totals.solids.toFixed(d)} g</td></tr>${ev.totals.retainedLiquid>0?`<tr><td>Designated retained liquid</td><td>${ev.totals.retainedLiquid.toFixed(d)} g</td></tr>`:''}${ev.totals.retainedLiquid>0||ev.totals.removedNonvolatile>0||f.reactions.some(r=>ev.models[r.id]?.byproduct)?`<tr><td>Theoretical final material mass</td><td>${Number.isFinite(ev.totals.retained)?ev.totals.retained.toFixed(d)+' g':'Unknown — state byproduct extent'}</td></tr>`:''}<tr><td>Solvent / volatile mass</td><td>${ev.totals.solvent.toFixed(d)} g</td></tr>${ev.totals.removedNonvolatile>0?`<tr><td>Nonvolatile material removed</td><td>${ev.totals.removedNonvolatile.toFixed(d)} g</td></tr>`:''}<tr><td>Additive reference basis "${BASIS_LABEL.resin}"</td><td>${ev.totals.resin.toFixed(d)} g</td></tr></table>`
     : '<p><b>Formulation is not solved.</b></p>';
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Recipe — ${h(f.name)}</title><style>
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><title>Recipe — ${h(f.name)}</title><style>
 body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111;margin:24px;font-size:12px}
 h1{font-size:18px;margin:0}h2{font-size:13px;margin:18px 0 6px;border-bottom:1px solid #999;padding-bottom:2px}
 table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:4px 6px;vertical-align:top}th{background:#eee;text-align:left}
@@ -231,12 +241,12 @@ ul{margin:4px 0 0 18px;padding:0}@media print{body{margin:10mm}button{display:no
 ${f.description ? `<p>${h(f.description)}</p>` : ''}
 <h2>Components (target quantities${act ? ' and actual weighed amounts' : ''})</h2>
 <table><thead><tr><th>#</th><th>Component</th><th>Role</th><th>Mass (g)</th><th>Volume</th><th>mmol</th><th>wt%</th>${act ? '<th>Actual (g)</th><th>Deviation</th>' : ''}<th>✓</th></tr></thead><tbody>${rows}</tbody></table>
-<h2>Calculation bases</h2>${bases}
+${removed}<h2>Calculation bases</h2>${bases}
 <h2>Reaction systems and ratios</h2><ul>${reactions || '<li>No reaction model (mass-based)</li>'}</ul>
 <h2>Design constraints</h2><ul>${constraints || '<li>—</li>'}</ul>
 <h2>Assumptions</h2><ul>${[...assumptions].map((a) => `<li>${h(a)}</li>`).join('') || '<li>—</li>'}</ul>
 ${opts.actual?.conditions ? `<h2>Preparation conditions</h2><p>${h(opts.actual.conditions)}</p>` : ''}
 ${opts.actual?.notes ? `<h2>Notes</h2><p>${h(opts.actual.notes)}</p>` : ''}
-<p style="margin-top:18px;color:#555">Generated by PolyLab AI. Masses are dispensed amounts (stock solutions: mass of solution). Volumes assume the stated densities.</p>
+<p style="margin-top:18px;color:#555">Generated by KPA Formulation and Calculation. Masses are dispensed amounts (stock solutions: mass of solution). Volumes assume the stated densities.</p>
 </body></html>`;
 }

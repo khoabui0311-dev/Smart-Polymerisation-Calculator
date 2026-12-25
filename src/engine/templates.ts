@@ -65,6 +65,7 @@ export const TEMPLATES: Template[] = [
       const i = newLine(pick(lib, 'IPDA'));
       const c = newLine(pick(lib, 'DBU'));
       f.lines.push(e, i, c);
+      f.resinLineIds = [e.id]; // 1 phr DBU per 100 parts epoxy resin, not epoxy + hardener.
       f.constraints.push(C.fixedMass(e.id, 10), C.stoich(f.reactions[0].id, 'B', 0.9), C.phr(c.id, 1));
       return f;
     },

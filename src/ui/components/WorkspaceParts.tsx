@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { Pencil, RefreshCw } from 'lucide-react';
 import { useStore } from '../store';
 import type { Formulation, FormulationLine } from '../../engine/types';
-import { getReactionModel } from '../../engine';
+import { getReactionModel, withoutInventory } from '../../engine';
 import { Hint, Modal, NumberField, TextField } from './ui';
 import { ChemicalEditor } from '../pages/Library';
+import { LibraryUpdate } from './LibraryUpdate';
 
 export function FormulationSettings({ f, set }: { f: Formulation; set: (p: Partial<Formulation>) => void }) {
   const a = f.analysis;
@@ -13,11 +14,10 @@ export function FormulationSettings({ f, set }: { f: Formulation; set: (p: Parti
   const chainRx = f.reactions.some((r) => getReactionModel(r.config).mechanism === 'chain');
   const raft = f.reactions.some((r) => r.config.modelId === 'raft');
   return (
-    <details className="card p-3">
-      <summary className="cursor-pointer text-sm font-semibold">Advanced settings</summary>
-      <div className="mt-2 space-y-3 text-sm">
+      <div className="space-y-4 text-sm">
         <div>
           <label className="label">phr / resin basis components</label>
+          <p className="mb-1 text-xs text-slate-600">{f.resinLineIds === undefined && f.lines.some(l=>l.role==='reactive') ? 'Unconfirmed: select the base resin(s), excluding hardener and additives, then confirm. Reactive phr is blocked until confirmed.' : 'The selected components define the 100-part mass reference. The material specified in phr must be outside this reference.'}</p>
           <div className="flex flex-wrap gap-1">
             {f.lines.map((l) => (
               <label key={l.id} className="flex items-center gap-1 rounded border border-slate-200 px-1.5 text-xs">
@@ -30,26 +30,12 @@ export function FormulationSettings({ f, set }: { f: Formulation; set: (p: Parti
               </label>
             ))}
           </div>
+          {f.resinLineIds === undefined && <button className="btn text-xs mt-1" onClick={()=>set({resinLineIds:[...resin]})}>Confirm selected resin basis</button>}
           {f.resinLineIds && (
             <button className="btn-ghost text-xs" onClick={() => set({ resinLineIds: undefined })}>
-              reset to default (reactive + polymer roles)
+              Clear explicit resin selection
             </button>
           )}
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className="label">Network density (g/mL)</label>
-            <NumberField value={a.networkDensity} onCommit={(v) => setA({ networkDensity: v })} placeholder="optional" />
-          </div>
-          <div>
-            <label className="label">Temperature (K)</label>
-            <NumberField value={a.temperatureK} onCommit={(v) => setA({ temperatureK: v })} placeholder="optional" />
-          </div>
-          <p className="col-span-2 text-[11px] text-slate-500">Both are needed for the optional ideal rubber-elasticity estimate (unfilled, isotropic, rubbery networks only).</p>
-          <div>
-            <label className="label">Wet film thickness (µm)</label>
-            <NumberField value={a.wetFilmThickness} onCommit={(v) => setA({ wetFilmThickness: v })} placeholder="coatings" />
-          </div>
         </div>
         {chainRx && (
           <div>
@@ -97,17 +83,18 @@ export function FormulationSettings({ f, set }: { f: Formulation; set: (p: Parti
         )}
         <div>
           <label className="label">Description / preparation notes</label>
-          <textarea className="field" rows={3} value={f.description ?? ''} onChange={(e) => set({ description: e.target.value || undefined })} />
+          <textarea aria-label="Description / preparation notes" className="field" rows={3} value={f.description ?? ''} onChange={(e) => set({ description: e.target.value || undefined })} />
         </div>
       </div>
-    </details>
   );
 }
 
-export function LineEditor({ f, lineId, setLine, onClose }: { f: Formulation; lineId: string; setLine: (id: string, p: Partial<FormulationLine>) => void; onClose: () => void }) {
+/** `purity`: opened to state the purity, so it goes straight to that field and closes when done. */
+export function LineEditor({ f, lineId, setLine, onClose, purity = false }: { f: Formulation; lineId: string; setLine: (id: string, p: Partial<FormulationLine>) => void; onClose: () => void; purity?: boolean }) {
   const { db } = useStore();
   const l = f.lines.find((x) => x.id === lineId);
-  const [editChem, setEditChem] = useState(false);
+  const [editChem, setEditChem] = useState(purity);
+  const [updating, setUpdating] = useState(false);
   if (!l) return null;
   const lib = db.library.find((c) => c.id === l.libraryId);
   const st = l.stock;
@@ -117,10 +104,24 @@ export function LineEditor({ f, lineId, setLine, onClose }: { f: Formulation; li
       <ChemicalEditor
         chemical={l.chemical}
         title={`Properties used in this formulation: ${l.chemical.name}`}
-        onCancel={() => setEditChem(false)}
+        focusPurity={purity}
+        onCancel={() => (purity ? onClose() : setEditChem(false))}
         onSave={(c) => {
           setLine(l.id, { chemical: { ...c, revision: l.chemical.revision } });
-          setEditChem(false);
+          if (purity) onClose();
+          else setEditChem(false);
+        }}
+      />
+    );
+  if (updating && lib)
+    return (
+      <LibraryUpdate
+        items={[{ line: l, lib }]}
+        records={f.actuals.filter((a) => a.recipe).length}
+        onClose={() => setUpdating(false)}
+        onApply={() => {
+          setLine(l.id, { chemical: structuredClone(withoutInventory(lib)) });
+          setUpdating(false);
         }}
       />
     );
@@ -133,8 +134,8 @@ export function LineEditor({ f, lineId, setLine, onClose }: { f: Formulation; li
             <Pencil size={14} /> Edit properties (this formulation only)
           </button>
           {lib && (
-            <button className="btn" onClick={() => setLine(l.id, { chemical: structuredClone(lib) })} disabled={lib.revision === l.chemical.revision}>
-              <RefreshCw size={14} /> Update from library {lib.revision === l.chemical.revision ? '(up to date)' : `(rev. ${lib.revision})`}
+            <button className="btn" onClick={() => setUpdating(true)} disabled={lib.revision === l.chemical.revision}>
+              <RefreshCw size={14} /> Update from library {lib.revision === l.chemical.revision ? '(up to date)' : `(rev. ${lib.revision})…`}
             </button>
           )}
         </div>
@@ -158,6 +159,17 @@ export function LineEditor({ f, lineId, setLine, onClose }: { f: Formulation; li
             <Hint>Selecting several subsystems models dual cure (the ledger consumes groups stage by stage).</Hint>
           </div>
         )}
+        {['solvent','additive'].includes(l.role) && <div>
+          <label className="block font-medium">Material fate after processing
+            <select className="field mt-1 w-full" value={l.processingFate??'default'} onChange={e=>setLine(l.id,{processingFate:e.target.value==='default'?undefined:e.target.value as 'removed'|'retained_liquid'})}>
+              <option value="default">Use material default</option>
+              <option value="removed">Material — removed during processing</option>
+              <option value="retained_liquid">Gel medium / liquid — retained</option>
+            </select>
+          </label>
+          {l.chemical.volatile===false && !l.processingFate && <p className="text-xs text-amber-800">This material is nonvolatile. Explicitly classify a retained liquid or a removed material; the solvent role alone does not imply evaporation.</p>}
+          <Hint>Applies to the material itself in this recipe only. Removal does not imply volatility; set the material's Volatile property explicitly. A supplied dispersion carrier is assumed removed; stock solvent follows its own removal setting. Retention is an assumed mass balance, not a swelling or evaporation prediction.</Hint>
+        </div>}
         <div>
           <label className="flex items-center gap-2 font-medium">
             <input type="checkbox" checked={!!st} onChange={(e) => setStock(e.target.checked ? {} : null)} /> Dispensed as a stock solution
@@ -184,7 +196,7 @@ export function LineEditor({ f, lineId, setLine, onClose }: { f: Formulation; li
                 <TextField value={st.solventName} onCommit={(v) => setStock({ solventName: v || undefined })} />
               </div>
               <label className="flex items-end gap-1 pb-1">
-                <input type="checkbox" checked={st.solventVolatile ?? true} onChange={(e) => setStock({ solventVolatile: e.target.checked })} /> solvent is volatile
+                <input type="checkbox" checked={st.solventVolatile ?? true} onChange={(e) => setStock({ solventVolatile: e.target.checked })} /> remove stock solvent after processing
               </label>
               <p className="col-span-2 text-xs text-slate-500">The dispensed amount is the mass/volume of solution. For dilute solutions you may enter the solvent density as an approximation — record that assumption in the notes.</p>
             </div>
@@ -192,7 +204,7 @@ export function LineEditor({ f, lineId, setLine, onClose }: { f: Formulation; li
         </div>
         <div>
           <label className="label">Line notes</label>
-          <textarea className="field" rows={2} value={l.notes ?? ''} onChange={(e) => setLine(l.id, { notes: e.target.value || undefined })} />
+          <textarea aria-label="Line notes" className="field" rows={2} value={l.notes ?? ''} onChange={(e) => setLine(l.id, { notes: e.target.value || undefined })} />
         </div>
         <div className="rounded bg-slate-50 p-2 text-xs text-slate-600">
           <div>

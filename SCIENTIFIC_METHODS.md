@@ -48,8 +48,8 @@ group count. When M is unknown but an EW and a count are known, `M = count · EW
 Each reaction model defines, per side, which groups react and **how many reactive sites each group
 contributes in that reaction**:
 
-- primary amine: 2 sites (N–H) with epoxides, acrylates (aza-Michael, both N–H), isocyanates take 1 per N–H…;
-  1 site with acetoacetates (vinylogous urethane), aldehydes (imine) and cyclic carbonates;
+- primary amine: 2 sites (N–H) with epoxides, acrylates (aza-Michael, both N–H), isocyanates take 1 per amine group for initial urea formation (biuret chemistry excluded);
+  1 site with acetoacetates (primary-selective vinylogous urethane model), aldehydes (imine) and cyclic carbonates; the optional mixed-amine NIPU model counts one site per NH₂ or NH group.
 - secondary amine: 1 site where N–H addition applies; tertiary amine: **0** (catalyst only);
 - anhydride: 2 sites toward epoxide/alcohol (one ring-opening gives one ester + one acid);
 - alkyne: 2 thiols per alkyne in radical thiol–yne.
@@ -66,8 +66,10 @@ Unknowns: the dispensed mass `x_j` of every line (g). Every supported quantity o
   per-litre 10⁻³). Molar ratios a : b, mol % substitutions, eq %, catalyst loading per functional group,
   wt %/vol % of a basis, phr and concentrations are all ratio constraints.
 
+For phr involving reactive components, the base resin/rubber lines must be explicitly confirmed; a hardener is not automatically part of the denominator. The numerator must be outside the reference and the reference mass positive. Polymer-only rubber recipes retain their polymer-role default.
+
 Bases: total, reactive components, dry solids (non-volatile), resin/rubber (for phr; user-selectable lines),
-solvent/volatile, retained dry mass (solids minus removed condensation byproduct at a stated extent). The basis
+solvent/volatile, retained final mass (matrix precursor mass + designated retained liquid − removed condensation byproduct at a stated extent). The basis
 is always shown; the solver never switches basis silently.
 
 Solution: incremental Gaussian elimination with partial pivoting, tracking which original constraints
@@ -83,12 +85,16 @@ combine into each eliminated row (tolerance `1e-10` on pivots, `1e-8·(1 + max|b
 | some x < 0 | **physically impossible** (names the negative component) |
 | property needed but unknown | **invalid** (names the missing property) |
 
+**Zero-forced amounts.** If a row `Σ a_j x_j = 0` has coefficients of one sign on all lines not already known to be
+zero, nonnegative masses make each of those lines exactly 0 (e.g. a fixed 0 g, a ratio of 0, or a chain of these).
+Such lines are eliminated first, so elimination roundoff (~1e-16 of the batch) is not mistaken for a conflict.
+This happens before a recipe is called contradictory. The result is used only if every original row still satisfies `|residual| ≤ 1e-8 · (|b| + Σ|a_j x_j|)`.
+
 ## 5. Mass balance and byproducts
 
-`Σ m_lines = Σ solids + Σ solvent` is checked for every solution. Condensation byproducts (water from
+`Σ m_lines = Σ matrix_precursor + Σ removed_solvent + Σ designated_retained_liquid` is checked for every solution. Condensation byproducts (water from
 polyesterification / VU / imine formation, etc.) are computed as `n_byproduct = bonds × ν_bp`.
-Byproduct removal is **never assumed**: the user chooses *removed* or *retained* and, for retained-dry-mass
-constraints, states the extent of reaction.
+The byproduct fate is shown in the reaction settings (default removed); a retained-mass constraint requires a stated removal extent. Explicit liquid retention/removal is a recipe-level mass-balance assumption, not a swelling/evaporation model.
 
 ## 6. Step-growth stoichiometry (exact)
 
@@ -126,12 +132,12 @@ statement about the two theories, not about experiment).
 
 **Macosko–Miller (recursive)** — pre-gel weight-average molar mass (A–B and A–A); post-gel: the probability
 `P` that a bond looking out from a site leads to a finite chain solves `P_A = 1 − p_A + p_A Σ_j w_{B,j} P_B^{f_j−1}`
-(and symmetrically), solved by fixed-point iteration from 0. From P: sol fraction `w_s`, elastically active
+(and symmetrically). Solve the nontrivial survival root q = 1 − P by a bracketed scalar root after dividing out q = 0, using stable log1p/expm1. For a branching criterion within 1e-8 above unity, or a functionality distribution outside the monotone bracket model (1 < f < 2), withhold finite post-gel values rather than silently publishing an uncertain root. From P: sol fraction `w_s`, elastically active
 junctions (`X_m`, m ≥ 3 infinite arms, binomial in `1 − P`), elastically active strands `ν = ½ Σ m X_m`, cycle
-rank `ξ = ν − μ`, `M_c = 1/ν` (g/mol per strand, per gram of network). A–A homo-condensation (silanols):
+rank `ξ = ν − μ`, `M_c,app = 1000/ν_e` for ν_e in mmol/g: reacting mass after theoretical byproduct loss, including sol, per active strand. It is not a measured gel-only strand molar mass. A–A homo-condensation (silanols):
 `α_c = 1/(f_w − 1)`. Cyclotrimerization: `α_c = 1/(2(f_w − 1))` for the group conversion.
 
-**How to read the ideal gel point.** Observed gel points may deviate from the ideal prediction — earlier or later — because of cyclization, unequal or substitution-dependent reactivity, reaction selectivity and side reactions, phase separation, vitrification and other non-ideal effects. The ideal value is a reference point, not a bound. (Cyclization alone tends to delay gelation, but unequal reactivity, selectivity or phase separation can shift it in either direction, so no general direction is claimed.)
+**How to read the ideal gel point.** Observed gel points may deviate from the ideal prediction — earlier or later — because of cyclization, unequal or substitution-dependent reactivity, reaction selectivity and side reactions, phase separation, vitrification and other non-ideal effects. The ideal value is a reference point, not a bound. The Analysis and Theory views show both conversions of the A/B site populations; a change of conversion basis preserves the valid evaluated reaction state. (Cyclization alone tends to delay gelation, but unequal reactivity, selectivity or phase separation can shift it in either direction, so no general direction is claimed.)
 
 **Gel ≠ vitrification ≠ full cure.** Vitrification depends on Tg(conversion) and cure temperature and is
 always labelled "needs experiment". Conversion-dependent values are only shown at a conversion the user
@@ -148,7 +154,7 @@ liquid-crystalline elastomers, swollen or dynamic networks, nor below the rubber
 **Radical (meth)acrylate/vinyl**: only nominal quantities (C=C concentration, crosslinker C=C fraction,
 initiator ratio). Mn, gel point and crosslink density of free-radical networks are **not** predicted (strongly
 kinetics-dependent, early microgelation). Thiol–ene with homopolymerisable acrylates triggers a mixed-mode
-warning: the user must choose between thiol–Michael and radical mechanisms.
+warning: network and staged group-consumption predictions are withheld when the mixed-mode radical mechanism is unresolved; initial feed stoichiometry remains available.
 
 **Mayo–Lewis terminal model** (empirical, user r₁ r₂): `F₁ = (r₁ f₁² + f₁ f₂)/(r₁ f₁² + 2 f₁ f₂ + r₂ f₂²)`.
 Composition drift by Skeist integration (RK4 in `u = −ln(1 − X)`), validated against the Meyer–Lowry closed
@@ -161,8 +167,7 @@ optional: chains from initiator `2 f n_I (1 − e^{−k_d t})`, livingness fract
 ## 11. Multi-reaction systems (IPN, semi-IPN, dual cure)
 
 Each reaction subsystem has its own model, stage number, conversion and byproduct fate. Lines are assigned to
-one or more subsystems. The **functional-group ledger** applies stages in order: groups consumed in stage 1
-reduce the population available for stage 2 (e.g. thiol–Michael with excess acrylate, then radical cure of
+one or more subsystems. The **functional-group ledger** tracks groups per participating material line and applies distinct stages in order: groups consumed in stage 1 reduce only the assigned populations available for stage 2 (e.g. thiol–Michael with excess acrylate, then radical cure of
 the remaining acrylate). Network mass ratios (e.g. 80 : 20 LCE : vitrimer) are imposed on the retained dry
 mass of each subsystem. Mixing precursors does not by itself demonstrate an IPN morphology.
 
@@ -193,7 +198,15 @@ activation yield` (yield user-supplied; never assumed 100 %). No relaxation-time
 | Condensation | Polyesterification, polyamidation | step | validated |
 | Vitrimer | Vinylogous urethane | step | validated |
 | Vitrimer | Imine | step | implemented |
-| Isocyanate-free | Cyclic carbonate–amine (NIPU) | step | validated |
+| Click chemistry | CuAAC (organic azide + terminal alkyne) | step | implemented |
+| Reversible covalent networks | Furan–maleimide Diels–Alder | step | implemented |
+| Reversible covalent networks | Acylhydrazone, oxime | step | implemented |
+| Reversible covalent networks | Neutral boronic ester formation | step | implemented |
+| Reversible covalent networks | Activated pyridyl disulfide + thiol | step | implemented |
+| Condensation | Methyl / ethyl ester transesterification with alcohol | step | implemented |
+| Condensation | Acyl chloride–amine / alcohol | step | implemented |
+| Isocyanate-free | Cyclic carbonate–amine (NIPU, primary-selective) | step | validated |
+| Isocyanate-free | NIPU, primary + secondary amines (opt-in) | step | implemented |
 | Silicone | Hydrosilylation | step | validated |
 | Silicone / sol–gel | Silanol condensation (A–A) | self | validated |
 | Homopolymerization | Cyclotrimerization | trimerization | implemented |
@@ -227,8 +240,7 @@ off by their mass difference (negligible for DP ≫ 1). Đ is never predicted.
 - A non-integer average functionality (e.g. a polydisperse oligomer with a measured EW) is treated as one
   species with that functionality; the real functionality distribution is unknown.
 - Volume calculations assume additive volumes.
-- Stage coupling of multi-step systems is applied in the group ledger; network predictions of each subsystem
-  are computed for that subsystem alone.
+- The group ledger now tracks each original material line's inventory. It remains an idealized staged estimate, not a general species-resolved dual-cure solver. Simultaneous overlapping stages, unresolved multisite transformations, and reuse of newly generated groups are withheld; intact NH₂ counts cannot be inferred from aggregate partial N–H conversion. Residual highlights and network predictions of each subsystem use its initial feed independently; do not sum overlapping site populations. Invalid conversion states withhold the ledger rather than silently using complete conversion.
 - No cyclization, unequal reactivity (e.g. primary vs secondary amine N–H) or substitution effects. Measured gel
   points, sol fractions and crosslink densities can therefore differ from the ideal values in either direction.
 - No kinetics, Tg (Fox, Gordon–Taylor, DiBenedetto), Flory–Huggins or Flory–Rehner swelling models yet.
@@ -250,3 +262,7 @@ off by their mass difference (negligible for DP ≫ 1). Đ is never predicted.
 13. Moad, G.; Rizzardo, E.; Thang, S. H. *Aust. J. Chem.* 2005, 58, 379; Matyjaszewski, K.; Xia, J. *Chem. Rev.* 2001, 101, 2921.
 14. IUPAC terminology: DOI 10.1515/pac-2021-0115 and DOI 10.1515/pac-2025-0490 (as provided in the project specification; consult for definitions of polymer and network terms).
 15. IUPAC standard atomic weights (abridged), used for formula molar masses.
+
+## 16. Extended reaction routes (WP4)
+
+Acylhydrazone and oxime models count aldehyde/ketone and hydrazide/aminooxy motifs respectively, one water per event. Neutral boronic ester formation uses one explicitly declared non-overlapping chelatable diol motif per boronic acid, producing two water molecules. The methyl/ethyl ester routes count only the corresponding declared ester motif and release one methanol/ethanol respectively. The acyl chloride routes count one amine group or one OH per acyl chloride and release one HCl equivalent, without modeling acid scavenger salts. Activated 2-pyridyl disulfide exchange with thiol releases one 2-pyridinethione per new disulfide connection. These models address net bond-forming reactions, not arbitrary pre-existing network exchange; they do not predict equilibrium, reaction kinetics or attainable conversion. See the in-app registry and RELEASE_2.2.0-rc.1.md for route-specific limitations.

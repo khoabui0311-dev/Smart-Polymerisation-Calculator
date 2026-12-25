@@ -135,13 +135,13 @@ describe('Case 14 — save, reload, duplicate, version history and export', () =
     expect(calculate(db.formulations[0]).evaluation!.lines[0].moles).toBe(before);
     expect(staleLines(db, db.formulations[0])).toHaveLength(1);
   });
-  it('rejects invalid backups and keeps corrupt data aside', () => {
+  it('rejects invalid backups and blocks startup without replacing corrupt data', () => {
     expect(validateDatabase({ foo: 1 }).ok).toBe(false);
     const kv = new MemKV();
     kv.setItem(STORAGE_KEY, '{not json');
-    const r = loadDatabase(kv);
-    expect(r.notices[0]).toMatch(/not valid JSON/);
-    expect(kv.getItem(`${STORAGE_KEY}.corrupt`)).toBe('{not json');
+    expect(() => loadDatabase(kv)).toThrow(/not valid JSON/);
+    expect(kv.getItem(STORAGE_KEY)).toBe('{not json');
+    expect(kv.getItem(`${STORAGE_KEY}.corrupt`)).toBeNull();
   });
   it('migrates materials from the earlier prototype', () => {
     const kv = new MemKV();
@@ -175,7 +175,9 @@ describe('Case 14 — save, reload, duplicate, version history and export', () =
 describe('Built-in library integrity', () => {
   it('every built-in chemical has a molar mass or Mn and valid groups', () => {
     for (const c of builtinLibrary()) {
-      if (c.category !== 'filler') expect(c.mw ?? c.mn).toBeGreaterThan(0);
+      // A commercial resin has no molar mass of its own: it is left empty and says so, never filled with a typical number.
+      if (c.kind !== 'small_molecule' && c.mw === undefined && c.mn === undefined) expect(c.category === 'filler' || /depends on the grade/.test(c.propertySource ?? ''), c.name).toBe(true);
+      else expect(c.mw ?? c.mn).toBeGreaterThan(0);
       expect(c.propertySource).toBeTruthy();
     }
   });

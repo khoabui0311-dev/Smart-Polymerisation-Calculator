@@ -1,9 +1,9 @@
 {
   "name": "polylab-ai",
-  "productName": "PolyLab AI",
+  "productName": "KPA Formulation and Calculation",
   "private": true,
-  "version": "1.4.0-rc.1",
-  "description": "PolyLab AI — Polymer Formulation & Reaction Design Studio",
+  "version": "2.3.0",
+  "description": "KPA Formulation and Calculation — Polymer Formulation & Reaction Design Studio",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -37,16 +37,16 @@
     "tailwindcss": "^4.3.5",
     "typescript": "5.8",
     "vite": "^6.4.6",
-    "vitest": "^3.2.7",
+    "vitest": "5.1.2",
     "zod": "^4.6.7"
   },
   "main": "electron/main.cjs",
-  "author": "PolyLab AI",
+  "author": "KPA",
   "homepage": "https://github.com/khoabui0311-dev/Smart-Polymerisation-Calculator",
   "build": {
     "appId": "org.polylab.desktop",
-    "productName": "PolyLab AI",
-    "copyright": "PolyLab AI",
+    "productName": "KPA Formulation and Calculation",
+    "copyright": "KPA",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -82,12 +82,12 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "PolyLab AI",
+      "shortcutName": "KPA Formulation and Calculation",
       "deleteAppDataOnUninstall": false,
-      "artifactName": "PolyLab-AI-Setup-${version}.${ext}"
+      "artifactName": "KPA-Formulation-and-Calculation-Setup-${version}.${ext}"
     },
     "portable": {
-      "artifactName": "PolyLab-AI-${version}-portable.${ext}"
+      "artifactName": "KPA-Formulation-and-Calculation-${version}-portable.${ext}"
     },
     "linux": {
       "target": [
@@ -96,5 +96,8 @@
       "icon": "build/icon.png",
       "category": "Science"
     }
+  },
+  "overrides": {
+    "tar": "8.0.2"
   }
 }

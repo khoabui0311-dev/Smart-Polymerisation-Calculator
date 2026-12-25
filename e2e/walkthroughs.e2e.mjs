@@ -92,12 +92,12 @@ const row = (name) => page.locator('tbody tr', { hasText: name }).first();
 const massOf = async (i) => (await cell(`${i}:mass`).inputValue()).trim();
 const notice = () => page.locator('[role="status"]').allInnerTexts().then((t) => t.join(' | '));
 const shot = (n) => page.screenshot({ path: SHOTS + n + '.png' });
-const home = () => nav('Workspace');
+const home = () => nav('Recipes');
 const openExample = async (t) => {
   await home();
-  await page.getByRole('button', { name: 'New formulation', exact: true }).click();
-  await page.getByRole('dialog', { name: 'New formulation' }).getByRole('menuitem', { name: new RegExp(t.replace(/[()+]/g, '.')) }).click();
-  await page.getByText('Ready to weigh.').waitFor();
+  await page.getByRole('button', { name: 'New recipe', exact: true }).click();
+  await page.getByRole('dialog', { name: 'New recipe' }).getByRole('menuitem', { name: new RegExp(t.replace(/[()+]/g, '.')) }).click();
+  await page.getByText('Amounts calculated.').waitFor();
 };
 const tab = (name) => page.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
 const setTotal = async (v) => {
@@ -112,16 +112,17 @@ try {
   await page.goto(APP_URL);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  await page.evaluate(() => sessionStorage.setItem('polylab.weigh.view', 'table'));
 
   await step('1 VU vitrimer: add a catalyst, fix it, change batch size → catalyst unchanged, stoichiometry kept', async () => {
     await openExample('Vinylogous urethane vitrimer');
     await addMaterial('TBD');
     await page.getByText(/more quantity or target is needed/i).first().waitFor();
     await typeCell('3:mass', 0.05);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     await row('TBD').getByRole('button', { name: /^Fix / }).click({ force: true });
     await setTotal(10);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(await massOf(3), '0.0500');
     assert.equal(await total(), '10.0000');
     await shot('w1-vu-fixed-catalyst');
@@ -137,14 +138,14 @@ try {
     await axe('paste preview');
     await dlg.getByRole('button', { name: 'Cancel' }).click();
     assert.equal(await massOf(1), before);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
   });
 
   await step('3 thiol–acrylate (LCE-type inverse design): new batch size scales everything; Ctrl+Z restores', async () => {
     await openExample('Thiol–acrylate inverse design');
     const t0 = await total();
     await setTotal(num(t0) * 2);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(num(await total()).toFixed(3), (num(t0) * 2).toFixed(3));
     await page.locator('body').click({ position: { x: 5, y: 300 } });
     await page.keyboard.press('Control+z');
@@ -163,11 +164,11 @@ try {
     await home();
     await page.getByRole('button', { name: 'Quick calculation', exact: true }).first().click();
     await pasteInto('[aria-label="Add material"]', 'PEGDA-700\t2\tg\nTHF\t8\tg\n');
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(await total(), '10.0000');
     await row('PEGDA').getByRole('button', { name: /^Fix / }).click({ force: true });
     await setTotal(40);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(await massOf(0), '2.0000');
     assert.equal(await massOf(1), '38.0000');
     assert.match(await notice(), /Kept fixed/);
@@ -182,12 +183,12 @@ try {
     await openExample('Rubber compound (phr)');
     const m0 = num(await massOf(2)) / num(await total());
     await setTotal(500);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.ok(Math.abs(num(await massOf(2)) / num(await total()) - m0) < 1e-4);
     await shot('w6-rubber');
   });
 
-  await step('7 screening: series of the epoxy ratio in the Series tab, one group in the Workspace', async () => {
+  await step('7 screening: series of the epoxy ratio in the Series tab, one group in the recipe list', async () => {
     await openExample('Epoxy–amine, off-stoichiometric');
     const url = page.url();
     await tab('Series');
@@ -234,9 +235,11 @@ try {
     await page.getByRole('button', { name: /^Duplicate/ }).click();
     await page.getByText(/\(copy\)/).first().waitFor();
     await setTotal(30);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     await home();
+    await page.getByRole('button', { name: /Order and groups/ }).click();
     await page.getByLabel('Group by').selectOption('none');
+    await page.keyboard.press('Escape');
     const boxes = page.locator('input[type=checkbox][aria-label^="Select Epoxy–IPDA, N–H/epoxide 0.90"]');
     await boxes.nth(0).check();
     await boxes.nth(1).check();
@@ -255,10 +258,11 @@ try {
     // reopen the most recent formulation
     await home();
     const first = page.locator('[aria-labelledby="recent-h"] button').first();
-    const name = (await first.locator('span').first().innerText()).trim();
+    const name = await first.getAttribute('title');
+    assert.ok(name, 'resume card exposes the full formulation name');
     await first.click();
     assert.equal(await page.getByLabel('Formulation name').inputValue(), name);
-    rec('Reopen the most recent formulation', 1, 'Workspace → card under “Continue”');
+    rec('Reopen the most recent formulation', 1, 'Recipes → card under “Continue”');
     // recipe → weigh, analysis, series: one click each, same formulation
     for (const [t, label] of [['Weigh', 'Recipe → Weigh'], ['Analysis', 'Open Analysis'], ['Series', 'Open Series (stays in the formulation)']]) {
       await tab(t);
@@ -268,13 +272,13 @@ try {
     await tab('Recipe');
     // batch size and ratio: one cell each
     await setTotal(25);
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(await total(), '25.0000');
     rec('Change batch size', 1, 'type in the Total cell');
     const ratio = page.getByLabel(/ratio$/).first();
     await ratio.fill('1.05');
     await ratio.press('Enter');
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     rec('Change reaction ratio', 1, 'type in the ratio target');
     // duplicate
     const nBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('polylab.db.v1')).formulations.length);
@@ -286,7 +290,7 @@ try {
     await home();
     await page.getByRole('button', { name: 'Quick calculation', exact: true }).first().click();
     await page.getByRole('combobox', { name: 'Add material' }).waitFor();
-    rec('Start a quick calculation', 1, 'Workspace → “Quick calculation”');
+    rec('Start a quick calculation', 1, 'Recipes → “Quick calculation”');
     // compare a series
     await home();
     await page.locator('[data-series]').first().getByRole('button', { name: /Compare all/ }).click();
@@ -302,7 +306,7 @@ try {
     await page.keyboard.press('Control+a');
     await page.keyboard.type('33'); // not confirmed with Enter
     await page.reload();
-    await page.getByText('Ready to weigh.').waitFor();
+    await page.getByText('Amounts calculated.').waitFor();
     assert.equal(await total(), '33.0000');
     await nav('Settings');
     const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Export full backup/ }).click()]);
@@ -332,7 +336,7 @@ try {
         const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         assert.ok(over <= 0, `horizontal overflow ${over}px at ${w}px in ${ex}`);
       }
-      for (const name of ['Workspace', 'Materials', 'Settings']) {
+      for (const name of ['Recipes', 'Materials', 'Settings']) {
         await nav(name);
         await page.waitForTimeout(200);
         const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

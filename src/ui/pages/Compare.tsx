@@ -21,7 +21,7 @@ const BASIS_LABEL: Record<Basis, string> = { g: 'Mass (g)', wt: 'wt % of total',
 /** Properties that change the amounts calculated for a material. */
 function gradeSignature(l: FormulationLine): string {
   const c = l.chemical;
-  return JSON.stringify([c.mn ?? c.mw, c.purity, c.solidsContent, c.ahew, c.groups.map((g) => [g.group, g.count, g.ew])]);
+  return JSON.stringify([c.supplier,c.lot,c.mn ?? c.mw, c.purity, c.solidsContent, c.ahew, c.groups.map((g) => [g.group, g.count, g.countKind, g.ew, g.ewBasis])]);
 }
 const identityOf = (l: FormulationLine) => l.libraryId ?? `name:${l.chemical.name.trim().toLowerCase()}`;
 
@@ -38,7 +38,7 @@ export function compareRows(fs: Formulation[], basis: Basis) {
       const gs = grades.get(id)!;
       if (!gs.includes(sig)) {
         gs.push(sig);
-        order.push({ key: `${id}|${sig}`, label: l.chemical.abbreviation || l.chemical.name });
+        order.push({ key: `${id}|${sig}`, label: (l.chemical.abbreviation || l.chemical.name) + (l.chemical.lot ? ' · Lot ' + l.chemical.lot : '') });
       }
     }
   const labelled = order.map((o) => {
@@ -145,8 +145,8 @@ export function ComparePage({ ids }: { ids: string[] }) {
       </button>
       <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="page-title">Compare {fs.length} formulations</h1>
-          <p className="text-sm text-slate-500">Materials are matched by library entry and grade. One basis per table; theory values are ideal-model predictions.</p>
+          <h1 className="text-[26px] font-semibold tracking-tight text-slate-900">Compare {fs.length} formulations</h1>
+          <p className="text-sm text-slate-500">See what changes between recipes. Materials are matched by identity and grade; theory values are ideal predictions.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button className="btn" onClick={() => download('comparison.csv', toCSV(table), 'text/csv;charset=utf-8')}>
@@ -157,7 +157,7 @@ export function ComparePage({ ids }: { ids: string[] }) {
           </button>
         </div>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
+      <div className="compare-toolbar mt-4 flex flex-wrap items-center gap-3 text-sm">
         <div role="radiogroup" aria-label="Amounts as" className="flex flex-wrap items-center gap-1">
           <span className="mr-1 text-slate-600">Amounts as</span>
           {(Object.keys(BASIS_LABEL) as Basis[]).map((b) => (
@@ -170,10 +170,11 @@ export function ComparePage({ ids }: { ids: string[] }) {
           <input type="checkbox" checked={onlyDiff} onChange={(e) => setOnlyDiff(e.target.checked)} /> Only rows that differ
         </label>
         <span className="text-xs text-slate-500">
-          <span className="inline-block h-3 w-3 rounded-sm bg-amber-100 align-middle" /> differs
+          <span className="inline-block h-3 w-3 rounded-sm border border-amber-300 bg-amber-100 align-middle" /> differs
         </span>
       </div>
-      <div className="relative mt-3 max-h-[calc(100vh-13rem)] overflow-auto rounded-md border border-slate-200 bg-white">
+      <div className="mt-2 text-xs text-slate-600">{shown.length} of {rows.length} rows shown · {rows.filter(differs).length} rows differ (displayed values)</div>
+      <div className="compare-sheet relative mt-2 max-h-[calc(100vh-15rem)] overflow-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full border-separate border-spacing-0 text-sm" data-compare>
           <thead>
             <tr>
@@ -208,7 +209,7 @@ export function ComparePage({ ids }: { ids: string[] }) {
                     </th>
                   </tr>
                 )}
-                <tr data-differs={d || undefined} className={r.kind === 'total' ? 'font-semibold' : ''}>
+                <tr data-differs={d || undefined} className={r.kind === 'total' ? 'compare-total font-semibold' : ''}>
                   <th scope="row" className={`sticky left-0 z-10 border-b border-r border-slate-100 px-3 py-1.5 text-left font-medium ${d ? 'bg-amber-50' : 'bg-white'} ${r.kind === 'meta' || r.kind === 'target' ? 'text-slate-500' : 'text-slate-800'}`}>
                     {r.label}
                     {r.note && <div className="text-xs font-normal text-slate-500">{r.note}</div>}

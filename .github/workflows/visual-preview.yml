@@ -1,0 +1,206 @@
+name: Visual preview validation
+on:
+  push:
+    branches: ['chatgpt/visual-*', 'chatgpt/builder-v2']
+  workflow_dispatch:
+concurrency:
+  group: visual-preview-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Capture full dependency advisory evidence (including bundled devDependencies)
+        shell: bash
+        run: |
+          mkdir -p audit-evidence
+          npm audit --json > audit-evidence/npm-audit-full.json || true
+          node -e "const a=JSON.parse(require('fs').readFileSync('audit-evidence/npm-audit-full.json','utf8')); if(!a.vulnerabilities) {console.log('Audit unavailable:', a.error||'invalid response');} else for(const [name,v] of Object.entries(a.vulnerabilities)) console.log(JSON.stringify({name,severity:v.severity,range:v.range,via:v.via.map(x=>typeof x==='string'?x:{title:x.title,url:x.url,range:x.range}),fixAvailable:v.fixAvailable}));"
+          npm ls --all --json > audit-evidence/npm-tree.json || true
+          node -p "require('./node_modules/electron/package.json').version" > audit-evidence/electron-version.txt
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true # full artifact storage must not stop the tests
+        if: always()
+        with:
+          name: dependency-advisory-evidence
+          retention-days: 7
+          path: audit-evidence/
+          if-no-files-found: error
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+        id: build
+      - run: npm install --no-save playwright@1
+      - run: npx playwright install --with-deps chromium
+        id: browser
+      - run: npm run e2e
+      - run: npm run e2e:walkthroughs
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
+      - run: npm run e2e:human
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true # full artifact storage must not stop the tests
+        if: always()
+        with:
+          name: visual-preview-screenshots
+          retention-days: 7
+          path: e2e/screenshots/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true # full artifact storage must not stop the tests
+        if: success()
+        with:
+          name: visual-preview-web-build
+          retention-days: 7
+          path: dist/
+          if-no-files-found: error
+
+  windows:
+    needs: preview
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Type check and tests
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build installer and portable exe
+        run: npm run desktop:win
+
+      - name: Desktop smoke test (launches release/win-unpacked/KPA Formulation and Calculation.exe)
+        run: |
+          npm i --no-save playwright@1
+          npm run e2e:desktop
+
+      - name: Desktop smoke test at 125 % and 150 % display scaling
+        shell: pwsh
+        run: |
+          $env:POLYLAB_SCALE = '1.25'; npm run e2e:desktop; if ($LASTEXITCODE) { exit 1 }
+          $env:POLYLAB_SCALE = '1.5'; npm run e2e:desktop; if ($LASTEXITCODE) { exit 1 }
+
+      - name: Get audited PolyLab AI 2.2.0-rc.1 installer for branding migration test
+        id: prev
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 49520991069 --repo ${{ github.repository }} -n PolyLab-AI-visual-windows -D prev
+          $f = Get-ChildItem prev/PolyLab-AI-Setup-*.exe | Select-Object -First 1
+          if (-not $f) { throw 'previous installer not found' }
+          "installer=$($f.FullName)" >> $env:GITHUB_OUTPUT
+
+      - name: Install, upgrade, uninstall, reinstall — data must be kept
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $new = (Get-ChildItem release/KPA-Formulation-and-Calculation-Setup-*.exe | Select-Object -First 1).FullName
+          $old = '${{ steps.prev.outputs.installer }}'
+          if (-not $old) { throw 'audited previous installer is required for branding migration' }
+          $oldDir = Join-Path $env:LOCALAPPDATA 'Programs\PolyLab AI'
+          $newDir = Join-Path $env:LOCALAPPDATA 'Programs\KPA Formulation and Calculation'
+          $data = Join-Path $env:APPDATA 'PolyLab AI'
+          function Install($installer, $expectedName, $dirs) {
+            $p = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/S'
+            if ($p.ExitCode -ne 0) { throw "installer exit code $($p.ExitCode)" }
+            $found = $null
+            for ($i = 0; $i -lt 60 -and -not $found; $i++) {
+              foreach ($d in $dirs) {
+                $candidate = Join-Path $d $expectedName
+                if (Test-Path $candidate) { $found = $candidate; break }
+              }
+              if (-not $found) { Start-Sleep 1 }
+            }
+            if (-not $found) { throw "not installed: $expectedName" }
+            Write-Host "installed $((Get-Item $found).VersionInfo.ProductVersion) from $(Split-Path $installer -Leaf)"
+            return $found
+          }
+          function Uninstall($exe, $name) {
+            $p = Start-Process -Wait -PassThru -FilePath (Join-Path (Split-Path $exe) $name) -ArgumentList '/S'
+            if ($p.ExitCode -ne 0) { throw "uninstall exit code $($p.ExitCode)" }
+            for ($i = 0; $i -lt 60 -and (Test-Path $exe); $i++) { Start-Sleep 1 }
+            if (Test-Path $exe) { throw 'uninstall did not remove the program' }
+            if (-not (Test-Path (Join-Path $data 'Local Storage'))) { throw "data folder removed by uninstall: $data" }
+            Write-Host "program removed; data folder kept: $data"
+          }
+          Write-Host '== Branding upgrade test from audited PolyLab AI 2.2.0-rc.1'
+          $env:POLYLAB_APP = Install $old 'PolyLab AI.exe' @($oldDir)
+          node e2e/desktop-data.e2e.mjs seed; if ($LASTEXITCODE) { exit 1 }
+          $exe = Install $new 'KPA Formulation and Calculation.exe' @($oldDir,$newDir)
+          $env:POLYLAB_APP = $exe
+          node e2e/desktop-data.e2e.mjs check; if ($LASTEXITCODE) { exit 1 }
+          npm run e2e:desktop; if ($LASTEXITCODE) { exit 1 }
+          Write-Host '== Uninstall'
+          Uninstall $exe 'Uninstall KPA Formulation and Calculation.exe'
+          Write-Host '== Reinstall after uninstall'
+          $env:POLYLAB_APP = Install $new 'KPA Formulation and Calculation.exe' @($oldDir,$newDir)
+          node e2e/desktop-data.e2e.mjs check; if ($LASTEXITCODE) { exit 1 }
+          Write-Host '== Rollback: uninstall this version, install the audited 2.2.0-rc.1 again, open the same data'
+          Uninstall $env:POLYLAB_APP 'Uninstall KPA Formulation and Calculation.exe'
+          $env:POLYLAB_APP = Install $old 'PolyLab AI.exe' @($oldDir,$newDir)
+          node e2e/desktop-data.e2e.mjs rollback; if ($LASTEXITCODE) { exit 1 }
+          Uninstall $env:POLYLAB_APP 'Uninstall PolyLab AI.exe'
+
+      - name: Portable exe starts, shows its window and uses the same data folder
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $portable = (Get-ChildItem release/KPA-Formulation-and-Calculation-*-portable.exe | Select-Object -First 1).FullName
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $p = Start-Process -FilePath $portable -PassThru
+          $win = $null
+          for ($i = 0; $i -lt 90 -and -not $win; $i++) {
+            Start-Sleep 1
+            $win = Get-Process | Where-Object { $_.MainWindowTitle -like "KPA Formulation and Calculation $version*" } | Select-Object -First 1
+          }
+          if (-not $win) { Get-Process | Where-Object { $_.Name -like 'KPA Formulation and Calculation*' } | Format-Table Name, Id, MainWindowTitle; throw 'portable app window not found' }
+          Write-Host "portable running: $($win.Name) pid $($win.Id), window '$($win.MainWindowTitle)'"
+          Get-Process | Where-Object { $_.Name -like 'KPA Formulation and Calculation*' } | Stop-Process -Force
+          if (-not (Test-Path (Join-Path $env:APPDATA 'PolyLab AI\Local Storage'))) { throw 'portable app did not use the data folder' }
+
+      - name: Checksums and source commit
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          "version $v", "commit $(git rev-parse HEAD)", "run ${{ github.run_id }} attempt ${{ github.run_attempt }}" | Tee-Object release/BUILD.txt
+          Get-ChildItem release/*.exe | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name } | Tee-Object release/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KPA-Formulation-and-Calculation-visual-windows
+          retention-days: 7
+          path: |
+            release/*.exe
+            release/SHA256SUMS.txt
+            release/BUILD.txt
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-smoke-screenshot
+          retention-days: 7
+          path: e2e/screenshots/desktop-window*.png
+          if-no-files-found: ignore

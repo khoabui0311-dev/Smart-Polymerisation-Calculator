@@ -41,12 +41,6 @@ export function analyzeLinearSystem(A: number[][], b: number[], relTol = 1e-10):
   const n = m > 0 ? A[0].length : 0;
   const basis: BasisRow[] = [];
   const outcomes: RowOutcome[] = [];
-  // Scale of the normalized right-hand sides, used for the consistency tolerance.
-  const normRhs = A.map((row, i) => {
-    const mx = Math.max(0, ...row.map(Math.abs));
-    return mx > 0 ? Math.abs(b[i] / mx) : Math.abs(b[i]);
-  });
-  const rhsTol = 1e-8 * (1 + Math.max(0, ...normRhs));
 
   for (let i = 0; i < m; i++) {
     // Normalize the row so its largest coefficient is 1 (rows mix g, mol and eq scales).
@@ -54,13 +48,17 @@ export function analyzeLinearSystem(A: number[][], b: number[], relTol = 1e-10):
     const scale = maxAbs > 0 ? 1 / maxAbs : 1;
     const row = A[i].map((v) => v * scale);
     let rhs = b[i] * scale;
+    // Scale consistency to this row and the terms actually used to eliminate it, not to the batch.
+    let rhsMagnitude = Math.abs(rhs);
     const combo = new Array(m).fill(0);
     combo[i] = scale;
     for (const br of basis) {
       const factor = row[br.pivot];
       if (factor !== 0) {
         for (let c = 0; c < n; c++) row[c] -= factor * br.coeffs[c];
-        rhs -= factor * br.rhs;
+        const rhsTerm = factor * br.rhs;
+        rhsMagnitude += Math.abs(rhsTerm);
+        rhs -= rhsTerm;
         for (let r = 0; r < m; r++) combo[r] -= factor * br.combo[r];
       }
     }
@@ -79,7 +77,7 @@ export function analyzeLinearSystem(A: number[][], b: number[], relTol = 1e-10):
         .map(([, r]) => r);
       outcomes.push({
         index: i,
-        status: Math.abs(rhs) <= rhsTol ? 'redundant' : 'contradictory',
+        status: Number.isFinite(rhsMagnitude) && Math.abs(rhs) <= 1e-8 * rhsMagnitude ? 'redundant' : 'contradictory',
         involved,
       });
       continue;

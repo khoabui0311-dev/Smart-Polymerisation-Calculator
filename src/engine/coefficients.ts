@@ -1,4 +1,4 @@
-import type { Basis, Formulation, FormulationLine, ReactionSystem } from './types';
+import type { Basis, Chemical, Formulation, FormulationLine, ReactionSystem } from './types';
 import { getReactionModel, type ReactionModel, type SideDef } from './reactions';
 
 /**
@@ -50,6 +50,10 @@ export interface LineCoefficients {
   rx: Record<string, ReactionCoefficients>;
   /** g of byproduct removed per g dispensed at the stated extents (retained-mass basis). */
   removedByproductPerGram?: number;
+  /** Explicitly retained liquid portion, separate from matrix solids and removed solvent. */
+  retainedLiquidFraction: number;
+  /** Processing removal without assumed evaporation (not VOC). */
+  removedNonvolatileFraction: number;
   basis: Record<Basis, number>;
   soluteIn: Record<Basis, boolean>;
   isReactive: boolean;
@@ -74,6 +78,24 @@ export function reactionContext(f: Formulation): CoefficientContext {
       return f.reactions.filter((r) => ids.includes(r.id));
     },
   };
+}
+
+/** Validate physical input domains independently of which constraint happens to use them. */
+export function materialPropertyErrors(c:Chemical):string[] {
+  const issues:string[]=[];
+  const range=(name:string,value:number|undefined,min:number,inclusive:boolean,max=Infinity)=>{
+    if(value!==undefined&&(!Number.isFinite(value)||(inclusive?value<min:value<=min)||value>max))
+      issues.push(`${name} must be ${inclusive?'at least':'greater than'} ${min}${Number.isFinite(max)?' and at most '+max:''}.`);
+  };
+  range('Purity (%)',c.purity,0,false,100);
+  range('Solids content (%)',c.solidsContent,0,false,100);
+  range('Degree of functionalization (%)',c.degreeOfFunctionalization,0,true,100);
+  range('AHEW (g/eq)',c.ahew,0,false);
+  for(const g of c.groups){
+    range(g.group+' count',g.count,0,true);
+    range(g.group+' equivalent weight (g/eq)',g.ew,0,false);
+  }
+  return issues;
 }
 
 interface MassParts {
@@ -124,10 +146,27 @@ function sideEq(
     side.useAhew &&
     chem.ahew !== undefined &&
     chem.ahew > 0 &&
-    chem.groups.some((g) => amine.has(g.group) && side.sites.some((x) => x.group === g.group));
+    side.sites.some(x => amine.has(x.group));
+  // AHEW specifies reactive N–H, not the distribution of primary/secondary amine groups.
+  // Never invent an NH2 population to satisfy a reaction that counts groups rather than N–H.
+  if (!usesAhew && chem.ahew !== undefined && chem.ahew > 0 &&
+      side.sites.some(x => amine.has(x.group)) &&
+      !chem.groups.some(g => amine.has(g.group))) {
+    issues.push(`"${chem.name}" has AHEW but no amine group distribution. This chemistry requires measured or known primary/secondary amine group content.`);
+    return { eq: undefined, byproduct: 0, present: true };
+  }
   if (usesAhew) {
     present = true;
     eq += parts.materialFraction / chem.ahew!; // AHEW is quoted on the as-supplied material
+    const groupEntries=chem.groups.filter(g=>amine.has(g.group));
+    const groupSiteAmounts=groupEntries.map(g=>groupEq(line,g.group,g.group==='amine_primary'?2:1,parts).eq);
+    if(groupEntries.length&&groupSiteAmounts.every((v):v is number=>v!==undefined&&Number.isFinite(v))){
+      const implied=groupSiteAmounts.reduce((sum,v)=>sum+v,0);
+      if(Math.abs(implied-eq)>0.05*Math.max(implied,eq)){
+        const basis=groupEntries.every(g=>g.ew!==undefined||g.countKind==='measured')?'measured group data':'group data including nominal counts';
+        issues.push(`"${chem.name}": AHEW ${chem.ahew} g/eq (as supplied) differs by more than 5% in N–H site concentration from ${basis} (implied AHEW ${implied>0?(parts.materialFraction/implied).toPrecision(5):'not finite'} g/eq). Enter consistent lot properties. Entered AHEW takes precedence for this N–H stoichiometry; network functionality remains an estimate.`);
+      }
+    }
   }
   for (const site of side.sites) {
     if (usesAhew && amine.has(site.group)) continue;
@@ -255,28 +294,40 @@ export function computeLineCoefficients(f: Formulation, ctx: CoefficientContext 
     }
 
     // Calculation bases
-    const volatileChem = line.role === 'solvent' || (chem.volatile ?? chem.category === 'solvent');
+    const fate = line.processingFate;
+    if (fate && !['solvent','additive'].includes(line.role)) issues.push(`Processing fate of "${chem.name}" requires solvent or additive role.`);
+    const retainedLiquid = fate === 'retained_liquid';
+    // Volatility and processing removal are separate. Explicit false takes precedence.
+    const volatileChem = !retainedLiquid && (chem.volatile ?? (line.role === 'solvent' || chem.category === 'solvent'));
+    const removedNonvolatile = fate === 'removed' && !volatileChem;
+    if (fate === 'removed' && chem.volatile === undefined && !volatileChem) notes.push(`"${chem.name}" is processing-removed; volatility not specified, treated as nonvolatile removal (not included in VOC).`);
+    if (chem.volatile === false && line.role === 'additive' && chem.category !== 'solvent' && !fate) issues.push(`"${chem.name}" is nonvolatile; phase is unspecified. Treated as matrix precursor unless designated as retained liquid or processing-removed.`);
     const carrier = materialFraction * (1 - solidsContent);
     const stockSolvent = 1 - materialFraction;
     const solventFrac = (volatileChem ? materialFraction : carrier) + (stockVolatile ? stockSolvent : 0);
-    const solidsFrac = 1 - solventFrac;
+    // In explicitly configured lines, a stock solvent marked retained is also a liquid,
+    // not polymer matrix. Leave the legacy no-fate behavior unchanged.
+    const retainedLiquidFraction = (retainedLiquid ? materialFraction - carrier : 0) + (fate && !stockVolatile ? stockSolvent : 0);
+    if (fate) notes.push(`Processing fate of "${chem.name}": ${fate === 'retained_liquid' ? 'material assumed retained as liquid' : 'material assumed removed'}; stock solvent follows its own setting.`);
+    const removedNonvolatileFraction = removedNonvolatile ? materialFraction - carrier : 0;
+    const solidsFrac = 1 - solventFrac - retainedLiquidFraction - removedNonvolatileFraction;
     const inResin = resinIds ? resinIds.includes(line.id) : line.role === 'reactive' || line.role === 'polymer';
-    const nonVolatileMaterial = volatileChem ? 0 : materialFraction - carrier;
+    const nonVolatileMaterial = volatileChem || retainedLiquid || removedNonvolatile ? 0 : materialFraction - carrier;
     const basis: Record<Basis, number> = {
       total: 1,
       solvent: solventFrac,
       solids: solidsFrac,
       reactive: line.role === 'reactive' ? nonVolatileMaterial : 0,
       resin: inResin ? nonVolatileMaterial : 0,
-      retained: removedUnknown ? NaN : solidsFrac - removed,
+      retained: removedUnknown ? NaN : solidsFrac + retainedLiquidFraction - removed,
     };
     const soluteIn: Record<Basis, boolean> = {
       total: true,
       solvent: volatileChem,
-      solids: !volatileChem,
-      reactive: line.role === 'reactive' && !volatileChem,
-      resin: inResin && !volatileChem,
-      retained: !volatileChem,
+      solids: !volatileChem && !retainedLiquid && !removedNonvolatile,
+      reactive: line.role === 'reactive' && !volatileChem && !retainedLiquid && !removedNonvolatile,
+      resin: inResin && !volatileChem && !retainedLiquid && !removedNonvolatile,
+      retained: !volatileChem && !removedNonvolatile,
     };
     if (purityAssumed && (line.role === 'reactive' || line.role === 'control_agent' || line.role === 'catalyst' || line.role === 'initiator')) {
       notes.push(`Purity of "${chem.name}" not specified — treated as 100 %.`);
@@ -295,6 +346,8 @@ export function computeLineCoefficients(f: Formulation, ctx: CoefficientContext 
       mLPerGram,
       rx,
       removedByproductPerGram: removedUnknown ? undefined : removed,
+      retainedLiquidFraction,
+      removedNonvolatileFraction,
       basis,
       soluteIn,
       isReactive: line.role === 'reactive',

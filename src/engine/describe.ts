@@ -33,7 +33,7 @@ export function selectorLabel(sel: Selector, f: Formulation): string {
     case 'lines':
       return sel.lineIds.length === 1 ? nameOf(sel.lineIds[0]) : `{${sel.lineIds.map(nameOf).join(' + ')}}`;
     case 'basis':
-      return BASIS_SHORT[sel.basis];
+      return f.lines.some(l=>l.processingFate==='retained_liquid') && sel.basis==='retained' ? 'final retained material (including gel medium)' : f.lines.some(l=>l.processingFate==='retained_liquid') && sel.basis==='solids' ? 'matrix precursors (excluding designated liquid)' : BASIS_SHORT[sel.basis];
     case 'side': {
       const r = f.reactions.find((x) => x.id === sel.reactionId);
       const m = r ? getReactionModel(r.config) : undefined;
@@ -65,8 +65,9 @@ function selectorContains(outer: Selector, inner: Selector, f: Formulation): boo
     if (outer.basis === 'total') return true;
     if (outer.basis === 'reactive') return line.role === 'reactive';
     if (outer.basis === 'resin') return f.resinLineIds ? f.resinLineIds.includes(line.id) : line.role === 'reactive' || line.role === 'polymer';
-    if (outer.basis === 'solvent') return line.role === 'solvent';
-    if (outer.basis === 'solids' || outer.basis === 'retained') return line.role !== 'solvent';
+    if (outer.basis === 'solvent') return line.processingFate!=='retained_liquid' && (line.chemical.volatile ?? (line.role==='solvent'||line.chemical.category==='solvent'));
+    if (outer.basis === 'retained' && line.processingFate==='retained_liquid') return true;
+    if (outer.basis === 'solids' || outer.basis === 'retained') return line.processingFate===undefined && line.role !== 'solvent';
   }
   return false;
 }
@@ -93,8 +94,15 @@ export function describeConstraint(c: Constraint, f: Formulation): string {
     return `${num.replace(/ (groups|sites)/, '')} : ${den.replace(/ (groups|sites)/, '')} = ${val}`;
   }
   if (c.scale === 'per_L') return `[${num}] = ${val} mol/L (${QTY_NOUN[c.numQuantity]} per volume of ${den})`;
-  if (c.pair) return `${num} : ${den} = ${formatSig(c.pair[0], 5)} : ${formatSig(c.pair[1], 5)} (${c.numQuantity === 'moles' ? 'molar' : c.numQuantity === 'eq' ? 'equivalent' : c.numQuantity === 'mass' ? 'mass' : c.numQuantity} ratio)`;
-  if (c.scale === 'phr') return `${num}: ${val} phr (per 100 g ${den})`;
+  if (c.pair) return `${num} : ${den} = ${formatSig(c.pair[0], 5)} : ${formatSig(c.pair[1], 5)} (${c.numQuantity === 'moles' ? 'molecular molar' : c.numQuantity === 'eq' ? (c.num.type === 'group' && c.den.type === 'group' ? 'functional-group molar' : 'equivalent') : c.numQuantity === 'mass' ? 'mass' : c.numQuantity} ratio)`;
+  if (c.scale === 'phr') {
+    const basis = c.den.type === 'basis' && c.den.basis === 'resin'
+      ? f.resinLineIds === undefined && f.lines.some(l=>l.role==='reactive') ? 'unconfirmed resin basis'
+        : f.lines.filter(l=>f.resinLineIds ? f.resinLineIds.includes(l.id) : l.role==='polymer').map(l=>l.chemical.abbreviation||l.chemical.name).join(' + ') || 'empty resin basis'
+      : den;
+    return `${num}: ${val} phr (per 100 g ${basis})`;
+  }
+  if(c.scale==='percent' && c.numQuantity==='retainedMass' && c.den.type==='basis' && c.den.basis==='retained' && c.denQuantity==='mass') return `${num}: ${val} wt% of final retained material (retained fraction)`;
   const sameQ = c.numQuantity === c.denQuantity;
   if (c.scale === 'percent') {
     const pctNoun = sameQ

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X, ChevronDown, ChevronRight, Info } from 'lucide-react';
 import type { ResultKind } from '../../engine';
 
@@ -15,6 +16,8 @@ export function NumberField({
   ariaLabel,
   autoFocus,
   step,
+  displayDecimals,
+  onDraft,
 }: {
   value: number | undefined;
   onCommit: (v: number | undefined) => void;
@@ -24,15 +27,32 @@ export function NumberField({
   ariaLabel?: string;
   autoFocus?: boolean;
   step?: string;
+  /** Format calculated values without changing their underlying precision. */
+  displayDecimals?: number;
+  /**
+   * Called while typing with the number so far (undefined if empty or not valid) and the text. For fields whose effect is
+   * shown next to a button: nothing is left to change, and so nothing moves, when a click on that button leaves the field.
+   */
+  onDraft?: (v: number | undefined, text: string) => void;
 }) {
-  const [text, setText] = useState(value === undefined || Number.isNaN(value) ? '' : String(value));
+  const display = value === undefined || Number.isNaN(value) ? '' : displayDecimals === undefined || !Number.isFinite(value) ? String(value) : value !== 0 && Math.abs(value) < 0.5 * 10**(-displayDecimals) ? value.toExponential(displayDecimals) : value.toFixed(displayDecimals);
+  const [text, setText] = useState(display);
   const [invalid, setInvalid] = useState(false);
   const focused = useRef(false);
+  const before = useRef<number | undefined>(undefined);
+  const discard = useRef(false);
+  const drafted = (t0: string) => {
+    if (!onDraft) return;
+    const t = t0.trim().replace(',', '.');
+    const v = t === '' ? undefined : Number(t);
+    onDraft(v === undefined || !Number.isFinite(v) || (min !== undefined && v < min) ? undefined : v, t0);
+  };
   useEffect(() => {
-    if (!focused.current) setText(value === undefined || Number.isNaN(value) ? '' : String(value));
-  }, [value]);
+    if (!focused.current) setText(display);
+  }, [display]);
   const commit = () => {
     const t = text.trim().replace(',', '.');
+    if (t === display) { setInvalid(false); return; } // untouched rounded display must not rescale the recipe
     if (t === '') {
       setInvalid(false);
       if (value !== undefined) onCommit(undefined);
@@ -44,7 +64,9 @@ export function NumberField({
       return;
     }
     setInvalid(false);
-    if (v !== value) onCommit(v);
+    if (v === value) return;
+    onCommit(v);
+    setText(display); // a refused value does not stay in the field; an accepted one arrives as the new `value`
   };
   return (
     <input
@@ -58,20 +80,26 @@ export function NumberField({
       placeholder={placeholder ?? 'unknown'}
       onFocus={(e) => {
         focused.current = true;
+        before.current = value;
         e.target.select();
       }}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e) => {
+        setText(e.target.value);
+        drafted(e.target.value);
+      }}
       onBlur={() => {
         focused.current = false;
-        commit();
+        if (discard.current) discard.current = false;
+        else commit();
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          commit();
-          (e.target as HTMLInputElement).blur();
-        }
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); // leaving the field commits, once
         if (e.key === 'Escape') {
-          setText(value === undefined ? '' : String(value));
+          const back = onDraft ? (before.current === undefined ? '' : String(before.current)) : display;
+          setText(back);
+          setInvalid(false);
+          drafted(back);
+          discard.current = true; // what was typed is dropped, not stored on leaving
           (e.target as HTMLInputElement).blur();
         }
       }}
@@ -103,8 +131,10 @@ export function Modal({ title, onClose, children, wide, footer }: { title: strin
   const box = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  // Taken on the first render: a field with autoFocus has the focus before effects run.
+  const opener = useRef(document.activeElement as HTMLElement | null);
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
+    const before = opener.current;
     // Move focus into the dialog unless a field inside already took it (autoFocus).
     if (box.current && !box.current.contains(document.activeElement)) {
       const first = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)].find((el) => el.getAttribute('aria-label') !== 'Close');
@@ -238,18 +268,22 @@ export function Popover({
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const items = () => [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled]), [role="menu"] input, [role="dialog"] input') ?? [])];
-    requestAnimationFrame(() => items()[0]?.focus());
-    const down = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    const items = () => [...(panel.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled]), [role="menu"] input, [role="dialog"] input') ?? [])];
+    const frame = requestAnimationFrame(() => (items()[0] ?? panel.current?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true }));
+    const down = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (!ref.current?.contains(target) && !panel.current?.contains(target)) setOpen(false);
+    };
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
         setOpen(false);
         btn.current?.focus();
       }
-      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && ref.current?.contains(document.activeElement)) {
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && panel.current?.contains(document.activeElement)) {
         const list = items();
         const k = list.indexOf(document.activeElement as HTMLElement);
         if (k < 0 || (document.activeElement as HTMLElement).tagName === 'INPUT' && (document.activeElement as HTMLInputElement).type !== 'checkbox') return;
@@ -260,54 +294,59 @@ export function Popover({
     document.addEventListener('mousedown', down);
     document.addEventListener('keydown', key, true);
     return () => {
+      cancelAnimationFrame(frame);
       document.removeEventListener('mousedown', down);
       document.removeEventListener('keydown', key, true);
     };
   }, [open]);
   const close = () => setOpen(false);
-  // The panel is positioned against the window (fixed), so scrolling tables and cards never clip it;
-  // it opens upwards when there is not enough room below, and closes when the page scrolls.
-  const panel = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left?: number; right?: number; maxHeight: number } | null>(null);
+  // Portal to the document body: overflow containers and sticky headers cannot clip menus.
+  // Reposition on outer scrolling instead of closing during keyboard or pointer navigation.
+  const [pos, setPos] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
   useLayoutEffect(() => {
-    if (!open || !btn.current) return setPos(null);
-    const r = btn.current.getBoundingClientRect();
-    const h = panel.current?.offsetHeight ?? 0;
-    const below = window.innerHeight - r.bottom - 8;
-    const up = h > below && r.top - 8 > below;
-    const top = up ? Math.max(8, r.top - 4 - h) : r.bottom + 4;
-    // never taller than the space on the chosen side: the panel scrolls inside instead
-    const maxHeight = Math.max(120, up ? r.top - 12 : below - 4);
-    setPos(align === 'right' ? { top, maxHeight, right: Math.max(8, window.innerWidth - r.right) } : { top, maxHeight, left: Math.max(8, Math.min(r.left, window.innerWidth - (panel.current?.offsetWidth ?? 0) - 8)) });
-  }, [open, align]);
-  useEffect(() => {
-    if (!open) return;
+    if (!open) { setPos(null); return; }
+    const position = () => {
+      if (!btn.current || !panel.current) return;
+      const r = btn.current.getBoundingClientRect();
+      const margin = 8;
+      const bottom = window.innerHeight - (window.matchMedia('(max-width: 639px)').matches ? 70 : margin);
+      const width = Math.min(panel.current.offsetWidth, window.innerWidth - 2 * margin);
+      const height = panel.current.scrollHeight + 2;
+      const below = bottom - r.bottom - 4;
+      const above = r.top - margin - 4;
+      const up = height > below && above > below;
+      const maxHeight = Math.max(40, up ? above : below);
+      const top = up ? Math.max(margin, r.top - 4 - Math.min(height, maxHeight)) : Math.max(margin, Math.min(r.bottom + 4, bottom - Math.min(height, maxHeight)));
+      const left = Math.max(margin, Math.min(align === 'right' ? r.right - width : r.left, window.innerWidth - width - margin));
+      setPos(old => old && old.top === top && old.left === left && old.maxHeight === maxHeight ? old : { top, left, maxHeight });
+    };
+    position();
     const onScroll = (e: Event) => {
       if (panel.current && e.target instanceof Node && panel.current.contains(e.target)) return;
-      setOpen(false);
+      position();
     };
     window.addEventListener('scroll', onScroll, true);
-    window.addEventListener('resize', close);
+    window.addEventListener('resize', position);
     return () => {
       window.removeEventListener('scroll', onScroll, true);
-      window.removeEventListener('resize', close);
+      window.removeEventListener('resize', position);
     };
-  }, [open]);
+  }, [open, align]);
   return (
     <div className="relative inline-block" ref={ref}>
       <button ref={btn} type="button" className={className} onClick={() => setOpen(!open)} aria-haspopup={panelRole} aria-expanded={open} aria-label={label} title={label}>
         {button}
       </button>
-      {open && (
+      {open && createPortal(
         <div
           ref={panel}
           role={panelRole}
           aria-label={label}
-          style={pos ? { position: 'fixed', top: pos.top, left: pos.left, right: pos.right, maxHeight: pos.maxHeight } : { position: 'fixed', visibility: 'hidden', top: 0, left: 0 }}
-          className={`z-50 max-h-[80vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg ${panelClass}`}
+          style={pos ? { position: 'fixed', top: pos.top, left: pos.left, maxHeight: pos.maxHeight } : { position: 'fixed', visibility: 'hidden', top: 0, left: 0 }}
+          className={`z-[70] max-h-[80vh] max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg ${panelClass}`}
         >
           {typeof children === 'function' ? children(close) : children}
-        </div>
+        </div>, document.body
       )}
     </div>
   );

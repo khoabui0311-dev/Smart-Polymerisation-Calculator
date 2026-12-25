@@ -1,5 +1,5 @@
 import type { Basis, Constraint, Formulation, Quantity, Selector } from './types';
-import { computeLineCoefficients, groupEqPerGram, reactionContext, type LineCoefficients } from './coefficients';
+import { computeLineCoefficients, groupEqPerGram, materialPropertyErrors, reactionContext, type LineCoefficients } from './coefficients';
 import type { ReactionModel } from './reactions';
 import { analyzeLinearSystem } from './linalg';
 import { describeConstraint } from './describe';
@@ -165,7 +165,7 @@ export function compileConstraints(
   const lineIds = new Set(f.lines.map((l) => l.id));
   for (const c of f.constraints) {
     const refsLines = (s: Selector) =>
-      s.type === 'line' ? [s.lineId] : s.type === 'lines' ? s.lineIds : [];
+      s.type === 'line' ? [s.lineId] : s.type === 'lines' ? s.lineIds : s.type === 'group' ? s.lineIds ?? [] : [];
     const refs = c.type === 'value' ? refsLines(c.target) : [...refsLines(c.num), ...refsLines(c.den)];
     const dangling = refs.filter((id) => !lineIds.has(id));
     if (dangling.length) {
@@ -231,6 +231,24 @@ export function compileConstraints(
         });
         continue;
       }
+      if (c.scale === 'phr') {
+        // A reactive mixture does not establish which precursors are the base resin.
+        // Preserve explicit historical selections; do not silently change old recipes.
+        if (c.den.type === 'basis' && c.den.basis === 'resin' &&
+            f.resinLineIds === undefined && f.lines.some(l => l.role === 'reactive')) {
+          diagnostics.push({severity:'error',code:'phr-basis-unconfirmed',
+            message:'Choose and confirm the resin / rubber basis components in Advanced settings before using phr with reactive materials. The hardener must not be included by default.',
+            constraintIds:[c.id]});
+          continue;
+        }
+        if (c.numQuantity !== 'mass' || c.denQuantity !== 'mass' ||
+            num.vec.some((v,j)=>v !== 0 && den.vec![j] !== 0)) {
+          diagnostics.push({severity:'error',code:'phr-overlap',
+            message:'phr requires a mass numerator outside its mass reference basis. Use weight percent for a component included in its own reference.',
+            constraintIds:[c.id]});
+          continue;
+        }
+      }
       if (c.scale === 'percent' && c.value >= 100) {
         // Only a problem when the numerator is contained in the denominator (fraction of a whole)
         const contained = num.vec.every((x, j) => x === 0 || den.vec![j] >= x - 1e-12);
@@ -249,6 +267,41 @@ export function compileConstraints(
     }
   }
   return { rows, diagnostics };
+}
+
+/** Numerator and scaled denominator of a compiled row, kept apart so that cancellation is visible. */
+interface RowTerms {
+  plus: number[];
+  minus: number[];
+  rhs: number;
+}
+
+/**
+ * Lines whose amount the constraints force to exactly zero, found from the structure of the original rows
+ * and never from the size of a computed mass: masses cannot be negative, so in a row Σ a_j x_j = 0 whose
+ * remaining coefficients all have the same sign every one of those lines is zero. Repeated until nothing
+ * new follows (a = 0, then b = 2 a, …). A coefficient that is only the rounding of num − k·den proves nothing.
+ */
+function zeroForcedLines(rows: RowTerms[], n: number): boolean[] {
+  const zero: boolean[] = new Array(n).fill(false);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const { plus, minus, rhs } of rows) {
+      if (rhs !== 0) continue;
+      const open: number[] = [];
+      const signs = new Set<number>();
+      plus.forEach((p, j) => {
+        const a = p - minus[j];
+        if (zero[j] || Math.abs(a) <= 1e-12 * (Math.abs(p) + Math.abs(minus[j]))) return;
+        open.push(j);
+        signs.add(Math.sign(a));
+      });
+      if (!open.length || signs.size > 1) continue;
+      for (const j of open) zero[j] = true;
+      changed = true;
+    }
+  }
+  return zero;
 }
 
 export interface SolveResult {
@@ -270,6 +323,21 @@ export function solveFormulation(f: Formulation): SolveResult {
     for (const msg of lc.issues) diagnostics.push({ severity: 'warning', code: 'line-issue', message: msg, lineIds: [lc.lineId] });
     for (const msg of lc.notes) diagnostics.push({ severity: 'info', code: 'line-note', message: msg, lineIds: [lc.lineId] });
   }
+  // A contradictory material role/fate is not merely a missing optional property.
+  // Never publish a solved recipe with a reactive ingredient classified as a removed/retained medium.
+  for (const line of f.lines) {
+    for(const message of materialPropertyErrors(line.chemical)) diagnostics.push({
+      severity:'error',code:'invalid-material-property',message:'"'+line.chemical.name+'": '+message,lineIds:[line.id],
+    });
+    if (line.chemical.volatile === false && (line.role === 'solvent' || line.chemical.category === 'solvent') &&
+        line.processingFate === undefined) {
+      diagnostics.push({severity:'error',code:'nonvolatile-medium-fate',
+        message:`"${line.chemical.name}" is explicitly nonvolatile. Specify its processing fate (retained liquid or removed) in material properties; it cannot be assumed to evaporate.`,lineIds:[line.id]});
+    }
+    if (line.processingFate !== undefined && !['solvent', 'additive'].includes(line.role)) {
+      diagnostics.push({ severity: 'error', code: 'invalid-material-fate', message: `"${line.chemical.name}" has a processing fate that requires a solvent or additive role. Correct its role or reset its fate.`, lineIds: [line.id] });
+    }
+  }
   const n = f.lines.length;
   if (n === 0) {
     return {
@@ -280,6 +348,7 @@ export function solveFormulation(f: Formulation): SolveResult {
       degreesOfFreedom: { unknowns: 0, independent: 0, constraints: f.constraints.length },
     };
   }
+  if(diagnostics.some(d=>d.code==='invalid-material-property')) return {status:'invalid',diagnostics,coefficients:coefs,models,degreesOfFreedom:{unknowns:n,independent:0,constraints:f.constraints.length}};
   const compiled = compileConstraints(f, coefs);
   diagnostics.push(...compiled.diagnostics);
   const rows = compiled.rows;
@@ -294,8 +363,52 @@ export function solveFormulation(f: Formulation): SolveResult {
   );
   dof.independent = sys.rank;
 
+  // Original rows as numerator − k·denominator (value constraints have no denominator).
+  const terms: RowTerms[] = rows.map((row) => {
+    const c = cById.get(row.constraintId)!;
+    if (c.type !== 'ratio') return { plus: row.coeffs, minus: row.coeffs.map(() => 0), rhs: row.rhs };
+    const k = c.value * SCALE_FACTOR[c.scale];
+    return {
+      plus: selectorVector(c.num, c.numQuantity, coefs, f).vec!,
+      minus: selectorVector(c.den, c.denQuantity, coefs, f).vec!.map((v) => k * v),
+      rhs: 0,
+    };
+  });
+  // Certify the masses we will publish (never the pre-clamp algebraic solution) on every original row, with the
+  // row's own dimensional scale |b| + Σ|a_j x_j|. A relative tolerance without a batch-sized floor prevents
+  // small-ingredient errors being hidden; numerator and denominator stay apart to avoid cancellation.
+  const tolerance = 1e-8;
+  const uncertified = (solution: number[]) => {
+    const masses = solution.map((v) => Math.max(0, v));
+    const dot = (v: number[]) => v.reduce((sum, a, j) => sum + a * masses[j], 0);
+    const magnitude = (v: number[]) => v.reduce((sum, a, j) => sum + Math.abs(a * masses[j]), 0);
+    return rows.filter((_, i) => {
+      const { plus, minus, rhs } = terms[i];
+      const residual = dot(plus) - dot(minus) - rhs;
+      const reference = magnitude(plus) + magnitude(minus) + Math.abs(rhs);
+      return !Number.isFinite(residual) || !Number.isFinite(reference) || Math.abs(residual) > tolerance * reference;
+    });
+  };
+  const negativeLines = (solution: number[]) => {
+    const scale = Math.max(...solution.map(Math.abs));
+    return solution.map((v, j) => [v, j] as const).filter(([v]) => v < -1e-9 * scale);
+  };
+  // R2-1: elimination leaves a zero-forced amount at ~1e-16 of the batch instead of 0. That roundoff then looks like
+  // a conflict, either with a redundant target during elimination or with the line's own certificate. So analyse the
+  // rows again with those lines eliminated first. This only adds what the original rows already imply.
+  const zero = zeroForcedLines(terms, n);
+  const pinned = zero.flatMap((z, j) => (z ? [zero.map((_, i) => (i === j ? 1 : 0))] : []));
+  const withZeros = pinned.length ? analyzeLinearSystem([...pinned, ...rows.map((r) => r.coeffs)], [...pinned.map(() => 0), ...rows.map((r) => r.rhs)]) : undefined;
+  const solved = withZeros?.solution?.map((v, j) => (zero[j] ? 0 : v));
+  const exact = solved?.every(Number.isFinite) ? solved : undefined;
+  // A contradiction is withdrawn only if it disappears with exact zeros and, when the masses are determined, they
+  // satisfy every original row (or are negative, which is reported as impossible below).
+  const onlyRoundoff = !sys.consistent && !!withZeros?.consistent &&
+    (sys.rank < n || (!!exact && (negativeLines(exact).length > 0 || !uncertified(exact).length)));
+  const consistent = sys.consistent || onlyRoundoff;
+
   for (const o of sys.rows) {
-    if (o.status === 'redundant') {
+    if (o.status === 'redundant' || (o.status === 'contradictory' && onlyRoundoff)) {
       const others = o.involved.filter((i) => i !== o.index).map((i) => `"${descr(rows[i].constraintId)}"`);
       diagnostics.push({
         severity: 'warning',
@@ -316,7 +429,7 @@ export function solveFormulation(f: Formulation): SolveResult {
 
   const hasErrors = () => diagnostics.some((d) => d.severity === 'error');
 
-  if (!sys.consistent) {
+  if (!consistent) {
     return { status: 'contradictory', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
   }
   if (sys.rank < n) {
@@ -337,7 +450,11 @@ export function solveFormulation(f: Formulation): SolveResult {
   if (hasErrors()) {
     return { status: 'invalid', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
   }
-  const x = sys.solution!.map((v) => (Math.abs(v) < 1e-12 ? 0 : v));
+  let x = sys.solution ?? exact!; // no plain solution: the contradiction was withdrawn above, which requires `exact`
+  if (x.some(v => !Number.isFinite(v))) {
+    diagnostics.push({severity:'error', code:'nonfinite-solution', message:'The solver did not produce finite masses. Check the scale and conditioning of the constraints.'});
+    return { status: 'invalid', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
+  }
   if (rows.every((r) => r.rhs === 0)) {
     diagnostics.push({
       severity: 'error',
@@ -347,7 +464,7 @@ export function solveFormulation(f: Formulation): SolveResult {
     return { status: 'invalid', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
   }
   const scaleRef = Math.max(...x.map(Math.abs));
-  const negative = x.map((v, j) => [v, j] as const).filter(([v]) => v < -1e-9 * scaleRef);
+  const negative = negativeLines(x);
   if (negative.length) {
     diagnostics.push({
       severity: 'error',
@@ -359,11 +476,39 @@ export function solveFormulation(f: Formulation): SolveResult {
     });
     return { status: 'impossible', masses: x, diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
   }
+  // Prefer the masses computed with the zero-forced lines eliminated first (R2-1), if every original row certifies.
+  if (exact && !negativeLines(exact).length && !uncertified(exact).length) x = exact;
+  // A linear ratio constraint can be algebraically satisfied by 0 = k × 0.
+  // A final-material percentage must have a positive final-mass denominator.
+  for (const c of f.constraints) {
+    if (c.type !== 'ratio') continue;
+    if (c.scale === 'phr') {
+      const den = selectorVector(c.den, c.denQuantity, coefs, f);
+      if (den.vec && !(den.vec.reduce((sum,v,j)=>sum+v*Math.max(0,x[j]),0)>0)) {
+        diagnostics.push({severity:'error',code:'zero-phr-reference',message:'phr requires a positive reference mass.',constraintIds:[c.id]});
+      }
+      continue;
+    }
+    if (c.den.type !== 'basis' || c.den.basis !== 'retained' || c.denQuantity !== 'mass') continue;
+    const den = selectorVector(c.den, c.denQuantity, coefs, f);
+    if (den.vec && den.vec.reduce((sum, v, j) => sum + v * Math.max(0, x[j]), 0) <= 1e-12 * scaleRef) {
+      diagnostics.push({ severity: 'error', code: 'zero-retained-reference', message: `"${describeConstraint(c, f)}" needs a positive final retained mass; a zero-mass final material has no defined composition percentage.`, constraintIds: [c.id] });
+    }
+  }
+  if (hasErrors()) return { status: 'invalid', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
   x.forEach((v, j) => {
     if (v === 0 || Math.abs(v) <= 1e-9 * scaleRef) {
       diagnostics.push({ severity: 'warning', code: 'zero-amount', message: `${name(j)} has a zero amount.`, lineIds: [coefs[j].lineId] });
     }
   });
+  for (const row of uncertified(x)) {
+    diagnostics.push({
+      severity: 'error', code: 'constraint-residual',
+      message: `"${descr(row.constraintId)}" is not satisfied by the computed nonnegative masses (relative tolerance ${tolerance}). Check conflicting targets or numerical conditioning.`,
+      constraintIds: [row.constraintId],
+    });
+  }
+  if (hasErrors()) return { status: 'contradictory', diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
   return { status: 'solved', masses: x.map((v) => Math.max(0, v)), diagnostics, coefficients: coefs, models, degreesOfFreedom: dof };
 }
 
