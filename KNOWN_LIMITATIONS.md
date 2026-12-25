@@ -1,6 +1,6 @@
-# Known limitations — 2.3.0-rc.1
+# Known limitations — 2.3.0
 
-## New in 2.3.0-rc.1
+## New in 2.3.0
 
 - No person has used this version in a laboratory yet. The checks were automated, plus screenshots.
 - The added materials have molar masses from their formulas. Densities are typical values and differ between grades; check them for your lot.

@@ -1,4 +1,4 @@
-# Candidate 2.3.0-rc.1: new screens and material database
+# Release 2.3.0: new screens and material database
 
 Follows the design that the owner approved on 2026-12-25. Continues 2.2.0-rc.4 (`b105b8e`). The equations are unchanged. Test results and
 installer hashes are in the pull request.

@@ -3,9 +3,9 @@
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow
 semantic versioning.
 
-## [2.3.0-rc.1] — 2026-12-25 — New screens and material database
+## [2.3.0] — 2026-12-25 — New screens and material database
 
-Details: [docs/CANDIDATE_2.3.0-rc.1.md](docs/CANDIDATE_2.3.0-rc.1.md). No change to the equations.
+Details: [docs/RELEASE_2.3.0.md](docs/RELEASE_2.3.0.md). No change to the equations.
 
 ### Added
 - 151 more materials (193 in total), and the source of each value beside it.
