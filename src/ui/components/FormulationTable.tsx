@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Lock, LockOpen, MoreHorizontal, Columns3, ClipboardCopy, Plus, ArrowUp, ArrowDown, Trash2, Settings2, Target, Check, Star, Replace } from 'lucide-react';
 import type { Chemical, Constraint, Formulation, Role } from '../../engine/types';
 import { C, calculate, describeConstraint, formatSig, fromBase, groupRegistry, newLine, toBase, type CalculationResult } from '../../engine';
@@ -10,19 +10,19 @@ import { linesFromRows, parsePastedRows, planBlockPaste } from '../paste';
 import { catLabel, groupSummary } from '../pages/Library';
 import { MenuItem, Modal, Popover } from './ui';
 import { rescaleNotice, rescaleToTotal } from '../rescale';
-import { groupTag, SHORT_ROLE } from '../materialTags';
+import { calculatedFrom, materialPart } from '../materialTags';
 
 export const ROLES: Role[] = ['reactive', 'control_agent', 'catalyst', 'initiator', 'polymer', 'filler', 'additive', 'solvent'];
 
-type ColId = 'role' | 'M' | 'f' | 'target' | 'wt' | 'mmol' | 'meq' | 'volume' | 'wtSolids' | 'molpct';
+type ColId = 'role' | 'M' | 'ew' | 'f' | 'wt' | 'mmol' | 'meq' | 'volume' | 'wtSolids' | 'molpct';
 export const OPTIONAL_COLUMNS: { id: ColId; label: string; def: boolean }[] = [
-  { id: 'target', label: 'Target (how the amount is set)', def: true },
+  { id: 'M', label: 'Molar mass', def: true },
+  { id: 'ew', label: 'Equivalent weight in this reaction', def: true },
+  { id: 'f', label: 'Functionality in the reaction', def: true },
+  { id: 'volume', label: 'Volume', def: true },
   { id: 'wt', label: 'wt% of total', def: true },
   { id: 'mmol', label: 'Amount of substance (mmol)', def: true },
   { id: 'meq', label: 'Reactive equivalents (meq)', def: true },
-  { id: 'volume', label: 'Volume', def: false },
-  { id: 'M', label: 'Molar mass', def: false },
-  { id: 'f', label: 'Functionality in the reaction', def: false },
   { id: 'role', label: 'Role', def: false },
   { id: 'wtSolids', label: 'wt% of dry solids', def: false },
   { id: 'molpct', label: 'mol% of reactive components', def: false },
@@ -254,7 +254,7 @@ export function FormulationTable({
   addRef,
   subsystem,
   onConfirmReplace,
-  afterTable,
+  onBrowse,
 }: {
   f: Formulation;
   res: CalculationResult;
@@ -269,8 +269,8 @@ export function FormulationTable({
   subsystem?: string;
   /** Asked before an entry replaces a material's target; the change is applied only if confirmed. */
   onConfirmReplace?: (message: string, confirm: () => void) => void;
-  /** Rendered directly under the table (before the legend), e.g. the calculation status. */
-  afterTable?: ReactNode;
+  /** Beside the row that adds a material. */
+  onBrowse?: () => void;
 }) {
   const { db, setSettings, upsertChemical } = useStore();
   const tableRef = useRef<HTMLTableElement>(null);
@@ -287,8 +287,8 @@ export function FormulationTable({
   const cols = {
     role: shown('role'),
     M: shown('M'),
-    f: shown('f'),
-    target: shown('target'),
+    ew: shown('ew') && anyEq,
+    f: shown('f') && anyEq,
     wt: shown('wt'),
     mmol: shown('mmol'),
     meq: shown('meq') && anyEq,
@@ -489,7 +489,8 @@ export function FormulationTable({
     }
   };
 
-  const fmtVol = (mL: number) => (mL < 1 ? `${formatSig(mL * 1000, sig)} µL` : `${formatSig(mL, sig)} mL`);
+  const volText = (mL: number) => (mL >= 0.01 || mL === 0 ? mL.toFixed(3) : formatSig(mL, 3));
+  const totalMeq = ev ? ev.lines.reduce((s, a) => s + Object.values(a.eq).reduce((x, e) => x + (e.A ?? 0) + (e.B ?? 0) + (e.poly ?? 0) + (e.cta ?? 0), 0), 0) * 1000 : 0;
   const conflictLines = new Set(status.conflictLineIds);
   const missingLines = new Set(status.missingLineIds);
 
@@ -502,9 +503,10 @@ export function FormulationTable({
               <th className="w-8 border-b border-slate-200 py-2 pl-2 font-medium">#</th>
               <th className="recipe-head-name border-b border-slate-200 px-2 py-2 font-medium">Material</th>
               {cols.role && <th className="border-b border-slate-200 px-2 py-2 font-medium">Role</th>}
-              {cols.M && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">M (g/mol)</th>}
-              {cols.f && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">f</th>}
-              {cols.target && <th className="border-b border-slate-200 px-2 py-2 font-medium">Target</th>}
+              <th className="border-b border-slate-200 px-2 py-2 font-medium" title="Side of the reaction, or the role in the recipe">Part</th>
+              {cols.M && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium" title="Molar mass in g/mol">M</th>}
+              {cols.ew && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium" title="Equivalent weight in g/eq: grams of the material as supplied per mole of groups that react here. Purity, solids content and a stock solution are included.">EW</th>}
+              {cols.f && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium" title="Groups per molecule that react here">f</th>}
               <th className="recipe-head-mass whitespace-nowrap border-b border-slate-200 px-2 py-2 text-right font-medium">
                 Mass{' '}
                 <select
@@ -518,10 +520,10 @@ export function FormulationTable({
                   <option>kg</option>
                 </select>
               </th>
+              {cols.volume && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">Vol. (mL)</th>}
               {cols.wt && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">wt%</th>}
               {cols.mmol && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">mmol</th>}
               {cols.meq && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium" title="Reactive-site equivalents (mmol of reactive sites) in the selected reaction. Always calculated.">meq</th>}
-              {cols.volume && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">Volume</th>}
               {cols.wtSolids && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">wt% solids</th>}
               {cols.molpct && <th className="border-b border-slate-200 px-2 py-2 text-right font-medium">mol% reactive</th>}
               <th className="recipe-head-actions w-16 whitespace-nowrap border-b border-slate-200 text-right font-normal">
@@ -566,7 +568,14 @@ export function FormulationTable({
                     .flatMap((rc) => [rc.fA, rc.fB, rc.fPoly, rc.fCta])
                     .filter((x): x is number => x !== undefined && x > 0)
                 : [];
-              const group = groupTag(f, l, reg);
+              const ews = lc
+                ? Object.values(lc.rx)
+                    .flatMap((rc) => [rc.eqA, rc.eqB, rc.eqPoly, rc.eqCta])
+                    .filter((x): x is number => x !== undefined && x > 0)
+                    .map((x) => 1 / x)
+                : [];
+              const part = materialPart(f, l, lc, reg);
+              const setBy = ent ? (own?.type === 'value' && own.fixed ? 'fixed by you' : 'you entered') : tgt ? tgt.text : missing ? 'needs a value' : calculatedFrom(f, lc);
               const sub = [l.processingFate==='retained_liquid'?'retained liquid':l.processingFate==='removed'?'removed after processing':'', l.stock ? `stock ${l.stock.value} ${l.stock.basis === 'wt_percent' ? 'wt%' : l.stock.basis === 'g_per_L' ? 'g/L' : 'mol/L'}` : '', l.chemical.solidsContent !== undefined && l.chemical.solidsContent < 100 ? `${l.chemical.solidsContent} % solids` : '']
                 .filter(Boolean)
                 .join(' · ');
@@ -606,6 +615,13 @@ export function FormulationTable({
                   selected={inSelCell(i, col)}
                 />
               );
+              const volumeCell = (
+                    <td data-mobile-label="Volume (mL)" className="border-b border-slate-100 px-1 py-0.5">
+                      {lc?.mLPerGram === undefined
+                        ? cell('volume', '—', undefined, { readOnly: true, title: 'Density unknown — add it in the material properties to use volumes' })
+                        : cell('volume', a?.volume !== undefined ? volText(a.volume) : '—', a?.volume ?? ownVal('volume'))}
+                    </td>
+                                );
               return (
                 <tr
                   key={l.id}
@@ -627,18 +643,12 @@ export function FormulationTable({
                     {i + 1}
                   </td>
                   <td className="recipe-cell-name border-b border-slate-100 px-2 py-1">
-                    <div className="recipe-material-name flex min-w-0 items-baseline gap-x-2">
-                      <button className="min-w-0 text-left font-medium text-slate-900 hover:text-teal-700" onClick={() => onProperties(l.id)} title={`${l.chemical.name} — material properties, stock solution and role`}>
-                        {l.chemical.abbreviation || l.chemical.name}{l.chemical.lot && <span className="block whitespace-normal break-all text-xs font-normal text-slate-600" title={`Lot ${l.chemical.lot}`}>Lot {l.chemical.lot}</span>}
+                    <div className="recipe-material-name min-w-0">
+                      <button className="block max-w-full text-left font-semibold text-slate-900 hover:text-teal-700" onClick={() => onProperties(l.id)} title={`${l.chemical.name}: properties, stock solution and role`}>
+                        {l.chemical.abbreviation || l.chemical.name}
                       </button>
-                      <span className="recipe-material-tags shrink-0 whitespace-nowrap text-xs text-slate-600" data-material-tags>
-                        {group ? <span className="recipe-group-tag" title={group.title}>{group.text}</span> : l.role === 'reactive' && anyEq && <span title="No functional groups are stated for this material. Add them in its properties.">no group stated</span>}{' '}
-                        <span title={`Role in this recipe: ${roleLabel(l.role)}. Change it in the row menu.`}>{SHORT_ROLE[l.role]}</span>
-                      </span>
-                      <span className="recipe-material-full truncate text-xs text-slate-500" title={[l.chemical.abbreviation ? l.chemical.name : '', sub].filter(Boolean).join(' · ')}>
-                        {l.chemical.abbreviation ? l.chemical.name : ''}
-                        {l.chemical.abbreviation && sub ? ' · ' : ''}
-                        {sub}
+                      <span className="recipe-material-full block text-[13px] leading-snug text-slate-600">
+                        {[l.chemical.abbreviation ? l.chemical.name : '', l.chemical.lot ? `Lot ${l.chemical.lot}` : '', sub].filter(Boolean).join(', ')}
                       </span>
                     </div>
                   </td>
@@ -653,28 +663,16 @@ export function FormulationTable({
                       </select>
                     </td>
                   )}
+                  <td data-mobile-label="Part" className="recipe-cell-part border-b border-slate-100 px-2 py-1">
+                    <span className={`tag tag-${part.tone}`} title={part.title} data-material-part>{part.text}</span>
+                  </td>
                   {cols.M && (
                     <td data-mobile-label="M (g/mol)" className="recipe-readonly num border-b border-slate-100 px-2 py-1 text-right text-slate-600">
                       {lc?.molarMass !== undefined ? formatSig(lc.molarMass, 5) : <span className="text-slate-500" title="Molar mass not entered">—</span>}
                     </td>
                   )}
+                  {cols.ew && <td data-mobile-label="EW (g/eq)" className="recipe-readonly num border-b border-slate-100 px-2 py-1 text-right text-slate-600">{ews.length ? ews.map((x) => formatSig(x, 4)).join(' / ') : '—'}</td>}
                   {cols.f && <td data-mobile-label="Functionality" className="recipe-readonly num border-b border-slate-100 px-2 py-1 text-right text-slate-600">{fs.length ? fs.map((x) => formatSig(x, 3)).join(' + ') : '—'}</td>}
-                  {cols.target && (
-                    <td data-mobile-label="Target" className="recipe-cell-target border-b border-slate-100 px-2 py-1">
-                      {tgt && !ent ? (
-                        <button className={`max-w-[15rem] truncate text-left text-sm ${conflict ? 'text-red-700' : 'text-teal-800'} hover:underline`} onClick={() => onTarget(l.id)} title={own ? describeConstraint(own, f) : tgt.text}>
-                          {tgt.text}
-                        </button>
-                      ) : (
-                        <span className="flex items-baseline gap-2 whitespace-nowrap text-xs text-slate-600">
-                        <span data-row-state>{ent ? (own?.type === 'value' && own.fixed ? 'fixed' : 'entered') : missing ? 'needs a value' : 'calculated'}</span>
-                        <button className="text-xs text-slate-500 opacity-0 hover:text-teal-700 focus:opacity-100 group-hover:opacity-100" onClick={() => onTarget(l.id)}>
-                          + target
-                        </button>
-                        </span>
-                      )}
-                    </td>
-                  )}
                   <td data-mobile-label={`Mass (${massUnit})`} className="recipe-cell-mass border-b border-slate-100 px-1 py-0.5">
                     <div className="flex items-center">
                       {cell('mass', massVal !== undefined ? massVal.toFixed(massDec) : missing ? '' : '—', massVal)}
@@ -704,7 +702,11 @@ export function FormulationTable({
                         </button>
                       )}
                     </div>
+                    <button className={`recipe-set-by ${conflict ? 'text-red-700' : missing ? 'text-amber-800' : 'text-slate-600'}`} onClick={() => onTarget(l.id)} title={`${own && !ent ? describeConstraint(own, f) : 'How this amount is set'}. Click to change it.`} aria-label={`How the amount of ${l.chemical.name} is set: ${setBy}`} data-row-state>
+                      {setBy}
+                    </button>
                   </td>
+                  {cols.volume && volumeCell}
                   {cols.wt && <td data-mobile-label="wt% of total" className="border-b border-slate-100 px-1 py-0.5">{cell('wt', a ? a.wtPercentTotal.toFixed(2) : ownVal('wt') !== undefined ? ownVal('wt')!.toFixed(2) : '—', a ? a.wtPercentTotal : ownVal('wt'))}</td>}
                   {cols.mmol && (
                     <td data-mobile-label="Amount (mmol)" className="border-b border-slate-100 px-1 py-0.5">
@@ -714,13 +716,6 @@ export function FormulationTable({
                     </td>
                   )}
                   {cols.meq && <td data-mobile-label="Reactive meq" className="recipe-readonly num border-b border-slate-100 px-2 py-1 text-right text-slate-600">{meq ? formatSig(meq, sig) : '—'}</td>}
-                  {cols.volume && (
-                    <td data-mobile-label="Volume" className="border-b border-slate-100 px-1 py-0.5">
-                      {lc?.mLPerGram === undefined
-                        ? cell('volume', '—', undefined, { readOnly: true, title: 'Density unknown — add it in the material properties to use volumes' })
-                        : cell('volume', a?.volume !== undefined ? fmtVol(a.volume) : '—', a?.volume ?? ownVal('volume'))}
-                    </td>
-                  )}
                   {cols.wtSolids && <td data-mobile-label="wt% solids" className="recipe-readonly num border-b border-slate-100 px-2 py-1 text-right text-slate-600">{a?.wtPercentSolids !== undefined ? a.wtPercentSolids.toFixed(2) : '—'}</td>}
                   {cols.molpct && <td data-mobile-label="mol% reactive" className="recipe-readonly num border-b border-slate-100 px-2 py-1 text-right text-slate-600">{a?.molPercentReactive !== undefined ? a.molPercentReactive.toFixed(2) : '—'}</td>}
                   <td className="recipe-cell-actions border-b border-slate-100 py-1 pr-1 text-right">
@@ -765,8 +760,8 @@ export function FormulationTable({
               <td className="recipe-cell-index py-1.5 pl-2 text-slate-300">
                 <Plus size={14} />
               </td>
-              <td className="py-1.5 px-1" colSpan={20}>
-                <AddMaterial
+              <td className="py-2 px-1" colSpan={20}>
+                <div className="flex max-w-2xl items-center gap-2"><div className="min-w-0 flex-1"><AddMaterial
                   inputRef={addRef}
                   exclude={f.lines.map((l) => l.libraryId).filter(Boolean) as string[]}
                   onPick={(chem) => {
@@ -775,7 +770,8 @@ export function FormulationTable({
                   }}
                   onCreate={onCreateMaterial}
                   onPasteRows={addRows}
-                />
+                /></div>
+                {onBrowse && <button className="btn" onClick={onBrowse}><Plus size={15} /> Add a material</button>}</div>
               </td>
             </tr>
           </tbody>
@@ -784,9 +780,10 @@ export function FormulationTable({
               <td className="border-t border-slate-300 py-2" />
               <td className="recipe-total-label border-t border-slate-300 px-2 py-2 font-semibold text-slate-900">Total</td>
               {cols.role && <td className="border-t border-slate-300" />}
+              <td className="border-t border-slate-300" />
               {cols.M && <td className="border-t border-slate-300" />}
+              {cols.ew && <td className="border-t border-slate-300" />}
               {cols.f && <td className="border-t border-slate-300" />}
-              {cols.target && <td className="border-t border-slate-300" />}
               <td data-mobile-label={`Mass (${massUnit})`} className="recipe-total-mass border-t border-slate-300 px-1 py-1">
                 <div className="flex items-center">
                   <GridCell
@@ -803,10 +800,10 @@ export function FormulationTable({
                   <span className="w-[17px]" />
                 </div>
               </td>
+              {cols.volume && <td data-mobile-label="Volume" className="recipe-total-extra num border-t border-slate-300 px-2 py-2 text-right">{ev?.totals.volume !== undefined ? volText(ev.totals.volume) : ''}</td>}
               {cols.wt && <td data-mobile-label="wt% of total" className="recipe-total-extra num border-t border-slate-300 px-2 py-2 text-right font-semibold">{ev ? '100.00' : ''}</td>}
               {cols.mmol && <td className="border-t border-slate-300" />}
-              {cols.meq && <td className="border-t border-slate-300" />}
-              {cols.volume && <td data-mobile-label="Volume" className="recipe-total-extra num border-t border-slate-300 px-2 py-2 text-right">{ev?.totals.volume !== undefined ? fmtVol(ev.totals.volume) : ''}</td>}
+              {cols.meq && <td data-mobile-label="Reactive meq" className="recipe-total-extra num border-t border-slate-300 px-2 py-2 text-right font-semibold">{ev && totalMeq > 0 ? formatSig(totalMeq, sig) : ''}</td>}
               {cols.wtSolids && <td className="border-t border-slate-300" />}
               {cols.molpct && <td className="border-t border-slate-300" />}
               <td className="border-t border-slate-300" />
@@ -834,7 +831,6 @@ export function FormulationTable({
           <AddMaterial inputRef={{ current: null }} exclude={[]} onPick={(c) => replaceLine(replacing, c)} placeholder="Search the library…" label="Replacement material" autoFocus />
         </Modal>
       )}
-      {afterTable}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500" data-cell-legend>
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-3.5 w-5 rounded-sm border border-slate-300 bg-white shadow-[inset_3px_0_0_var(--color-primary)]" /> you entered
@@ -937,7 +933,7 @@ function AddMaterial({
       <input
         ref={inputRef}
         className="h-8 w-full rounded-md border border-dashed border-teal-300 bg-teal-50/50 px-2.5 text-sm placeholder:text-teal-800 hover:border-slate-400 focus:border-solid focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20"
-        placeholder={placeholder ?? 'Search or add a material…'}
+        placeholder={placeholder ?? 'Type a name, or paste rows from Excel'}
         autoFocus={autoFocus}
         aria-label={label}
         role="combobox"

@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Basis, Constraint, Formulation, Quantity, RatioConstraint, Selector } from '../../engine/types';
-import { C, describeConstraint, dimensionOf, groupRegistry, getReactionModel, unitsFor, toBase } from '../../engine';
+import { C, calculate, formatSig, describeConstraint, dimensionOf, groupRegistry, getReactionModel, unitsFor, toBase } from '../../engine';
 import { BASIS_OPTIONS, SPEC_OPTIONS, buildSpec, changeUnit, defaultUnit, detectSpec, showsAmount, type SpecKind, type SpecParams } from '../specs';
 import { Modal, NumberField, Hint } from './ui';
 import { useStore } from '../store';
+import { friendlyStatus } from '../friendly';
 import { PhrReference, phrChange, phrReference } from './PhrReference';
 
 const lname = (f: Formulation, id: string) => {
@@ -55,10 +56,102 @@ function LinesMulti({ f, selected, exclude, onChange }: { f: Formulation; select
   );
 }
 
+/** What a percentage can be a share of. The three read alike in a recipe but give different amounts, so the choice is always visible, with its result. */
+export interface ShareChoice {
+  id: string;
+  label: string;
+  help: string;
+  kind: 'molpct' | 'eqpct';
+  params: Pick<SpecParams, 'setLineIds' | 'reactionId' | 'side'>;
+  /** The materials of this set can be chosen. */
+  pick?: boolean;
+}
+
+export function shareChoices(f: Formulation, lineId: string, p: SpecParams): ShareChoice[] {
+  const co = calculate(f).solve.coefficients;
+  const eqOn = (id: string, r: string, side: 'A' | 'B') => {
+    const rx = co.find((c) => c.lineId === id)?.rx[r];
+    return ((side === 'A' ? rx?.eqA ?? rx?.eqPoly : rx?.eqB) ?? 0) > 0;
+  };
+  const sides = f.reactions.flatMap((r) => {
+    const m = getReactionModel(r.config);
+    return (['A', 'B'] as const)
+      .filter((side) => eqOn(lineId, r.id, side))
+      .map((side) => ({ r, side, label: (side === 'A' ? m.sideA?.label ?? 'reactive' : m.sideB?.label ?? 'initiating') + (f.reactions.length > 1 ? ` (${r.name})` : '') }));
+  });
+  // A share that is already set on another side stays selectable, so that opening it does not change it.
+  if (p.reactionId && p.side && p.side !== 'AB' && detectSpec(f, lineId).kind === 'eqpct' && !sides.some((x) => x.r.id === p.reactionId && x.side === p.side)) {
+    const r = f.reactions.find((x) => x.id === p.reactionId);
+    const m = r && getReactionModel(r.config);
+    if (r) sides.push({ r, side: p.side, label: (p.side === 'A' ? m?.sideA?.label : m?.sideB?.label) ?? p.side });
+  }
+  const reacting = f.lines.filter((l) => f.reactions.some((r) => eqOn(l.id, r.id, 'A') || eqOn(l.id, r.id, 'B'))).map((l) => l.id);
+  const like = f.lines.filter((l) => l.id !== lineId && sides.some((x) => eqOn(l.id, x.r.id, x.side))).map((l) => l.id);
+  const all: ShareChoice[] = [
+    { id: 'some', label: 'the moles of these materials', help: `${lname(f, lineId)} and the ones you tick, counted in moles of molecules.`, kind: 'molpct', params: { setLineIds: like }, pick: true },
+    ...sides.map((x): ShareChoice => ({ id: `side-${x.r.id}-${x.side}`, label: `all ${x.label} groups`, help: 'Counted in groups that react, so a molecule with more groups counts for more.', kind: 'eqpct', params: { reactionId: x.r.id, side: x.side } })),
+  ];
+  if (reacting.length > 1 && reacting.includes(lineId)) all.push({ id: 'all', label: 'the moles of all reacting materials', help: reacting.map((id) => lname(f, id)).join(', ') + ', counted in moles of molecules.', kind: 'molpct', params: { setLineIds: reacting } });
+  return all;
+}
+
+function ShareFields({ f, lineId, kind, p, field, onChange }: { f: Formulation; lineId: string; kind: SpecKind; p: SpecParams; field: ReactNode; onChange: (kind: 'molpct' | 'eqpct', p: Partial<SpecParams>) => void }) {
+  const choices = useMemo(() => shareChoices(f, lineId, p), [f, lineId, p]);
+  const others = (ids?: string[]) => (ids ?? []).filter((x) => x !== lineId).sort().join();
+  const all = choices.find((c) => c.id === 'all');
+  const [mode, setMode] = useState(() => {
+    if (kind === 'eqpct') return choices.find((c) => c.kind === 'eqpct' && c.params.reactionId === p.reactionId && c.params.side === p.side)?.id ?? 'some';
+    // Two reacting materials on opposite sides: the set of all is the same as the ticked ones.
+    return p.setLineIds && all && others(p.setLineIds) === others(all.params.setLineIds) && others(p.setLineIds) !== others(choices[0].params.setLineIds) ? 'all' : 'some';
+  });
+  const some = p.setLineIds && mode === 'some' ? p.setLineIds : undefined;
+  const [ticked, setTicked] = useState<string[]>(() => (some ?? choices[0].params.setLineIds ?? []).filter((x) => x !== lineId));
+  const paramsOf = (c: ShareChoice, ids = ticked) => (c.pick ? { setLineIds: ids } : c.params);
+  useEffect(() => {
+    // The set that is shown is the set that is applied, also before anything is ticked.
+    if (kind === 'molpct' && !p.setLineIds) onChange('molpct', { setLineIds: ticked });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const result = (c: ShareChoice): { text: string; ok: boolean } => {
+    if (p.value === undefined) return { text: '', ok: false };
+    const r = buildSpec(c.kind, lineId, { ...p, ...paramsOf(c) });
+    if (!r.c) return { text: 'Tick at least one other material.', ok: false };
+    const g = { ...f, constraints: [...f.constraints.filter((x) => x.ownerLineId !== lineId), r.c] };
+    const res = calculate(g);
+    const i = f.lines.findIndex((l) => l.id === lineId);
+    if (res.solve.status !== 'solved' || !res.solve.masses) return { text: friendlyStatus(g, res).title, ok: false };
+    return { text: `${lname(f, lineId)} ${formatSig(res.solve.masses[i], 5)} g, whole batch ${formatSig(res.evaluation!.totals.total, 5)} g`, ok: true };
+  };
+  return (
+    <div>
+      <div className="flex items-center gap-2">{field}<span className="text-sm font-medium">% of …</span></div>
+      <div className="mt-2 space-y-1.5" role="radiogroup" aria-label="What the percentage is a share of" data-share-basis>
+        {choices.map((c) => {
+          const r = result(c);
+          const on = mode === c.id;
+          return (
+            <div key={c.id} className={`rounded-lg border bg-white px-3 py-2 ${on ? 'border-teal-700 ring-1 ring-teal-700' : 'border-slate-200'}`} data-share={c.id}>
+              <label className="flex cursor-pointer gap-2.5">
+                <input type="radio" name="share-of" className="mt-1" checked={on} onChange={() => { setMode(c.id); onChange(c.kind, paramsOf(c)); }} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-slate-900">{c.label}</span>
+                  <span className="block text-[13px] text-slate-600">{c.help}</span>
+                  {r.text && <span className={`num mt-0.5 block text-[13px] font-medium ${r.ok ? 'text-teal-800' : 'text-slate-600'}`} data-share-result>{r.text}</span>}
+                </span>
+              </label>
+              {c.pick && on && <div className="mt-2 pl-6"><LinesMulti f={f} selected={ticked} exclude={lineId} onChange={(ids) => { setTicked(ids); onChange('molpct', { setLineIds: ids }); }} /></div>}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f: Formulation; lineId: string; onApply: (c: Constraint | null, resinLineIds?: string[]) => void; onClose: () => void; initialKind?: SpecKind }) {
   const { db } = useStore();
   const det = useMemo(() => detectSpec(f, lineId), [f, lineId]);
-  const [kind, setKind] = useState<SpecKind>(initialKind ?? (det.kind === 'custom' ? 'free' : det.kind));
+  const [kind, setKind] = useState<SpecKind>(initialKind === 'molpct' && det.kind === 'eqpct' ? 'eqpct' : initialKind ?? (det.kind === 'custom' ? 'free' : det.kind));
   const [p, setP] = useState<SpecParams>({ unit: 'g', basis: 'total', a: 1, b: 1, side: 'A', reactionId: f.reactions[0]?.id, ...det.params });
   // Until a number is entered, a new unit only shows the amount that is set differently. All kinds share `p.value`, so a
   // number entered for any of them counts. What is applied is always the number shown.
@@ -72,7 +165,8 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
   const [showAll, setShowAll] = useState(false);
   const hasReaction = f.reactions.some((r) => r.config.modelId !== 'none');
   const relevant = (k: SpecKind) =>
-    k === 'free' || k === 'amount' || k === 'wt' || k === 'retainedwt' || k === 'molratio' || k === 'molpct' || k === 'molrel' || ((k === 'eqpct' || k === 'loading') && hasReaction);
+    k === 'free' || k === 'amount' || k === 'wt' || k === 'retainedwt' || k === 'molratio' || k === 'molpct' || k === 'molrel' || (k === 'loading' && hasReaction);
+  const isKind = (k: SpecKind) => kind === k || (k === 'molpct' && kind === 'eqpct'); // one entry, "share in %"
   const set = (x: Partial<SpecParams>) => setP((o) => ({ ...o, ...x }));
   // Also while typing: what is shown next to Apply does not move when a click on it leaves the field, and text that is not a
   // number leaves no number to apply.
@@ -110,9 +204,9 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
         <div className="mb-2 rounded bg-amber-50 p-2 text-xs text-amber-800">Current: {describeConstraint(det.c, f)} (advanced constraint). Choosing an option below replaces it.</div>
       )}
       <div className="space-y-1">
-        {SPEC_OPTIONS.filter((o) => showAll || o.kind === kind || relevant(o.kind)).map((o) => (
-          <label key={o.kind} className={`flex cursor-pointer gap-2 rounded px-2 py-1 ${kind === o.kind ? 'bg-teal-50' : 'hover:bg-slate-50'}`}>
-            <input type="radio" name="spec" checked={kind === o.kind} onChange={() => (setKind(o.kind), setError(undefined))} className="mt-1" />
+        {SPEC_OPTIONS.filter((o) => o.kind !== 'eqpct' && (showAll || o.kind === kind || relevant(o.kind))).map((o) => (
+          <label key={o.kind} className={`flex cursor-pointer gap-2 rounded px-2 py-1 ${isKind(o.kind) ? 'bg-teal-50' : 'hover:bg-slate-50'}`}>
+            <input type="radio" name="spec" checked={isKind(o.kind)} onChange={() => (setKind(o.kind), setError(undefined))} className="mt-1" />
             <span>
               <span className="text-sm font-medium">{o.label}</span>
               <span className="block text-xs text-slate-500">{o.help}</span>
@@ -188,20 +282,16 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
             <NumberField className="field w-20" {...enter('b')} ariaLabel="Ratio denominator" />
           </div>
         )}
-        {(kind === 'molpct' || kind === 'molrel') && (
+        {(kind === 'molpct' || kind === 'eqpct') && (
+          <ShareFields f={f} lineId={lineId} kind={kind} p={p} field={<NumberField className="field w-28" {...enter('value')} min={0} autoFocus ariaLabel="Share in percent" />} onChange={(k, x) => (setKind(k), setError(undefined), set(x))} />
+        )}
+        {kind === 'molrel' && (
           <div className="space-y-2">
             <div className="flex items-center gap-2">
               <NumberField {...enter('value')} min={0} autoFocus ariaLabel="mol percent" />
-              <span className="text-sm">{kind === 'molpct' ? `mol % of the group {${lname(f, lineId)} + selected}` : 'mol % relative to the selected component(s)'}</span>
+              <span className="text-sm">mol % relative to the selected component(s)</span>
             </div>
             <LinesMulti f={f} selected={(p.setLineIds ?? []).filter((x) => x !== lineId)} exclude={lineId} onChange={(ids) => set({ setLineIds: ids })} />
-          </div>
-        )}
-        {kind === 'eqpct' && (
-          <div className="flex items-center gap-2">
-            <NumberField {...enter('value')} min={0} autoFocus ariaLabel="eq percent" />
-            <span className="whitespace-nowrap text-sm">eq % of</span>
-            <SidePicker f={f} reactionId={p.reactionId} side={p.side} onChange={(r, s) => set({ reactionId: r, side: s })} />
           </div>
         )}
         {kind === 'loading' && (

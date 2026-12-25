@@ -103,7 +103,7 @@ export function lineTargetText(f: Formulation, lineId: string): { text: string; 
     case 'retainedwt':
       return {text:`${v(p.value)} wt% of final retained material (retained fraction)`,isAmount:false};
     case 'phr':
-      return { text: `${v(p.value)} phr`, isAmount: false };
+      return { text: `${v(p.value)} phr${f.resinLineIds?.length && f.resinLineIds.length < 3 ? ` on ${names(f.resinLineIds)}` : ''}`, isAmount: false };
     case 'molratio':
       return { text: `${v(p.a)} : ${v(p.b)} mol to ${lineName(f, p.refLineId!)}`, isAmount: false };
     case 'molpct':

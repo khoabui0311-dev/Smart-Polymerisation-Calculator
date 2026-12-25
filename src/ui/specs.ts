@@ -10,7 +10,7 @@ export const SPEC_OPTIONS: { kind: SpecKind; label: string; help: string }[] = [
   { kind: 'retainedwt', label: 'Weight % of final retained material', help: 'Retained portion of this material divided by theoretical final mass, after stated removal.' },
   { kind: 'phr', label: 'phr', help: 'Parts per hundred parts of resin or rubber.' },
   { kind: 'molratio', label: 'Molar ratio to another material', help: 'e.g. dithiol : trithiol = 6 : 1.' },
-  { kind: 'molpct', label: 'Mole % within a group of materials (substitution)', help: 'e.g. 20 mol% of the diacrylates is BDDA.' },
+  { kind: 'molpct', label: 'Share in % of moles or of groups', help: 'e.g. 20 % of the two amines. You choose what the percentage is a share of.' },
   { kind: 'molrel', label: 'Mole % relative to other materials', help: 'e.g. 5 mol% relative to the diamine.' },
   { kind: 'eqpct', label: 'Share of reactive equivalents', help: 'e.g. TREN supplies 30 % of all NH₂ groups.' },
   { kind: 'loading', label: 'Catalyst / initiator loading per functional group', help: 'mol per 100 mol of a functional group, e.g. 1 mol% DBU per SH.' },

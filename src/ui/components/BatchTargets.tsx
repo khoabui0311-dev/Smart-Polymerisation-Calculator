@@ -122,7 +122,7 @@ export function BatchTargets({ f, res, apply, conflictIds, onNotice, request }: 
   return (
     <div
       ref={box}
-      className="space-y-1"
+      className="setup-field"
       data-batch-targets
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !change || !(e.target as HTMLElement).closest('[data-batch-change], [data-batch-basis]')) return;
@@ -130,6 +130,7 @@ export function BatchTargets({ f, res, apply, conflictIds, onNotice, request }: 
         answer();
       }}
     >
+      <span className="setup-label">Batch size</span>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
         {targets.map((c) => {
           const t = targetInfo(c, f);
@@ -137,7 +138,6 @@ export function BatchTargets({ f, res, apply, conflictIds, onNotice, request }: 
           const b = change?.id === c.id ? change.basis : c.target.basis;
           return (
             <div key={c.id} data-target-row data-batch-id={c.id} data-batch-input={c.target.basis} className={`${row} ${conflictIds.includes(c.id) ? 'rounded-md bg-red-50 px-2' : ''}`}>
-              <span className="text-sm font-medium text-slate-700">Prepare</span>
               <NumberField className="field w-24 text-right" value={t.value} min={0} ariaLabel={t.label} onCommit={(v) => v !== undefined && replace(c.id, { value: toBase(v, unit) })} />
               <select className={selectClass} value={unit} aria-label="Unit" title="Shows the same mass in another unit. To change the mass, type a new number." onChange={(e) => replace(c.id, { displayUnit: e.target.value })}>
                 {UNITS.map((u) => <option key={u}>{u}</option>)}
@@ -153,8 +153,7 @@ export function BatchTargets({ f, res, apply, conflictIds, onNotice, request }: 
         })}
         {!targets.length && (
           <div className={row} data-batch-input={basis}>
-            <span className="text-sm font-medium text-slate-700">Prepare</span>
-            <NumberField className="field w-24 text-right" ariaLabel={`Batch mass (${massUnit})`} value={on(basis) === undefined ? undefined : fromBase(on(basis)!, massUnit)} displayDecimals={dec} min={0} placeholder="mass" onCommit={(v) => setMass(basis, v, massUnit)} />
+                        <NumberField className="field w-24 text-right" ariaLabel={`Batch mass (${massUnit})`} value={on(basis) === undefined ? undefined : fromBase(on(basis)!, massUnit)} displayDecimals={dec} min={0} placeholder="mass" onCommit={(v) => setMass(basis, v, massUnit)} />
             <span className="text-sm text-slate-600">{massUnit}</span>
             <select className={selectClass} value={basis} aria-label="Basis of the batch mass" title={BATCH_BASES.find((x) => x.id === basis)?.title} onChange={(e) => setBasis(e.target.value as Basis)}>
               {options(basis)}
@@ -163,21 +162,20 @@ export function BatchTargets({ f, res, apply, conflictIds, onNotice, request }: 
         )}
         {draft && targets.length > 0 && !isSet(draft) && (
           <div className={row} data-batch-input={draft} data-batch-draft>
-            <span className="text-sm font-medium text-slate-700">Prepare</span>
-            <NumberField className="field w-24 text-right" ariaLabel={`Batch mass ${basisLabel(f, draft)}`} value={undefined} min={0} placeholder="mass" onCommit={(v) => setMass(draft, v, massUnit)} />
+                        <NumberField className="field w-24 text-right" ariaLabel={`Batch mass ${basisLabel(f, draft)}`} value={undefined} min={0} placeholder="mass" onCommit={(v) => setMass(draft, v, massUnit)} />
             <span className="text-sm text-slate-700">{massUnit} {basisLabel(f, draft)}</span>
             <button className="rounded p-1 text-slate-500 hover:bg-slate-100" onClick={() => setDraft(undefined)} aria-label="Do not add this batch target" title="Do not add">
               <X size={15} />
             </button>
           </div>
         )}
-        {solved && (
-          <span className="text-xs text-slate-600" data-batch-derived>
-            {others.map((b) => (b === 'total' ? `Total to weigh ${show(on(b)!)} (everything, solvent included)` : `Reactive components ${show(on(b)!)}`)).join(' · ')}
-            {!targets.length && `${others.length ? ' · ' : ''}Set by the amounts you entered; a new value scales them`}
+      </div>
+        {solved && (others.length > 0 || !targets.length) && (
+          <span className="setup-note" data-batch-derived>
+            {others.map((b) => (b === 'total' ? `Total to weigh ${show(on(b)!)}` : `Reactive components ${show(on(b)!)}`)).join(' · ')}
+            {!targets.length && `${others.length ? ' · ' : ''}From your amounts; a new value scales them`}
           </span>
         )}
-      </div>
       {change && target && <BasisQuestion f={f} res={res} target={target} basis={change.basis} show={show} answer={answer} />}
       {closed && (
         <p className="text-xs text-slate-600" role="status" data-batch-change-closed>

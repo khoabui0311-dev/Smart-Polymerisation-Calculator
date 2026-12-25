@@ -44,9 +44,8 @@ const LINE_TARGETS: { kind: SpecKind; label: string; needsReaction?: boolean; ne
   { kind: 'amount', label: 'Amount of a material' },
   { kind: 'wt', label: 'Weight % of a material (as weighed)' },
   { kind: 'retainedwt', label: 'Weight % of final retained material' },
-  { kind: 'molpct', label: 'Mole % (substitution within a group)' },
+  { kind: 'molpct', label: 'Share in % (of moles or of groups)' },
   { kind: 'molratio', label: 'Molar ratio between two materials' },
-  { kind: 'eqpct', label: 'Share of reactive equivalents', needsReaction: true },
   { kind: 'loading', label: 'Catalyst / initiator loading', needsRole: ['catalyst', 'initiator', 'control_agent', 'additive'] },
   { kind: 'phr', label: 'phr (per hundred resin / rubber)' },
 ];
@@ -98,48 +97,55 @@ export function TargetsSection({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-      {globals.length === 0 && materialTargets.length === 0 && <p className="py-1 text-sm text-slate-500">No ratio or loading targets yet. Amounts you type in the table are used as they are. Add a target (a reaction ratio, a loading) to have the other amounts calculated.</p>}
+    <>
+      {globals.length === 0 && materialTargets.length === 0 && <p className="setup-hint">Amounts you type are used as they are. With a target, such as a ratio, the other amounts are calculated.</p>}
       <div className="contents">
         {globals.map((c) => {
           const t = targetInfo(c, f);
           const bad = conflictIds.includes(c.id);
+          const removeButton = (
+            <button className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-red-700" onClick={() => remove(c.id)} aria-label={`Remove ${t.label}`} title="Remove target">
+              <X size={15} />
+            </button>
+          );
           return (
-            <div key={c.id} data-target-row className={`group flex min-h-9 items-center gap-2 ${bad ? 'rounded-md bg-red-50 px-2' : ''}`}>
+            <div key={c.id} data-target-row className={`setup-field ${bad ? 'setup-conflict' : ''}`}>
               {t.kind === 'ratio' || t.kind === 'solids' || t.kind === 'share' ? (
                 <>
-                  <span className="text-sm text-slate-700" title={t.kind === 'ratio' ? 'Equivalent ratio of the reactive groups (1 = stoichiometric balance)' : t.kind === 'share' ? `${describeConstraint(c, f)} — composition only; it does not establish morphology` : 'Mass of dry solids as a percentage of the whole batch'}>
+                  <span className="setup-label" title={t.kind === 'ratio' ? 'Equivalent ratio of the reactive groups (1 = stoichiometric balance)' : t.kind === 'share' ? `${describeConstraint(c, f)} — composition only; it does not establish morphology` : 'Mass of dry solids as a percentage of the whole batch'}>
                     {t.kind === 'ratio' ? t.label.replace(' ratio',' eq ratio') : t.label}
                   </span>
-                  <div className="flex items-center gap-1">
-                    <NumberField className="field w-24 text-right" value={t.value} min={0} ariaLabel={t.label} autoFocus={focusId === c.id} onCommit={(v) => v !== undefined && replace({ ...c, value: v })} />
+                  <div className="flex min-h-9 items-center gap-1.5">
+                    <NumberField className="field w-20 text-right font-semibold" value={t.value} min={0} ariaLabel={t.label} autoFocus={focusId === c.id} onCommit={(v) => v !== undefined && replace({ ...c, value: v })} />
                     {t.unit && <span className="text-sm text-slate-500">{t.unit}</span>}
+                    {t.kind === 'ratio' && t.value !== undefined && <RatioSlider value={t.value} label={t.label} onCommit={(v) => replace({ ...c, value: v })} />}
+                    {removeButton}
                   </div>
-                  {t.kind === 'ratio' && t.value !== undefined && <RatioSlider value={t.value} label={t.label} onCommit={(v) => replace({ ...c, value: v })} />}
                 </>
               ) : (
                 <>
-                  <span className="text-sm text-slate-700">{t.text}</span>
-                  <button className="btn-ghost" onClick={() => editTarget(c)} aria-label="Edit target">
-                    <Pencil size={14} />
-                  </button>
+                  <span className="setup-label">Target</span>
+                  <div className="flex min-h-9 items-center gap-1">
+                    <span className="text-sm text-slate-700">{t.text}</span>
+                    <button className="btn-ghost" onClick={() => editTarget(c)} aria-label="Edit target">
+                      <Pencil size={14} />
+                    </button>
+                    {removeButton}
+                  </div>
                 </>
               )}
-              <button className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-red-700 focus:opacity-100 group-hover:opacity-100" onClick={() => remove(c.id)} aria-label={`Remove ${t.label}`} title="Remove target">
-                <X size={15} />
-              </button>
             </div>
           );
         })}
       </div>
-      <div>
+      <div className="setup-field">
         <Popover
           button={
             <>
-              <Plus size={15} /> Add target
+              <Plus size={15} /> Add a target
             </>
           }
-          className="btn-ghost text-teal-800"
+          className="btn"
           panelClass="w-80"
         >
           {(close) =>
@@ -227,7 +233,7 @@ export function TargetsSection({
         </Popover>
       </div>
       {composition && <CompositionRatioEditor f={f} initial={composition.initial} onClose={()=>setComposition(null)} onApply={c=>{if(composition.initial)replace(c);else add(c);setComposition(null)}}/>}
-    </div>
+    </>
   );
 }
 
