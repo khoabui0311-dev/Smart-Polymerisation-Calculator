@@ -3,6 +3,27 @@
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow
 semantic versioning.
 
+## [2.3.0-rc.1] — 2026-12-25 — New screens and material database
+
+Details: [docs/CANDIDATE_2.3.0-rc.1.md](docs/CANDIDATE_2.3.0-rc.1.md). No change to the equations.
+
+### Added
+- 151 more materials (193 in total), and the source of each value beside it.
+- Lots with the values of their certificate, and bottles with dates and place.
+- Import of a material list from Excel, with a template to fill in and a preview.
+- Weighing one material at a time, with the bottles of the lab to choose from.
+- The arithmetic beside every result in Analysis.
+- A share in % says what it is a share of, with the mass that each choice gives.
+
+### Changed
+- *Workspace* is now *Recipes*: one list with filters for project and status, in place of the project sidebar and shortcuts.
+- One Recipe page in place of the Builder and Spreadsheet views, with key results and group balance.
+
+### Fixed
+- Rounding noise in residual groups is shown as 0.
+- The Weigh tab no longer fails when a recipe becomes unsolved while it is open.
+- Missing labels for screen readers, and text with too little contrast in the recipe table.
+
 ## [2.2.0-rc.4] — 2026-12-25 — Complete lab records
 
 Details: [docs/CANDIDATE_2.2.0-rc.4.md](docs/CANDIDATE_2.2.0-rc.4.md). No change to the calculation. Versions between 1.4 and this one are

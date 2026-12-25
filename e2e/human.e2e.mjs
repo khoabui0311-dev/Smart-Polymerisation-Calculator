@@ -92,11 +92,11 @@ const row = (name) => page.locator('tbody tr', { hasText: name }).first();
 const massOf = async (i) => (await cell(`${i}:mass`).inputValue()).trim();
 const notice = () => page.locator('[role="status"]').allInnerTexts().then((t) => t.join(' | '));
 const shot = (n) => page.screenshot({ path: SHOTS + n + '.png' });
-const home = () => nav('Workspace');
+const home = () => nav('Recipes');
 const openExample = async (t) => {
   await home();
-  await page.locator('button.btn-primary', { hasText: 'New formulation' }).click();
-  await page.getByRole('dialog', { name: 'New formulation' }).getByRole('menuitem', { name: new RegExp(t.replace(/[()+]/g, '.')) }).click();
+  await page.locator('button.btn-primary', { hasText: 'New recipe' }).click();
+  await page.getByRole('dialog', { name: 'New recipe' }).getByRole('menuitem', { name: new RegExp(t.replace(/[()+]/g, '.')) }).click();
   await page.getByText('Amounts calculated.').waitFor();
 };
 const tab = (name) => page.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
@@ -114,8 +114,8 @@ try {
   await page.goto(APP_URL);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  // Preserve the established spreadsheet regression contract. Builder is tested separately.
-  await page.evaluate(() => sessionStorage.setItem('polylab.recipe.view','spreadsheet'));
+  // Most steps read the whole record as a table; the one-material view has a step of its own.
+  await page.evaluate(() => sessionStorage.setItem('polylab.weigh.view', 'table'));
 
   await step('P1 first-year student: personal greeting, plain-language target, guidance says what, why and what next', async () => {
     await nav('Settings');
@@ -124,11 +124,11 @@ try {
     await axe('settings (personal)');
     await home();
     assert.match(await page.locator('[data-greeting]').innerText(), /, Alex\.$/);
-    await page.locator('button.btn-primary', { hasText: 'New formulation' }).click();
-    const d = page.getByRole('dialog', { name: 'New formulation' });
+    await page.locator('button.btn-primary', { hasText: 'New recipe' }).click();
+    const d = page.getByRole('dialog', { name: 'New recipe' });
     await d.getByLabel('Reaction').selectOption({ label: 'Epoxy–amine' });
     await d.getByRole('button', { name: 'Create' }).click();
-    await page.getByText('Prepare', { exact: true }).waitFor();
+    await page.getByText('Batch size', { exact: true }).waitFor();
     assert.equal(await page.getByLabel('Basis of the batch target').inputValue(), 'reactive');
     // empty: what + why
     assert.match(await statusText(), /Add the materials/);
@@ -166,36 +166,39 @@ try {
     await tab('Analysis');
     const it = await page.locator('[data-interpretation]').innerText();
     assert.match(it, /N–H limiting, Epoxide in 11\.1 % excess/);
-    assert.match(it, /ideal theory/i);
-    assert.match(await page.locator('[data-gel-text]').first().innerText(), /Gelation predicted at 0\.\d+ conversion/);
+    assert.match(it, /Ideal model/);
+    assert.match(await page.locator('[data-gel-text]').first().innerText(), /Gelation is not vitrification or full cure/);
     assert.match(await page.locator('[data-gel-text]').first().innerText(), /may differ in either direction/);
     const gelModels = page.locator('[data-gel-models]').first();
+    const result = (key) => page.locator(`[data-result="${key}"]`);
     assert.match(await gelModels.innerText(), /Flory–Stockmayer/);
-    assert.match(await gelModels.innerText(), /Carothers \/ Pinner/);
-    assert.equal(await gelModels.locator('.gel-key-card').count(), 2);
-    assert.equal(await page.locator('.analysis-detail[open]').count(), 0, 'detailed scientific sections collapsed by default');
-    assert.match(await gelModels.innerText(), /60\.86%/);
-    assert.match(await gelModels.innerText(), /80\.56%/);
+    assert.match(await gelModels.innerText(), /Carothers/);
+    assert.equal(await result('pBc').locator('[data-result-value]').innerText(), '0.6086');
+    assert.equal(await result('carGel').locator('[data-result-value]').innerText(), '0.8056');
+    // each value stands beside the arithmetic it comes from, and says what kind of statement it is
+    assert.match(await result('ratio').innerText(), /0\.9000\s+52\.876 \/ 58\.751\s+Exact/);
+    assert.match(await result('pBc').innerText(), /1 \/ √\(0\.9000 × 1\.000 × 3\.000\)/);
+    assert.match(await page.locator('[data-key-strip] [data-key-result="pBc"]').innerText(), /60\.86 %/);
+    assert.match(await result('vitrification').innerText(), /Needs experiment/);
     const network = page.locator('[data-network-highlights]').first();
-    await network.getByText('Ideal elastically active strand density νₑ',{exact:true}).waitFor();
-    await network.getByText('Apparent molecular weight between crosslinks M꜀',{exact:true}).waitFor();
     const conversion = network.getByLabel('Stated conversion',{exact:true});
     await conversion.fill('0.9');
     await conversion.press('Enter');
-    await network.locator('[data-network-metric="p_nu"]').waitFor();
-    await network.locator('[data-network-metric="p_Mc"]').waitFor();
+    await network.locator('[data-result="p_nu"]').waitFor();
+    await network.locator('[data-result="p_Mc"]').waitFor();
     assert.match(await network.locator('[data-network-conversion]').innerText(),/At stated conversion/);
-    const residual=network.locator('[data-residual-highlights]');
+    const residual=page.locator('[data-residual-highlights]').first();
     const sideA=residual.locator('[data-residual-side="A"]');
     const sideB=residual.locator('[data-residual-side="B"]');
-    assert.match(await sideA.locator('[data-residual-conversion]').innerText(),/81\.00% converted/);
-    assert.match(await sideB.locator('[data-residual-conversion]').innerText(),/90\.00% converted/);
+    assert.match(await sideA.locator('[data-residual-conversion]').innerText(),/81\.00 %/);
+    assert.match(await sideB.locator('[data-residual-conversion]').innerText(),/90\.00 %/);
     const remainingBefore=await sideA.locator('[data-residual-remaining]').innerText();
     await network.getByLabel('Conversion of',{exact:true}).selectOption('A');
     await page.waitForFunction(()=>Math.abs(Number(document.querySelector('[data-network-highlights] input[aria-label="Stated conversion"]').value)-.81)<1e-10);
     assert.equal(await sideA.locator('[data-residual-remaining]').innerText(),remainingBefore);
     await residual.getByLabel('Residual amount unit').selectOption('mol');
-    assert.match(await sideA.locator('[data-residual-remaining]').innerText(),/ mol$/);
+    assert.ok(Math.abs(num(await sideA.locator('[data-residual-remaining]').innerText())*1000-num(remainingBefore))<1e-3);
+    assert.match(await residual.innerText(),/Left \(mol\)/);
     await residual.getByLabel('Residual amount unit').selectOption('mmol');
     await conversion.fill('0.95');
     await conversion.press('Enter');
@@ -211,14 +214,17 @@ try {
     await conversion.fill('0.3');
     await conversion.press('Enter');
     await network.locator('[data-network-unavailable]').waitFor();
-    assert.equal(await network.locator('[data-network-metric="p_Mc"], [data-network-metric="full_Mc"]').count(),0);
-    assert.equal(await network.locator('[data-network-metric="p_nu"], [data-network-metric="full_nu"]').count(),0);
+    assert.equal(await network.locator('[data-result="p_Mc"]').count(),0);
+    assert.equal(await network.locator('[data-result="p_nu"]').count(),0);
     await shot('network-highlights-pre-gel');
+    // the limit at complete conversion stays available, folded away
+    await network.getByText('At complete conversion of the limiting group').click();
+    await network.locator('[data-result="full_Mc"]').waitFor();
     await conversion.fill('');
     await conversion.press('Enter');
-    await network.locator('[data-network-metric="full_Mc"]').waitFor();
+    await network.locator('[data-result="full_Mc"]').waitFor();
     assert.match(await network.locator('[data-network-conversion]').innerText(),/Theoretical limit/);
-    await shot('builder-analysis-key-parameters');
+    await shot('analysis-key-parameters');
     const compositionBars = await page.locator('[data-composition-bars] [role="listitem"]').evaluateAll((items) =>
       items.map((item) => ({
         percent: Number(item.textContent.match(/([\d.]+) wt%/)?.[1]),
@@ -275,40 +281,68 @@ try {
     await shot('p3-weigh-next');
   });
 
+  await step('P3 technician: one material at a time, with the reading judged while it is typed', async () => {
+    await openExample('Epoxy–amine, off-stoichiometric');
+    await page.evaluate(() => sessionStorage.removeItem('polylab.weigh.view'));
+    await tab('Weigh');
+    const one = page.locator('[data-weigh-one]');
+    assert.equal(await one.locator('[data-weigh-target]').innerText(), '10.0000 g');
+    assert.match(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? ''), /^Actual mass of Bisphenol A/);
+    const verdict = one.locator('[data-weigh-verdict]');
+    await page.keyboard.type('10.2');
+    assert.match(await verdict.innerText(), /^Outside tolerance, \+0\.2000 g \(\+2\.00 %\)$/);
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('01');
+    assert.match(await verdict.innerText(), /^Within tolerance/);
+    await one.getByRole('button', { name: 'Save and go to IPDA' }).click();
+    await page.waitForFunction(() => /^Actual mass of Isophorone/.test(document.activeElement?.getAttribute('aria-label') ?? ''));
+    await one.getByLabel('Lot used of Isophorone diamine').fill('EX-I9');
+    await one.getByLabel('Lot used of Isophorone diamine').press('Enter');
+    await one.getByLabel(/^Actual mass of/).fill('2.2512');
+    await one.getByLabel(/^Actual mass of/).press('Enter');
+    await page.keyboard.type('abc');
+    await one.getByRole('button', { name: 'Save', exact: true }).click();
+    assert.match(await one.locator('[data-weigh-list]').innerText(), /Lot EX-I9/);
+    assert.match(await verdict.innerText(), /not saved/);
+    await page.locator('[data-unsaved-summary]').waitFor();
+    await axe('weigh one material');
+    await one.getByLabel(/^Actual mass of/).fill('0.1');
+    await one.getByLabel(/^Actual mass of/).press('Enter');
+    await page.getByRole('button', { name: 'Finalize record' }).waitFor();
+    await one.getByRole('button', { name: 'Back to IPDA' }).click();
+    assert.equal(await one.getByLabel(/^Actual mass of/).inputValue(), '2.2512');
+    await shot('p3-weigh-one');
+    await page.getByRole('button', { name: 'Whole table' }).click();
+    assert.equal(await page.locator('.weigh-actual-input').count(), 3);
+  });
+
   await step('P4 R&D engineer: IPN shows the basis of every share and the precursor → retained mass flow', async () => {
     await openExample('IPN: thiol–acrylate + VU networks');
     await page.getByText('Share of total weighed').waitFor();
     await page.getByText(/share of the final dry material/).first().waitFor();
     await tab('Analysis');
     const flow = await page.locator('[data-mass-flow]').innerText();
-    assert.match(flow, /Weighed in total \(precursors\)/);
-    assert.match(flow, /reaction byproduct removed/);
-    assert.match(await page.locator('[data-composition-bars]').innerText(), /Basis: wt% of total mass as weighed/);
+    assert.match(flow, /Weighed in total/);
+    assert.match(flow, /Reaction by-product removed/);
+    assert.equal(await page.locator('[data-composition-bars] [role="listitem"]').count(), 5);
+    assert.equal(await page.locator('[data-interpret-reaction]').count(), 2, 'both networks are analysed');
     await shot('p4-ipn-analysis');
   });
 
-  await step('P5 returning user: projects in a collapsible sidebar, continue limited to four, your materials one click away', async () => {
+  await step('P5 returning user: one recipe to continue, recipes of one project', async () => {
     await home();
-    assert.ok((await page.locator('[aria-labelledby="recent-h"] button').count()) <= 4);
+    assert.match(await page.locator('[aria-labelledby="recent-h"]').innerText(), /IPN/);
     const r = page.locator('tbody tr', { hasText: 'IPN' }).first();
     await r.getByRole('button', { name: /^Actions for/ }).click();
     await page.getByRole('menuitem', { name: /Move to project/ }).click();
     await page.locator('#move-input').fill('Coatings');
     await page.getByRole('button', { name: 'Move', exact: true }).click();
-    const side = page.locator('[data-project-sidebar]');
-    await side.getByRole('button', { name: /Coatings/ }).click();
-    assert.match(await page.locator('#all-h').innerText(), /^Coatings \(1\)/);
-    await axe('landing with project sidebar');
-    await shot('p5-project-sidebar');
-    await side.getByRole('button', { name: /All formulations/ }).click();
-    await page.locator('[data-my-materials]').getByRole('button', { name: 'DGEBA' }).click();
-    await page.getByText(/Quick calculation — DGEBA/).first().waitFor().catch(() => {});
-    assert.equal(await page.locator('[data-cell="0:mass"]').count(), 1, 'quick calculation starts with the material');
-    await home();
-    await page.getByRole('button', { name: 'Hide projects' }).click();
-    await page.reload();
-    await page.getByRole('button', { name: 'Show projects' }).waitFor();
-    await page.getByRole('button', { name: 'Show projects' }).click();
+    await page.getByLabel('Project', { exact: true }).selectOption('p:Coatings');
+    assert.equal(await page.locator('[data-recipe-list] tbody tr').count(), 1);
+    await axe('recipes of one project');
+    await shot('p5-project');
+    await page.getByLabel('Project', { exact: true }).selectOption({ index: 0 });
+    assert.ok(await page.locator('[data-recipe-list] tbody tr').count() > 1);
   });
 
   await step('series results: only the columns that change, sticky header', async () => {
@@ -374,29 +408,34 @@ try {
     assert.equal(await first.locator('.weigh-actual-input').inputValue(), '10.01', 'same recorded value on desktop');
   });
 
-  await step('builder: browse by category without typing, group by chemistry and preserve BOM', async () => {
+  await step('add a material: what fits the reaction first, several at once, one undo step', async () => {
     await home();
     await page.getByRole('button', {name:'Quick calculation',exact:true}).click();
-    await page.getByRole('button',{name:'Builder',exact:true}).click();
-    await page.getByRole('button',{name:'Browse chemicals',exact:true}).click();
-    const dialog = page.getByRole('dialog',{name:'Choose a chemical'});
-    await dialog.getByRole('navigation',{name:'Chemical categories'}).getByRole('button',{name:/^Solvent/}).click();
-    assert.equal(await dialog.getByLabel('Filter chemicals').inputValue(),'');
+    await page.getByRole('button',{name:'Add a material',exact:true}).click();
+    const dialog = page.getByRole('dialog',{name:'Add a material'});
+    await dialog.getByLabel('Show materials').selectOption('solvent');
+    assert.equal(await dialog.getByLabel('Filter materials').inputValue(),'');
     await dialog.getByRole('button',{name:/^Choose /}).first().click();
-    await dialog.getByRole('navigation',{name:'Chemical categories'}).getByRole('button',{name:/^Monomer/}).click();
+    await dialog.getByLabel('Show materials').selectOption('monomer');
     await dialog.getByRole('button',{name:/^Choose /}).first().click();
-    assert.equal(await dialog.getByText('2 selected',{exact:true}).count(),1);
-    await shot('builder-chemical-browser');
+    assert.equal(await dialog.getByLabel('Selected materials').getByRole('button').count(),2);
+    await axe('add a material');
+    await shot('add-material');
     await dialog.getByRole('button',{name:'Add 2 materials',exact:true}).click();
     assert.equal(await cell('0:mass').count(),1);
     assert.equal(await cell('1:mass').count(),1);
     await page.getByRole('button',{name:'Undo',exact:true}).click();
     assert.equal(await cell('0:mass').count(),0,'multi-material addition is one undo step');
     await openExample('Epoxy–amine, off-stoichiometric');
-    await page.getByRole('region',{name:/Side A/}).waitFor();
-    await page.getByRole('region',{name:/Side B/}).waitFor();
+    await page.getByRole('button',{name:'Add a material',exact:true}).click();
+    await dialog.getByRole('region',{name:'Fits side A of this reaction (Epoxide)'}).waitFor();
+    await dialog.getByRole('region',{name:'Fits side B of this reaction (N–H)'}).getByRole('button',{name:/^Choose\s+IPDA/}).waitFor();
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await page.locator('[data-material-part]').allInnerTexts(),['A: epoxide','B: N–H','Catalyst']);
+    assert.match(await page.locator('[data-recipe-results]').innerText(),/60\.86 %/);
+    assert.match(await page.locator('[data-balance-bars]').innerText(),/N–H limiting, epoxide in 11\.1 % excess/);
     const original = await total();
-    await shot('builder-epoxy');
+    await shot('recipe-epoxy');
     const batch = page.getByLabel('Batch mass (g)',{exact:true});
     assert.match(await batch.inputValue(), /^\d+\.\d{4}$/, 'calculated total respects default four decimal places');
     await batch.focus();await batch.press('Tab');
@@ -405,22 +444,19 @@ try {
     await page.waitForFunction(() => document.querySelector('[data-cell="total:mass"]')?.value === '25.0000');
     await page.getByRole('button',{name:'Undo',exact:true}).click();
     await page.waitForFunction(v => document.querySelector('[data-cell="total:mass"]')?.value === v, original);
-    await page.getByRole('button',{name:'Spreadsheet',exact:true}).click();
     assert.equal(await total(),original);
-    await page.getByRole('button',{name:'Builder',exact:true}).click();
     await page.setViewportSize({width:390,height:844});
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth-document.documentElement.clientWidth),0);
-    await shot('builder-mobile');
+    await shot('recipe-mobile');
     await page.setViewportSize({width:1366,height:768});
   });
 
-  await step('WP1: create, change basis, edit and remove composition ratio without leaving Builder', async () => {
+  await step('WP1: create, change basis, edit and remove composition ratio without leaving the recipe', async () => {
     await home();
     await page.locator('button[title="Materials and amounts only — no reaction needed (mixtures, dilutions)"]').click();
-    await page.getByRole('button',{name:'Builder',exact:true}).click();
     await addMaterial('DGEBA');
     await addMaterial('IPDA');
-    await page.getByRole('button',{name:'Add target',exact:true}).click();
+    await page.getByRole('button',{name:'Add a target',exact:true}).click();
     await page.getByRole('menuitem',{name:'Composition ratio (molar / functional group / mass)',exact:true}).click();
     const d = page.getByRole('dialog',{name:'Add composition ratio'});
     await d.getByLabel('Ratio basis').selectOption('mass');
@@ -452,18 +488,17 @@ try {
   await step('WP3: use the same water record as retained medium and calculate final-material wt%', async () => {
     await home();
     await page.locator('button[title="Materials and amounts only — no reaction needed (mixtures, dilutions)"]').click();
-    await page.getByRole('button',{name:'Builder',exact:true}).click();
     await addMaterial('DGEBA');
     await addMaterial('Water');
     await addMaterial('DMF');
     await typeCell('0:mass',10);
     await typeCell('2:mass',50);
-    await page.getByRole('button',{name:'Edit properties of Water',exact:true}).click();
+    await page.locator('.recipe-material-name').getByRole('button',{name:'Water',exact:true}).click();
     const props=page.getByRole('dialog',{name:'Water',exact:true});
     await props.getByLabel('Material fate after processing').selectOption('retained_liquid');
     await shot('wp3-retained-medium-setting');
     await props.getByRole('button',{name:'Done',exact:true}).click();
-    await page.getByRole('button',{name:'Add target',exact:true}).click();
+    await page.getByRole('button',{name:'Add a target',exact:true}).click();
     await page.getByRole('menuitem',{name:'Weight % of final retained material',exact:true}).click();
     await page.getByRole('menuitem',{name:'Water',exact:true}).click();
     const d=page.getByRole('dialog');
@@ -476,7 +511,7 @@ try {
     await shot('wp3-retained-medium-formulation');
     await tab('Analysis');
     const flow=page.locator('[data-mass-flow]');
-    assert.match(await flow.innerText(),/designated retained liquid/);
+    assert.match(await flow.innerText(),/liquid that stays/);
     assert.match(await flow.innerText(),/16\.6667 g/);
     await shot('wp3-gel-mass-balance');
   });
@@ -497,18 +532,17 @@ try {
     await nav('Materials');
     await page.getByLabel('Search library').fill('WP2 GMA');
     assert.equal(await page.locator('[data-material-grade]').count(),1);
-    await page.getByRole('button',{name:'Groups',exact:true}).click();
-    await page.getByLabel('Epoxide (oxirane)',{exact:true}).check();
-    await page.getByLabel('Methacrylate',{exact:true}).check();
+    await page.getByLabel('Functional group',{exact:true}).selectOption({label:'Epoxide (oxirane)'});
     assert.equal(await page.locator('[data-material-grade]').count(),1);
     const detail=page.getByRole('region',{name:'Material details'});
-    await detail.getByRole('combobox',{name:/Grade record/}).selectOption('wp2-lot-b');
-    assert.match(await detail.innerText(),/95%/);
+    await page.locator('[data-material-grade]').first().click();
+    await detail.locator('[data-lot-record="wp2-lot-b"]').click();
+    assert.match(await detail.innerText(),/95 ?%/);
     await shot('wp2-material-library-lot');
     await page.getByLabel('Search library').fill('WP2-B');
     assert.equal(await page.locator('[data-material-grade]').count(),1);
-    assert.equal(await detail.getByRole('combobox',{name:/Grade record/}).inputValue(),'wp2-lot-b');
-    await page.getByLabel('Hydroxyl (alcohol)',{exact:true}).check();
+    assert.match(await detail.innerText(),/WP2-B/);
+    await page.getByLabel('Functional group',{exact:true}).selectOption({label:'Hydroxyl (alcohol)'});
     assert.equal(await page.locator('[data-material-grade]').count(),0);
     await page.getByRole('button',{name:'Clear filters',exact:true}).click();
     assert.ok(await page.locator('[data-material-grade]').count()>1);

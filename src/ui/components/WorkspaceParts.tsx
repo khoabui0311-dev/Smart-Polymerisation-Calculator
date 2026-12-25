@@ -83,7 +83,7 @@ export function FormulationSettings({ f, set }: { f: Formulation; set: (p: Parti
         )}
         <div>
           <label className="label">Description / preparation notes</label>
-          <textarea className="field" rows={3} value={f.description ?? ''} onChange={(e) => set({ description: e.target.value || undefined })} />
+          <textarea aria-label="Description / preparation notes" className="field" rows={3} value={f.description ?? ''} onChange={(e) => set({ description: e.target.value || undefined })} />
         </div>
       </div>
   );
@@ -204,7 +204,7 @@ export function LineEditor({ f, lineId, setLine, onClose, purity = false }: { f:
         </div>
         <div>
           <label className="label">Line notes</label>
-          <textarea className="field" rows={2} value={l.notes ?? ''} onChange={(e) => setLine(l.id, { notes: e.target.value || undefined })} />
+          <textarea aria-label="Line notes" className="field" rows={2} value={l.notes ?? ''} onChange={(e) => setLine(l.id, { notes: e.target.value || undefined })} />
         </div>
         <div className="rounded bg-slate-50 p-2 text-xs text-slate-600">
           <div>

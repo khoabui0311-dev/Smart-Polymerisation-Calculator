@@ -23,22 +23,22 @@ await new Promise((resolve, reject) => {
 });
 const browser = await chromium.launch();
 
-async function open({ example, db, tab = '', view = 'builder', size = [1366, 768] }) {
+async function open({ example, db, tab = '', size = [1366, 768] }) {
   const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.addInitScript(([k, v, w]) => {
+  await page.addInitScript(([k, v]) => {
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
-    sessionStorage.setItem('polylab.recipe.view', w);
+    sessionStorage.setItem('polylab.weigh.view', 'table');
     if (v) localStorage.setItem(k, v);
-  }, [KEY, db && JSON.stringify(db), view]);
+  }, [KEY, db && JSON.stringify(db)]);
   await page.goto(APP + (db ? `#/workspace/${encodeURIComponent(db.formulations[0].id)}${tab}` : ''));
   if (example) {
-    await page.getByRole('button', { name: 'New formulation', exact: true }).click();
+    await page.getByRole('button', { name: 'New recipe', exact: true }).click();
     await page.getByRole('menuitem', { name: example }).click();
     await page.locator('.recipe-grid').waitFor();
   }
@@ -51,7 +51,7 @@ async function open({ example, db, tab = '', view = 'builder', size = [1366, 768
     sizes: async () => (await s.f()).constraints.filter((c) => c.type === 'value' && !c.ownerLineId).map((c) => [c.target.basis, +c.value.toPrecision(10)]),
     total: () => page.locator('[data-cell="total:mass"]').inputValue(),
     target: async (name) => {
-      await page.getByRole('button', { name: 'Add target', exact: true }).press('Enter');
+      await page.getByRole('button', { name: 'Add a target', exact: true }).press('Enter');
       await page.getByRole('menuitem', { name }).press('Enter');
     },
     /** A real click: the button goes down where it is, and up at the same place, whatever has moved meanwhile. */
@@ -63,10 +63,9 @@ async function open({ example, db, tab = '', view = 'builder', size = [1366, 768
       await page.mouse.up();
     },
     undo: () => page.getByRole('button', { name: 'Undo', exact: true }).click(),
-    // Not audited here: the material rows of the Builder. Their name leaves out the visible mass, as before this suite (backlog).
     axe: async (name) => {
       await page.evaluate(AXE);
-      const v = await page.evaluate(async () => (await window.axe.run({ exclude: [['.builder-material-row']] }, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] })).violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target.join(' ')).join(', ')}`));
+      const v = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] })).violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target.join(' ')).join(', ')}`));
       assert.deepEqual(v, [], `accessibility: ${name}`);
     },
   };
@@ -95,7 +94,7 @@ const phrOf = async (s, name) => {
 const scenarios = {
   'batch: one input, its basis in words, and the other mass shown beside it': async () => {
     const s = await open({ example: THIOL });
-    assert.equal(await s.page.getByText('Prepare', { exact: true }).count(), 1);
+    assert.equal(await s.page.getByText('Batch size', { exact: true }).count(), 1);
     assert.equal(await s.page.getByLabel('Basis of the batch target').inputValue(), 'reactive');
     assert.match(await s.page.locator('[data-batch-derived]').innerText(), /Total to weigh 5\.0500 g/);
     await s.axe('recipe with a batch target');
@@ -163,10 +162,10 @@ const scenarios = {
     await s.until('f.constraints[0].value === 10');
     return s;
   },
-  'batch: "New formulation" says what its batch size refers to, and lets you choose': async () => {
+  'batch: "New recipe" says what its batch size refers to, and lets you choose': async () => {
     const s = await open({});
-    await s.page.getByRole('button', { name: 'New formulation', exact: true }).click();
-    const d = s.page.getByRole('dialog', { name: 'New formulation' }); // the empty Workspace shows the same form
+    await s.page.getByRole('button', { name: 'New recipe', exact: true }).click();
+    const d = s.page.getByRole('dialog', { name: 'New recipe' }); // the empty Workspace shows the same form
     const basis = d.getByLabel('What the batch size refers to');
     assert.equal(await basis.inputValue(), 'total');
     await d.getByLabel('Reaction', { exact: true }).selectOption('epoxy_amine');
@@ -233,7 +232,7 @@ const scenarios = {
     const s = await open({ db: epoxy });
     await s.page.locator('[data-input-checks] button').click();
     await s.page.getByRole('button', { name: 'Enter purity of IPDA' }).click();
-    const purity = s.page.getByRole('textbox', { name: 'Purity' });
+    const purity = s.page.getByRole('textbox', { name: 'Purity', exact: true });
     const save = s.page.getByRole('button', { name: 'Save material' });
     for (const bad of ['abc', '-5', '1e999']) {
       await purity.fill(bad);
@@ -252,7 +251,7 @@ const scenarios = {
     const s = await open({ db: epoxy });
     await s.page.locator('[data-input-checks] button').click();
     await s.page.getByRole('button', { name: 'Enter purity of IPDA' }).click();
-    const density = s.page.getByRole('textbox', { name: 'Density' });
+    const density = s.page.getByRole('textbox', { name: 'Density', exact: true });
     await density.fill('0,9x');
     await s.page.getByRole('button', { name: 'Save material' }).press('Enter');
     await s.page.getByText(/^Not saved: the marked value/).waitFor();
@@ -322,7 +321,6 @@ const scenarios = {
         await i.focus();
         await i.press('Tab');
       }
-      await s.page.getByRole('button', { name: 'Spreadsheet', exact: true }).click();
       await s.page.reload();
       await s.page.locator('.recipe-grid').waitFor();
       assert.deepEqual(await pick(), before, String(example));
@@ -333,13 +331,12 @@ const scenarios = {
   },
   'laptop: the recipe table starts early, tabs are whole, nothing overflows at 100, 125 and 150 %': async () => {
     let s;
-    for (const [size, builder, sheet] of [[[1366, 768], 600, 330], [[1093, 614], 680, 345], [[911, 512], 760, 420]])
-      for (const [view, limit] of [['builder', builder], ['spreadsheet', sheet]]) {
-        s = await open({ example: THIOL, size, view });
+    for (const [size, limit] of [[[1366, 768], 360], [[1093, 614], 520], [[911, 512], 560]]) {
+        s = await open({ example: THIOL, size });
         const r = await s.page.evaluate(() => ({ top: document.querySelector('.recipe-grid').getBoundingClientRect().top, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth, tabs: ((t) => t.scrollWidth - t.clientWidth)(document.querySelector('.recipe-tabs')) }));
-        assert.ok(r.top <= limit, `${size} ${view}: table at ${r.top}, limit ${limit}`);
-        assert.deepEqual([r.wide, r.tabs], [0, 0], `${size} ${view}`);
-        if (size[0] !== 911 || view !== 'spreadsheet') await s.page.context().close();
+        assert.ok(r.top <= limit, `${size}: table at ${r.top}, limit ${limit}`);
+        assert.deepEqual([r.wide, r.tabs], [0, 0], String(size));
+        if (size[0] !== 911) await s.page.context().close();
       }
     return s;
   },
@@ -660,9 +657,9 @@ Object.assign(scenarios, {
   'R8 table: group, role and meq of every material; entered and calculated are told apart; names stay in view; it fits at 100, 125 and 150 %': async () => {
     let s;
     for (const size of [[1366, 768], [1093, 614], [911, 512]]) {
-      s = await open({ example: THIOL, size, view: 'spreadsheet' });
-      const tags = await s.page.locator('[data-material-tags]').allInnerTexts();
-      assert.deepEqual(tags.map((t) => t.replace(/\s+/g, ' ')), ['SH ×2 Reactive', 'SH ×3 Reactive', 'Acrylate ×2 Reactive', 'Acrylate ×2 Reactive', 'Initiator'], String(size));
+      s = await open({ example: THIOL, size });
+      const tags = await s.page.locator('[data-material-part]').allInnerTexts();
+      assert.deepEqual(tags.map((t) => t.replace(/\s+/g, ' ')), ['B: SH', 'B: SH', 'A: C=C', 'A: C=C', 'Initiator'], String(size));
       assert.equal(await s.page.getByRole('columnheader', { name: 'meq' }).count(), 1);
       const fit = () => s.page.evaluate(() => { const w = document.querySelector('.recipe-grid-wrap'); return w.scrollWidth - w.clientWidth; });
       assert.equal(await fit(), 0, `${size}: table is cut off`);
@@ -679,12 +676,12 @@ Object.assign(scenarios, {
       await s.page.getByRole('dialog').waitFor();
       await s.page.context().close();
     }
-    s = await open({ example: EPOXY, view: 'spreadsheet' });
+    s = await open({ example: EPOXY });
     const states = () => s.page.locator('[data-row-state]').allInnerTexts();
-    assert.deepEqual(await states(), ['entered', 'calculated']); // the third has a phr target
+    assert.deepEqual(await states(), ['you entered', 'from the ratio', '1 phr on DGEBA']);
     await s.page.getByRole('button', { name: /^Fix Bisphenol/ }).press('Enter');
     await s.until('f.constraints[0].fixed');
-    assert.deepEqual(await states(), ['fixed', 'calculated']);
+    assert.deepEqual(await states(), ['fixed by you', 'from the ratio', '1 phr on DGEBA']);
     await s.axe('recipe table');
     await s.page.setViewportSize({ width: 390, height: 844 });
     const h = await s.page.locator('.recipe-cell-name').evaluateAll((e) => Math.max(...e.map((x) => x.getBoundingClientRect().height)));

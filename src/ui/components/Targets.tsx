@@ -20,7 +20,7 @@ function RatioSlider({ value, label, onCommit }: { value: number; label: string;
     setDrag(null);
   };
   return (
-    <span className="hidden items-center gap-1.5 md:flex" title="Drag to explore; release to apply (one undo step). Type in the field for an exact value.">
+    <span className="hidden items-center gap-1.5 min-[1100px]:flex" title="Drag to explore; release to apply (one undo step). Type in the field for an exact value.">
       <input
         type="range"
         className="h-1 w-24 cursor-pointer accent-[var(--color-primary)]"

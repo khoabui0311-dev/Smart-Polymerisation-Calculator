@@ -71,8 +71,8 @@ try {
     writeFileSync(seedFile, JSON.stringify(seed));
     console.log(`seeded “${MARKER}” with a finalized record: ${targets.join(', ')} g`);
   } else {
-    // 'Saved Projects' up to 1.2, 'Workspace' from 1.3
-    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^(Saved Projects|Workspace)$/ }).click();
+    // 'Saved Projects' up to 1.2, 'Workspace' from 1.3, 'Recipes' from 2.3
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^(Saved Projects|Workspace|Recipes)$/ }).click();
     await win.getByText(MARKER).first().waitFor();
     await win.getByText(MARKER).first().click();
     await win.getByText(SOLVED).waitFor();

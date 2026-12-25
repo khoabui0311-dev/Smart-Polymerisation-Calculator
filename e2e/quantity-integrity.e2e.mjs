@@ -36,12 +36,12 @@ async function open({ example, db, raw, tab = '', unit, size = [1366, 768] }) {
   await page.addInitScript(([k, v]) => {
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
-    sessionStorage.setItem('polylab.recipe.view', 'spreadsheet');
+    sessionStorage.setItem('polylab.weigh.view', 'table');
     if (v) localStorage.setItem(k, v);
   }, [KEY, stored]);
   await page.goto(APP + (stored ? `#/workspace/${encodeURIComponent(JSON.parse(stored).formulations[0].id)}${tab}` : ''));
   if (example) {
-    await page.getByRole('button', { name: 'New formulation', exact: true }).click();
+    await page.getByRole('button', { name: 'New recipe', exact: true }).click();
     await page.getByRole('menuitem', { name: example }).click();
     await page.locator('.recipe-grid').waitFor();
   }
@@ -99,7 +99,7 @@ const targetDialog = (s) => {
   return {
     dialog,
     edit: async () => {
-      await s.page.getByRole('button', { name: 'Add target', exact: true }).press('Enter');
+      await s.page.getByRole('button', { name: 'Add a target', exact: true }).press('Enter');
       await s.page.getByRole('menuitem', { name: /^Manage material targets/ }).press('Enter');
       await s.page.getByRole('menuitem', { name: /^Edit DGEBA target/ }).press('Enter');
       await dialog.waitFor();

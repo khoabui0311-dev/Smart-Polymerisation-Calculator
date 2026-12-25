@@ -32,7 +32,7 @@ async function open(db, hash = '', size = { width: 1366, height: 768 }) {
   await page.addInitScript(([k, v]) => {
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
-    sessionStorage.setItem('polylab.recipe.view', 'spreadsheet');
+    sessionStorage.setItem('polylab.weigh.view', 'table');
     if (v) localStorage.setItem(k, v);
   }, [KEY, db && JSON.stringify(db)]);
   await page.goto(APP + hash);
@@ -57,7 +57,7 @@ const axe = async (page, name) => {
 // Fixture written by the app itself: epoxy–amine example, 10 g DGEBA + IPDA + DBU, no purity stated.
 const base = await (async () => {
   const s = await open();
-  await s.page.getByRole('button', { name: 'New formulation', exact: true }).click();
+  await s.page.getByRole('button', { name: 'New recipe', exact: true }).click();
   await s.page.getByRole('menuitem', { name: /Epoxy–amine, off/ }).click();
   await s.until('f && f.lines.length === 3');
   const db = await s.page.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY);
@@ -406,6 +406,32 @@ Object.assign(scenarios, {
     await s.page.reload();
     await s.page.getByText(/Finalized \d/).waitFor();
     assert.deepEqual((await s.f()).actuals, before.actuals);
+    return s;
+  },
+  'one material at a time: the bottles of the library are offered, an expired one is marked, and the choice is stored and printed': async () => {
+    const db = weighed({ entries: [] });
+    const c = db.library.find((x) => x.id === 'builtin_ipda');
+    c.lot = 'L-1';
+    c.bottles = [
+      { id: 'b1', label: 'Bottle 1', useBy: '2020-01-31' },
+      { id: 'b2', label: 'Bottle 2', openedOn: '2026-01-02' },
+      { id: 'b3', label: 'Bottle 3', emptiedOn: '2026-01-03' },
+    ];
+    db.formulations[0].lines[1].chemical.lot = 'L-1';
+    const s = await open(db, weigh);
+    await s.page.getByRole('button', { name: 'One at a time' }).click();
+    const list = s.page.locator('[data-weigh-list]');
+    await list.getByRole('button', { name: /IPDA/ }).click();
+    const box = s.page.locator('[data-bottle-choice]');
+    assert.equal(await box.getByText('Bottle 3').count(), 0, 'an emptied bottle is offered');
+    assert.match(await box.innerText(), /Bottle 1[^]*past/i);
+    assert.equal(await box.locator('input:checked').count(), 0, 'a bottle was assumed');
+    await box.getByLabel(/Bottle 2/).check();
+    await s.until("f.actuals[0].entries.some((e) => e.bottle === 'Bottle 2' && e.lot === 'L-1')");
+    await axe(s.page, 'bottle choice');
+    await s.page.reload();
+    await list.getByText(/L-1, Bottle 2/).waitFor();
+    assert.deepEqual((await s.f()).lines.map((l) => l.chemical.id), f0.lines.map((l) => l.chemical.id));
     return s;
   },
   '1366×768 at 100, 125 and 150 %: no sideways scrolling; the action, its checks and the next target are in view': async () => {

@@ -12,82 +12,58 @@ Run anyway* (the files are not code-signed). No internet connection, account or 
 
 ## 2. Navigation
 
-Three destinations in the top bar:
-
-- **Workspace** — where you start, continue and organise work: recent formulations, every saved formulation
-  grouped by project, screening series and lab records.
-- **Materials** — the global library of materials.
-- **Settings** — personal preferences (your name for the greeting, mass unit, default table columns),
-  display (decimals, table density), backup and restore, custom functional groups, scientific methods and
-  information about the application. Nothing leaves your computer; there is no account.
+- **Recipes**: the start page. All recipes, projects and series.
+- **Materials**: the library of materials, with the source of each value, and the lots and bottles in your lab.
+- **Help and theory**: the equations and models.
+- **Settings**: display, backup and restore, custom functional groups. Nothing leaves your computer; there is no account.
 
 Old bookmarks (`#/saved`, `#/home`, `#/weigh/…`, `#/screening/…`) still open the right place.
 
-## 3. The Workspace page
+## 3. Recipes
 
-![Workspace](docs/screenshots/v3/after/06-workspace-landing.png)
+![Recipes](docs/screenshots/v4/recipes.png)
 
-- **Greeting and entry points** — *Quick calculation* (one click; materials and amounts only, no reaction
-  needed), **New formulation** (a small menu: name, reaction, batch size → *Create*, or one of six examples) and
-  *Import* (a formulation JSON file).
-- **Continue where you left off** — the four formulations you opened most recently, each with its next step
-  ("Ready to weigh", "Weighing in progress", "Needs more amounts or targets").
-- **Your materials** — your favourites (★ in Materials) and the materials you use most; one click starts a quick
-  calculation with that material. **Start from a template** opens an example.
-- **Project sidebar** (left; *Hide projects* folds it, and it stays folded) — *All formulations*, each project,
-  *No project* and *Archived*. Choosing one filters the list. On narrow windows a *Project* select replaces it.
-- **The list** — search (name, sample ID, project, series), group by project, reaction or nothing, sort by last
-  change, name or sample ID. A **project is optional**: assign one later in the formulation header or with
-  *Move to project…*.
-- **A screening series is one group** (layers icon) shared by all its samples, with the varied quantity and each
-  sample's value in their own column. *Compare all* opens the samples in one comparison table; *Open series*
-  opens the series view of the reference formulation.
-- **Selecting** rows (checkboxes) shows a bar with *Compare*, *Move to project…*, *Archive / Restore* and
-  *Delete…*. The ⋯ menu of a row has *Open, Duplicate, Rename…, Move to project…, Archive, Delete…*. Deleting
-  asks for confirmation; archiving only hides a formulation and is reversible.
-- *Import* reads a formulation JSON file.
+- **New recipe**: name, reaction and batch size, or one of six examples. **Quick calculation**: materials and amounts only, no reaction
+  needed. **Open a file**: a recipe saved as JSON.
+- **Continue** opens the recipe you used last, at its next step.
+- **The list** has a search, a filter by project and by status (*Ready to weigh*, *Weighing, 1 of 3*, …) and, under *Order*, sorting and
+  grouping by project, reaction or nothing.
+- **A series is one group**, with each sample's value in its own column. *Compare all* opens the samples in one table.
+- **Tick recipes** to compare, archive, delete or put them in a project. The ⋯ menu of a row has the same for one recipe. Deleting asks first;
+  archiving only hides.
 
-## 4. The formulation workspace
+## 4. One recipe
 
-![Recipe](docs/screenshots/v3/after/02-recipe-epoxy.png)
+![Recipe](docs/screenshots/v4/recipe.png)
 
-The header stays visible while you scroll: breadcrumb (Workspace › project › series), name, sample ID,
-project, the save state (*All changes saved*), undo / redo, and the actions:
-
-- the **primary action** of the view (in Recipe: **Start weighing**, available once every amount is determined). If the
-  calculation had to assume a material value, *n materials to check before weighing* stands below it: it lists the
-  assumption, opens each input directly (e.g. *Enter purity of IPDA*), or lets you *Weigh with these assumptions*.
-  Nothing is filled in for you;
-- **Duplicate** and **Export** (printable lab recipe, Excel, CSV, JSON);
-- **⋯ More**: *Save version…* (Ctrl+S), *Version history*, *Archive*, *Delete…*.
-
-Your work is saved automatically all the time; **Save version** is different — it keeps a named snapshot you can
-return to.
-
-Four tabs show the same formulation:
+The header stays visible: name, sample ID, project, save state, undo and redo, **Duplicate**, **Export** (printable recipe, Excel, CSV,
+JSON) and **⋯** (*Save version…* with Ctrl+S, *Version history*, *Archive*, *Delete…*). Your work is saved all the time; a *version* is a
+named copy that you can return to.
 
 | Tab | Use it to |
 | --- | --- |
-| **Recipe** | define the reaction, targets and materials; the table is the working surface |
-| **Analysis** | read equivalents, composition, network predictions, assumptions and the full calculation trace |
-| **Weigh** | record what you actually weigh |
-| **Series** | make a one-factor screening series from this formulation |
+| **Recipe** | set the reaction, the targets and the materials |
+| **Weigh** | record what you weigh, one material at a time |
+| **Analysis** | read every result with the calculation behind it |
+| **Series** | make a one-factor series from this recipe |
 
-Messages (for example "Pasted 3 values") appear in a line under the tabs and never cover the table. A message
-that asks a question — such as replacing a target — waits for your answer.
+Messages (for example "Pasted 3 values") stand under the tabs. A message that asks a question, such as replacing a target, waits for
+your answer.
 
 ### Recipe
 
-From top to bottom: reaction, **targets** on one or two lines, the **materials table**, the total, and the
-**status** directly under it. Recipe-relevant assumptions (unspecified purity, inferred molar masses) stay
-visible below. On a 1366 × 768 screen at 100 % a three-material recipe (and the IPN example) fits without
-scrolling; at 125 % the status needs a short scroll.
+At the top: reaction, batch size and targets. Below: the materials table with the total, then the **key results**. At the side: the
+status, **Start weighing** and the **group balance**. In a narrow window the status stands above the table.
 
-**Batch.** *Prepare [10] [g] [in total]* is the batch size; the last menu says what the mass refers to. *In total* is
+**Add a material.** Type a name in the last row of the table, or press *Add a material* to choose from the whole library by reactive
+group, with a filter for what is in your lab. If the calculation had to assume a material value, *n materials to check before weighing*
+names it and opens the input. Nothing is filled in for you.
+
+**Batch.** *Batch size [10] [g] [in total]*: the last menu says what the mass refers to. *In total* is
 everything you weigh. *Of reactive components* counts only the materials that react; solvent, catalysts and additives
 come on top. Dry solids, resin (phr basis) and final dry material (after removal of reaction byproducts such as water)
 are also available. The other mass is shown beside it. If you change what the mass refers to, KPA asks whether *the
-recipe* or *the number* should stay. You can set both masses (**+ Add target → Batch size**); if they cannot both hold,
+recipe* or *the number* should stay. You can set both masses (**Add a target → Batch size**); if they cannot both hold,
 both are kept and each *Keep …* button shows what the other one becomes.
 
 **Targets in plain words.** A functional-group ratio keeps its chemical name
@@ -111,18 +87,20 @@ satisfied, and offers *Check the analysis* or *Plan a series*. **Ready to weigh.
 had to be assumed; otherwise the next step is to check those materials. A solved recipe is consistent arithmetic; it does
 **not** predict that the experiment will succeed or that it is safe.
 
-Default columns: Material, Target (when a row has one), Mass, wt % of the total, mmol. The columns button in the
-table header adds meq, volume, molar mass, functionality, role, wt % of dry solids and mol % of reactive
-components; *Settings → Table density* chooses compact or comfortable rows.
+Default columns: material, part (side A or B of the reaction, or the role), M, equivalent weight, f, mass, volume, wt %, mmol and meq. Below
+1000 px window width M, equivalent weight and f are left out. The columns button in the table header chooses others.
 
 **Entering amounts and targets.** Type in a cell of the table (mass, wt %, mmol, volume). The value you type
-becomes an entry (white box, teal bar); calculated values are plain. A row's *Target* column shows targets such
-as "30 % of NH₂ equivalents". Add other targets (molar ratio, mol % of a group, catalyst loading, phr, solids
-content, stock concentration) with **+ Add target** or from the row menu (⋯).
+becomes an entry (white box, teal bar); calculated values are plain. The line under each mass says how it is set: *you entered*,
+*fixed by you*, a target such as *1 phr on DGEBA*, or *from the ratio*. Click it to change it. Add other targets (molar ratio, share in %,
+catalyst loading, phr, solids content) with **Add a target** or from the row menu (⋯).
 
-**Reading the table.** Beside each material stand its functional group with the count per molecule (`SH ×2`) and its role. *meq* gives the
-reactive equivalents. *Target* says how the amount is set: a target, *entered*, *fixed* or *calculated*. You can type over a calculated
-value with a dotted line; tinted columns are always calculated. More columns: the column button at the top right.
+**A share in %, for example "TREN is 20 %"**, always says of what: of the moles of the materials you tick, of their reactive groups, or of
+the moles of all reacting materials. These give different amounts, so the dialog shows the mass for each before you choose. It can be
+combined with a weighed amount of another material: *IPDA is 2 g and TREN is 20 % of the amines*.
+
+**Reading the table.** You can type over a calculated value with a dotted line; tinted columns are always calculated. *meq* are the
+reactive equivalents.
 
 **phr** asks *100 parts of which material(s)?* Tick the resin or rubber; hardener and additives normally stay outside.
 The preview shows the reference, the mass to weigh and which materials are recalculated before you *Apply*. The
@@ -176,21 +154,22 @@ The composition alone does not tell whether the networks interpenetrate or phase
 
 ### Analysis
 
-![Analysis](docs/screenshots/v3/after/p2-analysis-interpretation.png)
+![Analysis](docs/screenshots/v4/analysis.png)
 
-First the **Interpretation**: total batch and ratio, then per reaction the functional-group balance (two bars in
-meq, the limiting group and the excess in %) and the ideal gel conversion (a 0–1 scale marked *ideal theory*:
-equal reactivity, no cyclization — real networks usually gel later); the composition (wt % of everything weighed)
-and the theoretical mass balance (weighed → minus solvent → minus removed byproduct → retained dry mass). These are
-arithmetic or ideal predictions, never measurements. Then, in this order: the functional-group ledger,
-composition and mass balance tables,
-network and polymerization predictions (only for the chosen chemistry; a stated conversion can be entered here),
-model assumptions, then **Calculation traceability** (properties used, equations and solver, models and
-references) and **Analysis settings**, both folded. Nothing is shown while the recipe is not solved.
+The numbers you need most are at the top. Below, each table has four columns: **result, value, calculation, type**. The *calculation* is the
+arithmetic with the numbers of your recipe, so you can check it by hand. *Type* says how far to trust it (see section 5).
+
+- **Stoichiometry**: equivalents, ratio, limiting group, excess.
+- **Functionality** and **Gel point**: average functionalities, and the gel conversion from each model side by side.
+- **Network**: at complete conversion, or at the conversion you type there: residual groups, sol fraction, Mc, crosslink density.
+- **Groups left after reaction**, **Composition and mass balance**.
+- Folded at the end: assumptions, group ledger, **Material data used**, **Equations solved**, models and settings (temperature, density).
+
+Nothing is shown while the recipe is not solved.
 
 ## 5. Reading results
 
-- **Assumptions / Check line** under the results: always visible. *Check:* marks chemistry warnings (for
+- **Assumptions and checks** stand with the results. *Check:* marks chemistry warnings (for
   example acrylates homopolymerise in thiol–ene, a multifunctional monomer in ROP). *Assumptions* lists
   unspecified purities and inferred molar masses — click *Review* to see and edit them.
 - Kinds of values:
@@ -225,27 +204,25 @@ after the upgrade; their identifiers are kept.
 
 ## 7. In the lab — Weigh
 
-![Weigh](docs/screenshots/v3/after/p3-weigh-next.png)
+![Weigh](docs/screenshots/v4/weigh.png)
 
-*Start weighing* (or the **Weigh** tab) shows material, target, a large input for the actual amount, deviation
-in grams and %, and whether it is within the tolerance (default ±1 %, can be changed). The **next material** to
-weigh is highlighted ("Next", larger target) and its input has the focus when the tab opens; Enter moves to the
-next material. Two counts are shown separately: **weighed** (n of N) and **within tolerance**. When everything is
-weighed and within tolerance, *Finalize record*. If something is outside the tolerance, KPA says which
-materials; correct them, or **Review deviations…**: the list of deviations, an optional reason (for example an
-intentional excess), then *Finalize with these deviations*. A finalized record is read-only (*Reopen for
+*Start weighing* (or the **Weigh** tab) shows **one material at a time**: the mass to weigh, the range within tolerance (default ±1 %), and a
+field for what the balance reads. Enter saves and goes to the next material. *Whole table* shows all materials at once; the choice is kept
+until you close the window. When everything is weighed and within tolerance, *Finalize record*. If something is outside, correct it or
+**Review deviations…**: the list, an optional reason, then *Finalize with these deviations*. A finalized record is read-only (*Reopen for
 correction* if needed).
+
+**Bottle in your hand.** If the material has a lot or bottles in Materials, they are offered here, and one past its use-by date is marked.
+Choose the one you hold, or *Other lot* and type it. Nothing is chosen for you.
 
 **A reading that is not a mass of 0 or more** (such as `-5` or `1o.5`) is not saved, and neither is a tolerance that cannot be read or is empty. It stays in the field, marked *Not
 saved*, also after a reload or a change of tab; *Keep saved …* or Esc brings back the recorded value. The record cannot be
 finalized until it is corrected or discarded. The same holds for the table in *Record details*, and *Paste masses column*
 takes over nothing if one line cannot be read (a blank line leaves its material unchanged).
 
-**Lot and supplier.** The next material shows its planned lot and supplier from the recipe of this record, or *unknown*.
-Type the lot you read on the bottle in **Lot used**, or press *Same as planned*. An empty field means *not recorded*; the planned
-lot is never taken over by itself. A different lot is marked, and does **not** change the calculation: purity and equivalent
-weight stay those of the planned lot. *Lot used* can be corrected for every material in *Record details* and is printed with the
-record. Assumed values (e.g. purity not stated) are named at the top of the tab.
+**Lot used.** An empty lot means *not recorded*. In *Whole table*, *Same as planned* takes over the planned lot. Another lot does **not** change
+the calculation: purity and equivalent weight stay those of the recipe. Lot and bottle can be corrected in *Record details* and are
+printed with the record.
 
 The actual total and the functional-group ratio from the actual amounts are shown. Each record keeps a copy of
 the recipe — targets and material properties — as it was when the record was started. Editing the formulation
@@ -258,7 +235,7 @@ weighed. The theoretical recipe is never changed by weighing.
 
 ![Compare](docs/screenshots/v3/after/09-compare.png)
 
-Select two or more formulations in the Workspace and click *Compare*, or *Compare all* on a series. The
+Select two or more formulations in Recipes and click *Compare*, or *Compare all* on a series. The
 comparison is one table, grouped into Sample, Materials (with the basis), Targets and Reaction outputs: rows are sample information, materials, total, functional-group ratio, targets and
 selected theory outputs; columns are formulations; the first column stays visible when you scroll sideways.
 Choose the basis — mass (g), wt % of total, mmol or reactive equivalents (meq); a table never mixes bases.
@@ -268,14 +245,19 @@ equivalent weight, purity or groups gets its own row ("grade 2"). *Only rows tha
 
 ## 9. Materials
 
-A searchable table of the global library: name and abbreviation, type, molar mass (or Mn), density and
-functional groups. Search by name, abbreviation, CAS or type; star favourites; recently used materials appear first in *Add
-material*. *New material* asks for essentials only (name, molar mass or Mn, functional groups); *More
-properties* holds EW, AHEW, OH value, %NCO, density, purity, solids content, stock solution. Leave unknown
-values empty — KPA never guesses them and tells you when one is needed. *Import / export* reads and writes
-CSV (Excel-compatible, also `;`-separated with decimal commas).
+![Materials](docs/screenshots/v4/materials.png)
 
-**Library entry versus the copy in a formulation.** Each formulation keeps its own copy of a material's
+193 materials come with the program. Search by name, abbreviation or CAS number; filter by type, reactive group, missing data, or *In our lab*.
+Select one to see its values, and for each **where it is from**: *Lot measured* (certificate), *Datasheet*, *Published*,
+*Calculated*, *Typical value* or *Entered by you*. A value that is not known says *Unknown*; KPA never guesses it.
+
+**Lots and bottles.** *Add a lot or bottle* records the lot with the values of its certificate, and each bottle with its dates and place.
+An emptied bottle stays in old records but is no longer offered when weighing.
+
+**Your own list.** *Import and export → Get an empty Excel list to fill in*, then *Import from Excel or CSV…*. A preview shows what will be added
+before anything changes. An exported CSV keeps every property, lot and bottle.
+
+**Library entry versus the copy in a recipe.** Each recipe keeps its own copy of a material's
 properties. Editing an entry in Materials never changes saved formulations; editing *Properties* from the Recipe
 table (click the material name) changes only that formulation. When a library entry has changed since it was
 added, the Recipe offers *Compare with the library…*: it lists each differing property, old → new. The recipe keeps its values
@@ -296,4 +278,4 @@ when formulations changed and no backup was made for a week (or ten formulations
 snoozes it. Settings shows how much of the ≈ 5 MB local storage is used and warns above 70 %.
 *Restore from backup…* replaces the current data after confirmation (a file from a newer application version is
 refused, nothing is changed). Restore and *Reset* keep the previous data: *Undo restore/reset* puts them back. Single
-formulations can be exchanged as JSON (*Export → JSON*, *Workspace → Import*).
+formulations can be exchanged as JSON (*Export → JSON*, *Recipes → Open a file*).

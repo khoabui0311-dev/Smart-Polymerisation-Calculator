@@ -15,31 +15,27 @@ chosen reaction model.
 
 > KPA Formulation and Calculation is independent of VitriFit and KPA Electrochemistry and does not read or modify those projects.
 
-![Recipe view](docs/screenshots/v3/after/02-recipe-epoxy.png)
+![Recipe view](docs/screenshots/v4/recipe.png)
 
 ## How it works
 
-Three destinations: **Workspace**, **Materials**, **Settings**. In the Workspace, start a *Quick calculation*
-(type materials and the amounts you know — mass fractions, moles and totals update as you type) or a *New
-formulation* (name, reaction, batch size, or an example), continue recent work, or find saved formulations,
-projects (collapsible sidebar) and screening series; your favourite and most used materials are one click from a quick calculation. A formulation opens with four views on the same data: **Recipe** (reaction,
-targets and a spreadsheet-like materials table — type in cells, paste rows from Excel, lock values, undo),
-**Analysis** (equivalents, composition, network predictions, assumptions, full calculation trace), **Weigh**
-(record actual amounts with tolerance review) and **Series** (one-factor screening). Short guide for lab use:
-[USER_GUIDE.md](USER_GUIDE.md); design: [docs/HUMAN_CENTERED_DESIGN.md](docs/HUMAN_CENTERED_DESIGN.md) (1.4, current), [docs/UX_SPEC_v2.md](docs/UX_SPEC_v2.md) and [UX_DESIGN.md](UX_DESIGN.md).
+Start in **Recipes**: a *Quick calculation*, a *New recipe* (reaction and batch size) or an example. A recipe has four views on the same data:
+**Recipe** (reaction, targets and a materials table: type in cells, paste rows from Excel, lock values, undo), **Weigh** (one material at a
+time, with the bottle used), **Analysis** (every result with its calculation) and **Series** (one factor varied). **Materials** holds the
+library with the source of each value, and the lots and bottles of the lab. Guide for lab use: [USER_GUIDE.md](USER_GUIDE.md).
 
 ## Features
 
 | Module | What it does |
 | --- | --- |
-| Chemical library | Editable, persistent records with M, Mn, Mw, repeat-unit M, density, purity, solids content, functional groups with nominal or measured counts, equivalent weights (as-supplied vs active basis), AHEW, OH/acid/amine value, %NCO, mmol/g converters, latent catalysts, lot/supplier/source. 42 built-in seeds with formula-derived molar masses. |
+| Chemical library | Editable, persistent records with M, Mn, Mw, repeat-unit M, density, purity, solids content, functional groups with nominal or measured counts, equivalent weights (as-supplied vs active basis), AHEW, OH/acid/amine value, %NCO, mmol/g converters, latent catalysts, lot/supplier/source. 193 built-in materials with formula-derived molar masses, a source for each value, lots and bottles, Excel import. |
 | Constraint solver | Linear algebra over the dispensed masses. Mass, volume, moles, equivalents, active mass, solids and retained dry mass on explicit bases (total, reactive, dry solids, resin/rubber, solvent, retained). Detects underdetermined, redundant, contradictory and physically impossible specifications and names the constraints involved. |
 | Reaction engine | 31 reaction models (epoxy–amine/anhydride/acid/thiol/phenol/hydroxyl, thiol–Michael/ene/yne/isocyanate, aza-Michael, PU/PUrea, polyester/polyamide with byproducts, vinylogous urethane, imine, NIPU, hydrosilylation, silanol condensation, cyclotrimerization, radical, RAFT/ATRP/NMP/ROP/ROMP, custom A–B). Reaction-dependent functionality (TREN = 6 N–H for epoxy, 3 NH₂ for VU). Multiple reaction subsystems (IPN, dual cure, stages). |
 | Network predictions | Carothers, molecule counting, Flory–Stockmayer gel point with f_n/f_w distinction, Macosko–Miller pre/post-gel (Mw, sol fraction, elastically active strands, cycle rank, Mc), optional ideal rubber elasticity, Mayo–Lewis + Skeist drift, living Mn. Gel point ≠ vitrification ≠ full cure is stated everywhere. |
-| Series | *Series* tab of a formulation: one-factor series (range or list) with comparison table, optional outputs and charts, CSV/XLSX export; members share a stable series id, names state each member's value, the Workspace shows each series as one group. |
+| Series | *Series* tab of a formulation: one-factor series (range or list) with comparison table, optional outputs and charts, CSV/XLSX export; members share a stable series id, names state each member's value, Recipes shows each series as one group. |
 | Weighing and lab records | *Weigh* tab (target, actual, deviation in g and %, tolerance); weighed and within-tolerance counted separately, review before finalizing deviations; each record keeps the recipe snapshot it was weighed from; actual stoichiometry recalculated. |
 | Spreadsheet table | Type, paste blocks from Excel (header rows, units and decimal commas recognised; a preview before conflicting or dependent pastes), select and copy cell blocks or rows, one-step undo. Fixed (locked) amounts stay unchanged when the batch size changes. |
-| Projects and comparison | Optional project and sample ID; Workspace grouped by project or reaction, search, sort, archive, move, rename; Compare page with sticky first column, g / wt % / mmol / meq, grade-aware material matching and only-differences view. |
+| Projects and comparison | Optional project and sample ID; Recipes grouped by project or reaction, search, sort, archive, move, rename; Compare page with sticky first column, g / wt % / mmol / meq, grade-aware material matching and only-differences view. |
 | Versioning and data safety | Autosave (also of the cell being edited when the window closes), saved/not-saved indicator, version snapshots with notes, duplicate; backup reminder, storage-use warning, undoable restore/reset; formulations keep property snapshots so they stay reproducible after library edits. |
 | Export | Excel (.xlsx), CSV, JSON (reproducible record), printable lab recipe (with actual vs target). |
 

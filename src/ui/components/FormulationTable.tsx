@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject, useSyncExternalStore } from 'react';
 import { Lock, LockOpen, MoreHorizontal, Columns3, ClipboardCopy, Plus, ArrowUp, ArrowDown, Trash2, Settings2, Target, Check, Star, Replace } from 'lucide-react';
 import type { Chemical, Constraint, Formulation, Role } from '../../engine/types';
 import { C, calculate, describeConstraint, formatSig, fromBase, groupRegistry, newLine, toBase, type CalculationResult } from '../../engine';
@@ -64,7 +64,7 @@ const STATE_CLASS: Record<CellState, string> = {
   missing: 'bg-amber-50/60 !border-dashed !border-amber-500 text-amber-900',
   // conflicting: red outline and text
   conflict: 'bg-red-50 !border-red-400 text-red-700 font-semibold',
-  disabled: 'text-slate-300',
+  disabled: 'text-slate-500',
 };
 
 function GridCell({
@@ -166,7 +166,7 @@ function GridCell({
       inputMode="decimal"
       readOnly={readOnly}
       placeholder={placeholder}
-      className={`num h-[var(--cell-h)] w-full min-w-[5.5rem] rounded-md border border-transparent bg-transparent px-2 text-right text-[13.5px] outline-none placeholder:text-amber-600/70 hover:border-slate-300 focus:border-teal-600 focus:bg-white focus:ring-2 focus:ring-teal-600/20 ${STATE_CLASS[state]} ${readOnly ? 'cursor-default hover:border-transparent' : ''} ${selected ? '!bg-teal-100/70' : ''} ${bad ? '!border-red-500 !bg-red-50' : ''}`}
+      className={`num h-[var(--cell-h)] w-full min-w-[5.5rem] rounded-md border border-transparent bg-transparent px-2 text-right text-[13.5px] outline-none placeholder:text-amber-800 hover:border-slate-300 focus:border-teal-600 focus:bg-white focus:ring-2 focus:ring-teal-600/20 ${STATE_CLASS[state]} ${readOnly ? 'cursor-default hover:border-transparent' : ''} ${selected ? '!bg-teal-100/70' : ''} ${bad ? '!border-red-500 !bg-red-50' : ''}`}
       aria-selected={selected || undefined}
       onMouseDown={(e) => {
         if (e.shiftKey && onShiftClick) {
@@ -242,6 +242,19 @@ function GridCell({
   );
 }
 
+/** Values of the material rather than of the recipe: left out by default where the table would be cut off. */
+const REFERENCE_COLUMNS: ColId[] = ['M', 'ew', 'f'];
+const NARROW = '(max-width: 999px)';
+const useNarrowWindow = () =>
+  useSyncExternalStore(
+    (changed) => {
+      const m = window.matchMedia(NARROW);
+      m.addEventListener('change', changed);
+      return () => m.removeEventListener('change', changed);
+    },
+    () => window.matchMedia(NARROW).matches,
+  );
+
 export function FormulationTable({
   f,
   res,
@@ -279,7 +292,8 @@ export function FormulationTable({
   const sig = db.settings.sigFigs;
   const ev = res.evaluation;
   const masses = res.solve.masses;
-  const shown = (id: ColId) => db.settings.columns?.[id] ?? OPTIONAL_COLUMNS.find((c) => c.id === id)!.def;
+  const narrow = useNarrowWindow();
+  const shown = (id: ColId) => db.settings.columns?.[id] ?? (OPTIONAL_COLUMNS.find((c) => c.id === id)!.def && !(narrow && REFERENCE_COLUMNS.includes(id)));
   const targets = useMemo(() => f.lines.map((l) => lineTargetText(f, l.id)), [f]);
   const entered = useMemo(() => f.lines.map((l) => enteredColumn(f, l.id)), [f]);
   const reg = useMemo(() => groupRegistry(db.customGroups), [db.customGroups]);
@@ -647,7 +661,7 @@ export function FormulationTable({
                       <button className="block max-w-full text-left font-semibold text-slate-900 hover:text-teal-700" onClick={() => onProperties(l.id)} title={`${l.chemical.name}: properties, stock solution and role`}>
                         {l.chemical.abbreviation || l.chemical.name}
                       </button>
-                      <span className="recipe-material-full block text-[13px] leading-snug text-slate-600">
+                      <span className="recipe-material-full block text-[13px] leading-snug text-slate-600" title={l.chemical.name}>
                         {[l.chemical.abbreviation ? l.chemical.name : '', l.chemical.lot ? `Lot ${l.chemical.lot}` : '', sub].filter(Boolean).join(', ')}
                       </span>
                     </div>

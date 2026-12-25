@@ -323,7 +323,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .recipe-grid tbody tr.recipe-row-selected, .recipe-grid tbody tr.recipe-row-selected:hover { background-color: #e3efec; }
 .recipe-grid tr.recipe-row-selected .recipe-readonly { background: transparent; }
 @media screen and (min-width: 640px) {
-  .recipe-material-full { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; min-width:11.5rem; }
+  .recipe-material-full { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:1; overflow:hidden; min-width:11.5rem; overflow-wrap:anywhere; }
   .recipe-material-name > button { flex: none; max-width: 20rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .recipe-grid .recipe-head-name, .recipe-grid .recipe-cell-name { width: 99%; }
   .recipe-grid input[data-cell] { width: 4.6rem; min-width: 4.6rem; margin-left: auto; display: block; }
@@ -352,6 +352,16 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .recipe-layout { display:grid; gap:20px; padding-top:16px; align-items:start; }
 .recipe-main { min-width:0; display:flex; flex-direction:column; gap:14px; }
 .recipe-side { display:flex; flex-direction:column; gap:20px; min-width:0; }
+@media screen and (max-width:1099px) {
+  /* No room beside the table: the state and the next step come first, the balance after the results. */
+  .recipe-side { display:contents; }
+  .recipe-side > [data-testid="calc-status-box"] { order:-1; display:flex; flex-wrap:wrap; align-items:flex-start; gap:8px 12px; }
+  .recipe-side > [data-testid="calc-status-box"] > * { margin-top:0; }
+  .recipe-side [data-testid="calc-status"] { flex:1 1 300px; }
+  .recipe-side .recipe-start { width:auto; }
+  .recipe-side .recipe-next-actions { flex:1 1 100%; }
+  .recipe-side [data-solved-disclaimer] { flex:1 1 12rem; }
+}
 @media screen and (min-width:1100px) {
   .recipe-layout { grid-template-columns:minmax(0,1fr) 272px; }
   .recipe-side { position:sticky; top:150px; padding-left:20px; border-left:1px solid var(--color-line); }
@@ -379,7 +389,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .key-results dd { font-weight:600; text-align:right; white-space:nowrap; }
 .tag-a { background:#fdf1dd; color:#7a4a0c; }
 .tag-b { background:#e8eef7; color:#23466f; }
-.recipe-set-by { display:block; margin-left:auto; max-width:11rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; line-height:1.35; text-align:right; padding-right:22px; }
+.recipe-set-by { display:block; margin-left:auto; max-width:9.25rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; line-height:1.35; text-align:right; padding-right:22px; }
 button.recipe-set-by:hover { color:#174e46; text-decoration:underline; }
 
 /* Add a material */

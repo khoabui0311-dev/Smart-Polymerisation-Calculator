@@ -1,8 +1,17 @@
-# Known limitations — 2.2.0-rc.4
+# Known limitations — 2.3.0-rc.1
+
+## New in 2.3.0-rc.1
+
+- No person has used this version in a laboratory yet. The checks were automated, plus screenshots.
+- The added materials have molar masses from their formulas. Densities are typical values and differ between grades; check them for your lot.
+- Three densities from earlier versions differ from the CRC Handbook and were left as they are: BDDA (1.051, CRC 1.105 at 25 °C), ε-caprolactone
+  (1.03, CRC 1.076 at 20 °C), m-xylylenediamine (1.032, CRC 1.052 at 20 °C). This changes volumes, not masses.
+- A bottle does not count how much is left in it.
+- With two networks on a 1366 × 768 screen the total row of the table is one scroll away; the total to weigh also stands above the table.
 
 ## Lab records (2.2.0-rc.4)
 
-- *Lot used* is text. It does not look up the purity or equivalent weight of that lot, and there are no bottles, receipt or opening dates.
+- *Lot used* does not change the calculation: purity and equivalent weight stay those of the recipe.
 - In a finalized record from before recipes were kept with records, the original targets are not known. The record is marked; it cannot be repaired.
 - An amount of a removed material has a name only if the saved versions of the formulation agree on one.
 - No person has used this version in a laboratory yet.

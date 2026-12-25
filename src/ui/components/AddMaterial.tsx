@@ -122,7 +122,7 @@ export function AddMaterial({ f, subsystem, onAdd, onCreate, onClose }: { f: For
       {selected.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Selected materials">
           {selected.map((c) => (
-            <button key={c.id} type="button" className="tag tag-ok inline-flex items-center gap-1" onClick={() => toggle(c)} aria-label={`Remove selection ${c.name}`}>
+            <button key={c.id} type="button" className="tag tag-ok inline-flex items-center gap-1" onClick={() => toggle(c)}><span className="sr-only">Remove from the selection: </span>
               {c.abbreviation || c.name}{c.lot ? `, lot ${c.lot}` : ''} <X size={12} />
             </button>
           ))}
@@ -137,8 +137,9 @@ export function AddMaterial({ f, subsystem, onAdd, onCreate, onClose }: { f: For
               const state = dataState(c);
               const stock = labStock([c]);
               return (
-                <button key={c.id} type="button" className="pick-row" onClick={() => toggle(c)} aria-pressed={isOn(c)} aria-label={`Choose ${c.name}${c.lot ? `, lot ${c.lot}` : ''}`}>
+                <button key={c.id} type="button" className="pick-row" onClick={() => toggle(c)} aria-pressed={isOn(c)}>
                   <span className="pick-name">
+                    <span className="sr-only">Choose </span>
                     <strong>{c.abbreviation || c.name}{favorites.includes(c.id) ? ' ★' : ''}</strong>
                     <small>{[c.abbreviation ? c.name : catLabel(c.category), c.supplier, c.lot ? `lot ${c.lot}` : ''].filter(Boolean).join(', ')}</small>
                   </span>

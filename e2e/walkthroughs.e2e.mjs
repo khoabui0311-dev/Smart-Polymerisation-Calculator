@@ -92,11 +92,11 @@ const row = (name) => page.locator('tbody tr', { hasText: name }).first();
 const massOf = async (i) => (await cell(`${i}:mass`).inputValue()).trim();
 const notice = () => page.locator('[role="status"]').allInnerTexts().then((t) => t.join(' | '));
 const shot = (n) => page.screenshot({ path: SHOTS + n + '.png' });
-const home = () => nav('Workspace');
+const home = () => nav('Recipes');
 const openExample = async (t) => {
   await home();
-  await page.getByRole('button', { name: 'New formulation', exact: true }).click();
-  await page.getByRole('dialog', { name: 'New formulation' }).getByRole('menuitem', { name: new RegExp(t.replace(/[()+]/g, '.')) }).click();
+  await page.getByRole('button', { name: 'New recipe', exact: true }).click();
+  await page.getByRole('dialog', { name: 'New recipe' }).getByRole('menuitem', { name: new RegExp(t.replace(/[()+]/g, '.')) }).click();
   await page.getByText('Amounts calculated.').waitFor();
 };
 const tab = (name) => page.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
@@ -112,8 +112,7 @@ try {
   await page.goto(APP_URL);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  // Preserve the established spreadsheet regression contract. Builder is tested separately.
-  await page.evaluate(() => sessionStorage.setItem('polylab.recipe.view','spreadsheet'));
+  await page.evaluate(() => sessionStorage.setItem('polylab.weigh.view', 'table'));
 
   await step('1 VU vitrimer: add a catalyst, fix it, change batch size → catalyst unchanged, stoichiometry kept', async () => {
     await openExample('Vinylogous urethane vitrimer');
@@ -189,7 +188,7 @@ try {
     await shot('w6-rubber');
   });
 
-  await step('7 screening: series of the epoxy ratio in the Series tab, one group in the Workspace', async () => {
+  await step('7 screening: series of the epoxy ratio in the Series tab, one group in the recipe list', async () => {
     await openExample('Epoxy–amine, off-stoichiometric');
     const url = page.url();
     await tab('Series');
@@ -238,7 +237,9 @@ try {
     await setTotal(30);
     await page.getByText('Amounts calculated.').waitFor();
     await home();
+    await page.getByRole('button', { name: /Order and groups/ }).click();
     await page.getByLabel('Group by').selectOption('none');
+    await page.keyboard.press('Escape');
     const boxes = page.locator('input[type=checkbox][aria-label^="Select Epoxy–IPDA, N–H/epoxide 0.90"]');
     await boxes.nth(0).check();
     await boxes.nth(1).check();
@@ -261,7 +262,7 @@ try {
     assert.ok(name, 'resume card exposes the full formulation name');
     await first.click();
     assert.equal(await page.getByLabel('Formulation name').inputValue(), name);
-    rec('Reopen the most recent formulation', 1, 'Workspace → card under “Continue”');
+    rec('Reopen the most recent formulation', 1, 'Recipes → card under “Continue”');
     // recipe → weigh, analysis, series: one click each, same formulation
     for (const [t, label] of [['Weigh', 'Recipe → Weigh'], ['Analysis', 'Open Analysis'], ['Series', 'Open Series (stays in the formulation)']]) {
       await tab(t);
@@ -289,7 +290,7 @@ try {
     await home();
     await page.getByRole('button', { name: 'Quick calculation', exact: true }).first().click();
     await page.getByRole('combobox', { name: 'Add material' }).waitFor();
-    rec('Start a quick calculation', 1, 'Workspace → “Quick calculation”');
+    rec('Start a quick calculation', 1, 'Recipes → “Quick calculation”');
     // compare a series
     await home();
     await page.locator('[data-series]').first().getByRole('button', { name: /Compare all/ }).click();
@@ -335,7 +336,7 @@ try {
         const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         assert.ok(over <= 0, `horizontal overflow ${over}px at ${w}px in ${ex}`);
       }
-      for (const name of ['Workspace', 'Materials', 'Settings']) {
+      for (const name of ['Recipes', 'Materials', 'Settings']) {
         await nav(name);
         await page.waitForTimeout(200);
         const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

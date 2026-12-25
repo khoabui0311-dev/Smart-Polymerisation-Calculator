@@ -19,7 +19,7 @@ const recipe = () => {
 
 describe('a share in percent', () => {
   it('states what it is a share of, and gives the amounts of that basis', () => {
-    const { f, tren, ipda } = recipe();
+    const { f, tren } = recipe();
     const choices = shareChoices(f, tren.id, { value: 20 } as never);
     const masses = choices.map((c) => {
       const res = calculate({ ...f, constraints: [...f.constraints, buildSpec(c.kind, tren.id, { value: 20, ...c.params } as never).c!] });

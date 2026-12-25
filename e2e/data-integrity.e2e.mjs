@@ -37,6 +37,7 @@ async function open(seed, hash = '') {
   await page.addInitScript((items) => {
     if (location.protocol !== 'http:' || sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
+    sessionStorage.setItem('polylab.weigh.view', 'table');
     for (const [k, v] of Object.entries(items)) localStorage.setItem(k, v);
   }, seed);
   await page.goto(APP + hash);
@@ -60,8 +61,8 @@ const clone = structuredClone;
 // The base fixture is a workspace written by the app itself, with an epoxy–amine example.
 const base = await (async () => {
   const s = await open({});
-  await s.page.getByRole('button', { name: 'New formulation', exact: true }).click();
-  await s.page.getByRole('dialog', { name: 'New formulation' }).getByRole('menuitem', { name: /Epoxy–amine, off/ }).click();
+  await s.page.getByRole('button', { name: 'New recipe', exact: true }).click();
+  await s.page.getByRole('dialog', { name: 'New recipe' }).getByRole('menuitem', { name: /Epoxy–amine, off/ }).click();
   await s.page.getByText('Amounts calculated.').waitFor();
   await saved(s.page, 'f && f.lines.length === 3');
   const db = await s.db();
@@ -106,7 +107,6 @@ const scenarios = {
     f.reactions = [{ ...f.reactions[0], config: { modelId: 'none' } }];
     f.resinLineIds = undefined;
     const s = await open({ [KEY]: raw(db) });
-    await s.page.evaluate(() => sessionStorage.setItem('polylab.recipe.view', 'spreadsheet'));
     await s.page.goto(APP + recipePage);
     const type = async (id, v) => {
       await s.page.locator(`[data-cell="${id}"]`).click();

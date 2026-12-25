@@ -121,12 +121,12 @@ try {
   await step('restore: reset the database, then restore the backup file', async () => {
     await win.getByRole('button', { name: 'Reset local database' }).click();
     await win.getByText('Database reset.').waitFor();
-    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Workspace' }).click();
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Recipes' }).click();
     assert.equal(await win.getByText('Desktop persistence check').count(), 0);
     await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click();
     await win.locator('input[type="file"][accept*="json"]').setInputFiles(backupFile);
     await win.getByText('Backup restored.').waitFor();
-    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Workspace' }).click();
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Recipes' }).click();
     await win.getByText('Desktop persistence check').first().waitFor();
   });
 
@@ -151,7 +151,7 @@ try {
       await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});},file);
       await win.getByRole('button',{name:'Open saved backup…',exact:true}).click();
       await win.getByText('Backup restored.').waitFor();
-      await win.getByRole('navigation',{name:'Main'}).getByRole('button',{name:'Workspace'}).click();
+      await win.getByRole('navigation',{name:'Main'}).getByRole('button',{name:'Recipes'}).click();
       await win.getByText('Desktop persistence check').first().waitFor();
     } finally {
       await app.evaluate(({dialog})=>{dialog.showOpenDialog=dialog.__polylabOriginalOpen;delete dialog.__polylabOriginalOpen;});
@@ -173,9 +173,9 @@ try {
     });
     console.log(`    window ${fit.b.width}×${fit.b.height} in work area ${fit.a.width}×${fit.a.height}, scale ${fit.scale}${fit.max ? ', maximised' : ''}`);
     assert.ok(fit.b.width <= fit.a.width + 16 && fit.b.height <= fit.a.height + 16, JSON.stringify(fit));
-    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Workspace' }).click();
-    await win.getByRole('button', { name: 'New formulation', exact: true }).click();
-    await win.getByRole('dialog', { name: 'New formulation' }).getByRole('menuitem', { name: /Epoxy–amine, off/ }).click();
+    await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Recipes' }).click();
+    await win.getByRole('button', { name: 'New recipe', exact: true }).click();
+    await win.getByRole('dialog', { name: 'New recipe' }).getByRole('menuitem', { name: /Epoxy–amine, off/ }).click();
     await win.getByText('Amounts calculated.').waitFor();
     // a three-material recipe: targets, rows, total and status in the first view of the window
     const fold = await win.evaluate(() =>
