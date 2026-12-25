@@ -61,6 +61,8 @@ export function uid(prefix = 'id'): string {
 }
 
 export const nowIso = () => new Date().toISOString();
+/** The calendar date (YYYY-MM-DD) where the user is; the UTC date is another day for part of the day. */
+export const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function newReactionSystem(modelId = 'none', name?: string, stage = 1): ReactionSystem {
   return { id: uid('rx'), name: name ?? 'Reaction 1', config: { modelId }, stage };

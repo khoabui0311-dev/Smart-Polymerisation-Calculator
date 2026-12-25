@@ -21,8 +21,11 @@ export function parseReading(text: string): Reading {
   return { ok: true, value: v === 0 ? 0 : v };
 }
 
+/** Far above any batch (a million tonnes), and low enough that totals and deviations always stay numbers. */
+export const MAX_GRAMS = 1e12;
+
 /** Why a reading cannot be stored although it was read: `stored` is its value in the unit of the record (g). */
-export const storable = (v: number | undefined, stored: (v: number) => number): string | undefined => (v === undefined || Number.isFinite(stored(v)) ? undefined : 'is too large');
+export const storable = (v: number | undefined, stored: (v: number) => number = (x) => x): string | undefined => (v === undefined || stored(v) <= MAX_GRAMS ? undefined : 'is too large');
 
 /** A tolerance has no "not recorded": an empty field is not 0 %. */
 export const toleranceProblem = (v: number | undefined): string | undefined => (v === undefined ? 'is empty' : undefined);
@@ -79,6 +82,8 @@ export function parseMassColumn(text: string, names: string[]): { ok: true; valu
   for (const [i, row] of rows.entries()) {
     const r = parseReading(row);
     if (!r.ok) return { ok: false, reason: `Line ${i + 1} (${names[i]}): “${row.slice(0, 40)}” ${r.reason}.` };
+    const problem = storable(r.value);
+    if (problem) return { ok: false, reason: `Line ${i + 1} (${names[i]}): “${row.slice(0, 40)}” ${problem}.` };
     values.push(r.value);
   }
   return { ok: true, values };

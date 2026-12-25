@@ -2,7 +2,7 @@ import { strToU8, zipSync } from 'fflate';
 import type { ActualRecord, Formulation } from '../engine/types';
 import { calculate, describeConstraint, type CalculationResult } from '../engine';
 import { BASIS_LABEL } from '../engine/solver';
-import { actualMasses, formulationWithActualStocks, type SeriesMember } from '../engine/series';
+import { actualMasses, formulationWithActualStocks, removedMaterials, targetsNotFrozen, type SeriesMember } from '../engine/series';
 import { analyzeMasses } from '../engine';
 import { formatSig, fromBase } from '../engine/units';
 
@@ -187,7 +187,7 @@ const h = (s: unknown) =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 
-export function recipeHTML(f: Formulation, res: CalculationResult, opts: { actual?: ActualRecord; decimals?: number } = {}): string {
+export function recipeHTML(f: Formulation, res: CalculationResult, opts: { actual?: ActualRecord; removed?: ReturnType<typeof removedMaterials>; decimals?: number } = {}): string {
   const d = opts.decimals ?? 4;
   const ev = res.evaluation;
   const act = opts.actual && res.solve.masses ? actualMasses(f, opts.actual, res.solve.masses) : undefined;
@@ -198,11 +198,17 @@ export function recipeHTML(f: Formulation, res: CalculationResult, opts: { actua
       const vol = a?.volume !== undefined ? (a.volume < 1 ? `${formatSig(fromBase(a.volume, 'µL'), 4)} µL` : `${a.volume.toFixed(3)} mL`) : '—';
       const stock = l.stock ? `${l.stock.value} ${l.stock.basis === 'wt_percent' ? 'wt%' : l.stock.basis === 'g_per_L' ? 'g/L' : 'mol/L'}${l.stock.solventName ? ' in ' + h(l.stock.solventName) : ''}` : '';
       const actual = act?.deviations[j];
-      return `<tr><td>${j + 1}</td><td><b>${h(l.chemical.name)}</b>${l.chemical.abbreviation ? ` (${h(l.chemical.abbreviation)})` : ''}${l.chemical.lot ? `<br><small>Lot ${h(l.chemical.lot)}</small>` : ''}${stock ? `<br><small>Stock: ${stock}</small>` : ''}</td><td>${h(roleLabel(l.role))}${l.processingFate==='retained_liquid'?' — retained liquid':l.processingFate==='removed'?' — removed':''}</td><td class="n">${a ? a.mass.toFixed(d) : '—'}</td><td class="n">${vol}</td><td class="n">${a?.moles !== undefined ? formatSig(a.moles * 1000, 5) : '—'}</td><td class="n">${a ? a.wtPercentTotal.toFixed(2) : '—'}</td>${
-        act ? `<td class="n">${actual?.actual !== undefined ? actual.actual.toFixed(d) : '—'}</td><td class="n">${actual?.rel !== undefined ? (actual.rel * 100).toFixed(2) + ' %' : '—'}</td>` : ''
+      const lot = opts.actual?.entries.find((e) => e.lineId === l.id)?.lot;
+      return `<tr><td>${j + 1}</td><td><b>${h(l.chemical.name)}</b>${l.chemical.abbreviation ? ` (${h(l.chemical.abbreviation)})` : ''}${l.chemical.lot ? `<br><small>${act ? 'Planned lot' : 'Lot'} ${h(l.chemical.lot)}</small>` : ''}${act ? `<br><small>Lot used: ${lot ? h(lot) : 'not recorded'}</small>` : ''}${stock ? `<br><small>Stock: ${stock}</small>` : ''}</td><td>${h(roleLabel(l.role))}${l.processingFate==='retained_liquid'?' — retained liquid':l.processingFate==='removed'?' — removed':''}</td><td class="n">${a ? a.mass.toFixed(d) : '—'}</td><td class="n">${vol}</td><td class="n">${a?.moles !== undefined ? formatSig(a.moles * 1000, 5) : '—'}</td><td class="n">${a ? a.wtPercentTotal.toFixed(2) : '—'}</td>${
+        act ? `<td class="n">${actual?.actual !== undefined ? actual.actual.toFixed(d) : '—'}</td><td class="n">${actual?.rel !== undefined ? (Number.isFinite(actual.rel * 100) ? (actual.rel * 100).toFixed(2) + ' %' : 'too large') : '—'}</td>` : ''
       }<td class="chk">☐</td></tr>`;
     })
     .join('');
+  const removed =
+    (opts.removed?.length
+      ? `<h2>Also weighed, no longer in the recipe</h2><ul>${opts.removed.map((e) => `<li>${e.name ? h(e.name) : 'Material not named in this record'}: ${e.mass !== undefined ? `${e.mass.toFixed(d)} g` : `${e.volume} mL`}${e.lot ? `, lot used ${h(e.lot)}` : ''}</li>`).join('')}</ul><p>Not included in the table above.</p>`
+      : '') +
+    (opts.actual && targetsNotFrozen(opts.actual) ? '<p><b>This record was finalized before recipes were kept with records. Targets and deviations are calculated from the recipe at the time of printing.</b></p>' : '');
   const constraints = f.constraints.map((c) => `<li>${h(describeConstraint(c, f))}</li>`).join('');
   const reactions = f.reactions
     .map((r) => {
@@ -234,7 +240,7 @@ ul{margin:4px 0 0 18px;padding:0}@media print{body{margin:10mm}button{display:no
 ${f.description ? `<p>${h(f.description)}</p>` : ''}
 <h2>Components (target quantities${act ? ' and actual weighed amounts' : ''})</h2>
 <table><thead><tr><th>#</th><th>Component</th><th>Role</th><th>Mass (g)</th><th>Volume</th><th>mmol</th><th>wt%</th>${act ? '<th>Actual (g)</th><th>Deviation</th>' : ''}<th>✓</th></tr></thead><tbody>${rows}</tbody></table>
-<h2>Calculation bases</h2>${bases}
+${removed}<h2>Calculation bases</h2>${bases}
 <h2>Reaction systems and ratios</h2><ul>${reactions || '<li>No reaction model (mass-based)</li>'}</ul>
 <h2>Design constraints</h2><ul>${constraints || '<li>—</li>'}</ul>
 <h2>Assumptions</h2><ul>${[...assumptions].map((a) => `<li>${h(a)}</li>`).join('') || '<li>—</li>'}</ul>

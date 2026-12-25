@@ -2,7 +2,7 @@
   "name": "polylab-ai",
   "productName": "KPA Formulation and Calculation",
   "private": true,
-  "version": "2.2.0-rc.3",
+  "version": "2.2.0-rc.4",
   "description": "KPA Formulation and Calculation — Polymer Formulation & Reaction Design Studio",
   "type": "module",
   "scripts": {

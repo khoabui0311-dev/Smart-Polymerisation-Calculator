@@ -3,6 +3,21 @@
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/), versions follow
 semantic versioning.
 
+## [2.2.0-rc.4] — 2026-12-25 — Complete lab records
+
+Details: [docs/CANDIDATE_2.2.0-rc.4.md](docs/CANDIDATE_2.2.0-rc.4.md). No change to the calculation. Versions between 1.4 and this one are
+described in the pull requests and in `docs/`.
+
+### Added
+- **Lot used** for each weighed material, separate from the planned lot, on screen and in the printed record.
+
+### Fixed
+- The printed record now lists amounts of materials that were later removed from the recipe.
+- A finalized record from before recipes were kept with records says that its targets follow the current recipe.
+- Amounts too large to add up are refused; a total no longer reads *Infinity*.
+- A new record gets the date of the place where the computer is, not the UTC date.
+- A long lot number is shown in full in the recipe table.
+
 ## [1.4.0-rc.1] — 2026-12-14 — Release candidate 1 (human-centered product design v3)
 
 No change to the scientific engine (reaction models, solver, network theory, evaluation). All capabilities,

@@ -1,6 +1,15 @@
-# Known limitations — 1.4.0-rc.1
+# Known limitations — 2.2.0-rc.4
 
-## Not verified in this release candidate
+## Lab records (2.2.0-rc.4)
+
+- *Lot used* is text. It does not look up the purity or equivalent weight of that lot, and there are no bottles, receipt or opening dates.
+- In a finalized record from before recipes were kept with records, the original targets are not known. The record is marked; it cannot be repaired.
+- An amount of a removed material has a name only if the saved versions of the formulation agree on one.
+- No person has used this version in a laboratory yet.
+
+The sections below were written for 1.4.0-rc.1. Later changes are in `docs/`.
+
+## Not verified in 1.4.0-rc.1
 
 - **Windows was verified by the automated Windows CI only** (tests, packaged app at 100 / 125 / 150 % emulated
   scaling, silent install of the previous release candidate → data → silent upgrade → data kept (1.4: from 1.3.0-rc.1), uninstall keeps data,

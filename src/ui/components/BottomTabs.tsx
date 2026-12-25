@@ -5,10 +5,10 @@ import type { CalculationResult } from '../../engine';
 import { analyzeMasses, calculate, describeConstraint, formatSig } from '../../engine';
 import { BASIS_LABEL as BASIS_LABEL_UI } from '../../engine/solver';
 import type { ActualRecord, Formulation, Basis } from '../../engine/types';
-import { actualMasses, formulationWithActualStocks, recordBasis, updateActualRecord } from '../../engine/series';
+import { actualMasses, formulationWithActualStocks, recordBasis, removedMaterials, updateActualRecord } from '../../engine/series';
 import { restoreRevision } from '../../storage/db';
 import { recipeHTML } from '../../io/export';
-import { uid, nowIso } from '../../engine';
+import { uid, localDate, nowIso } from '../../engine';
 import { Empty, Hint, TextField } from './ui';
 import { ReadingInput } from './ReadingInput';
 import { parseMassColumn, removedEntries, storable } from '../readings';
@@ -361,7 +361,7 @@ export function ActualTab({
             const r: ActualRecord = {
               id: uid('act'),
               sampleId: `${f.sampleId ?? 'S'}-${String(n).padStart(2, '0')}`,
-              date: nowIso().slice(0, 10),
+              date: localDate(),
               entries: f.lines.map((l) => ({ lineId: l.id })),
               createdAt: nowIso(),
             };
@@ -377,7 +377,7 @@ export function ActualTab({
             <button className="btn" disabled={locked} onClick={pasteColumn} title="Paste a column of masses (g) copied from a spreadsheet or balance log">
               Paste masses column
             </button>
-            <button className="btn" onClick={() => openPrint(recipeHTML(basisF, basisRes, { actual: rec }))}>
+            <button className="btn" onClick={() => openPrint(recipeHTML(basisF, basisRes, { actual: rec, removed: removedMaterials(f, rec) }))}>
               <Printer size={14} /> Print record
             </button>
             <button
@@ -423,10 +423,12 @@ export function ActualTab({
               <TextField ariaLabel="Conditions" value={rec.conditions} onCommit={(v) => setRec({ conditions: v || undefined })} />
             </div>
           </div>
+          <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="bg-slate-50">
               <tr>
                 <th className="th">Component</th>
+                <th className="th min-w-32">Lot used</th>
                 <th className="th text-right">Target (g)</th>
                 <th className="th text-right">Actual mass (g)</th>
                 <th className="th text-right">or volume (mL)</th>
@@ -446,9 +448,12 @@ export function ActualTab({
                 return (
                   <tr key={l.id}>
                     <td className="td">{l.chemical.abbreviation || l.chemical.name}</td>
+                    <td className="td">
+                      <TextField ariaLabel={`Lot used of ${l.chemical.name}`} value={e.lot} onCommit={(v) => setE({ lot: v.trim() || undefined })} />
+                    </td>
                     <td className="td num text-right">{theo[i].toFixed(4)}</td>
                     <td className="td text-right">
-                      <ReadingInput {...reading('mass')} className="field-sm num w-24 text-right" value={e.mass} unit="g" ariaLabel={`Actual mass ${l.chemical.name}`} onCommit={(v) => setE({ mass: v })} />
+                      <ReadingInput {...reading('mass')} className="field-sm num w-24 text-right" value={e.mass} unit="g" problemWith={storable} ariaLabel={`Actual mass ${l.chemical.name}`} onCommit={(v) => setE({ mass: v })} />
                     </td>
                     <td className="td text-right">
                       <ReadingInput {...reading('volume')} className="field-sm num w-20 text-right" value={e.volume} unit="mL" problemWith={(v) => storable(v, (x) => x * ((l.stock ? l.stock.solutionDensity : l.chemical.density) ?? 1))} ariaLabel={`Actual volume ${l.chemical.name}`} onCommit={(v) => setE({ volume: v })} />
@@ -461,6 +466,7 @@ export function ActualTab({
               })}
             </tbody>
           </table>
+          </div>
           <div>
             <label className="label">Observations / notes</label>
             <textarea className="field" rows={2} data-record-notes aria-label="Observations / notes" value={rec.notes ?? ''} onChange={(e) => setRec({ notes: e.target.value || undefined })} />

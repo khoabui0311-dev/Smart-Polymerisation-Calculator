@@ -8,15 +8,16 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Circle, Lock, Plus, RotateCcw, XCircle } from 'lucide-react';
-import type { ActualRecord, Formulation } from '../../engine/types';
-import { analyzeMasses, calculate, formatSig, fromBase, nowIso, toBase, uid, type CalculationResult } from '../../engine';
-import { actualMasses, formulationWithActualStocks, recipeChangedSince, recipeSnapshot, recordBasis, updateActualRecord, weighingSummary } from '../../engine/series';
+import type { ActualLineEntry, ActualRecord, Formulation } from '../../engine/types';
+import { analyzeMasses, calculate, formatSig, fromBase, localDate, nowIso, toBase, uid, type CalculationResult } from '../../engine';
+import { actualMasses, formulationWithActualStocks, recipeChangedSince, recipeSnapshot, recordBasis, removedMaterials, targetsNotFrozen, updateActualRecord, weighingSummary } from '../../engine/series';
 import { useStore } from '../store';
 import { canon } from '../chemicalDiff';
 import { inputChecks } from '../friendly';
 import { loadUnsaved, removedEntries, shownUnsaved, storable, storeUnsaved, toleranceProblem, withUnsaved } from '../readings';
 import { ActualTab } from './BottomTabs';
 import { ReadingInput } from './ReadingInput';
+import { TextField } from './ui';
 
 export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res: CalculationResult; save: (g: Formulation) => void; onReviewInput: (lineId: string) => void }) {
   const { db, setSettings } = useStore();
@@ -75,7 +76,7 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
     const r: ActualRecord = {
       id: uid('act'),
       sampleId: `${f.sampleId ?? 'S'}-${String(n).padStart(2, '0')}`,
-      date: nowIso().slice(0, 10),
+      date: localDate(),
       entries: f.lines.map((l) => ({ lineId: l.id })),
       createdAt: nowIso(),
       status: 'draft',
@@ -88,13 +89,13 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
     return r;
   };
   const setRecord = (id: string, p: Partial<ActualRecord>) => save({ ...f, actuals: updateActualRecord(f.actuals, id, p) });
-  const setActual = (lineId: string, grams: number | undefined) => {
+  const setEntry = (lineId: string, change: Pick<ActualLineEntry, 'mass' | 'lot'>) => {
     if (final) return;
     const r = rec ?? newRecord();
     const base = rec ? f : { ...f, actuals: [...f.actuals, r] };
     const entries = basisF.lines.map((l) => {
       const e = r.entries.find((x) => x.lineId === l.id) ?? { lineId: l.id };
-      return l.id === lineId ? { ...e, mass: grams } : e;
+      return l.id === lineId ? { ...e, ...change } : e;
     });
     save({ ...base, actuals: updateActualRecord(base.actuals, r.id, { entries: [...entries, ...removedEntries(r.entries, basisF.lines)] }) });
   };
@@ -129,7 +130,9 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
   };
   const tolerancePending = unsaved.tolerance !== undefined;
   const anyPending = pending.some(Boolean) || tolerancePending;
-  const removed = (rec ? removedEntries(rec.entries, basisF.lines) : []).flatMap((e) => (e.mass !== undefined ? [`${fromBase(e.mass, unit).toFixed(dec)} ${unit}`] : e.volume !== undefined ? [`${e.volume} mL`] : []));
+  const removed = (rec ? removedMaterials(f, rec) : []).map((e) => `${e.name ? `${e.name} ` : ''}${e.mass !== undefined ? `${fromBase(e.mass, unit).toFixed(dec)} ${unit}` : `${e.volume} mL`}`);
+  /** Amounts saved by earlier versions can be too large to add up; that is said, not shown as "Infinity". */
+  const fixed = (v: number, digits: number, sign = false) => (Number.isFinite(v) ? `${sign && v >= 0 ? '+' : ''}${v.toFixed(digits)}` : 'too large');
 
   return (
     <div className="weigh-view space-y-4 pt-3">
@@ -196,6 +199,12 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
         </div>
       )}
 
+      {rec && targetsNotFrozen(rec) && (
+        <div className="msg msg-warn" role="note" data-targets-not-frozen>
+          This record was finalized before recipes were kept with records. Its targets and deviations are calculated from the recipe as it is now, not as it was when weighed. The weighed amounts are unchanged.
+        </div>
+      )}
+
       {/* Summary: completion and acceptance are separate */}
       <div className="flex flex-wrap items-center gap-x-8 gap-y-2" data-weigh-summary>
         <div className="min-w-[14rem] flex-1">
@@ -244,6 +253,7 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
               const isNext = !final && i === nextIdx;
               const notSaved = pending[i];
               const c = l.chemical;
+              const lotUsed = rec?.entries.find((x) => x.lineId === l.id)?.lot;
               return (
                 <tr key={l.id} className={`border-t border-slate-100 transition-colors ${isNext ? 'bg-teal-50/70 shadow-[inset_3px_0_0_var(--color-primary)]' : ''}`} data-next={isNext ? '1' : undefined} aria-current={isNext ? 'step' : undefined}>
                   <td className="weigh-cell-status py-1.5">
@@ -260,17 +270,24 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
                         Planned: {c.lot ? `lot ${c.lot}` : 'lot unknown'} · {c.supplier || 'supplier unknown'}
                       </div>
                     )}
-                    {isNext && (
-                      <div className="text-xs text-slate-600" data-actual-lot>
-                        Actual: lot and supplier not recorded{rec?.notes ? ', see record notes' : ''}
-                        {rec && (
+                    {(isNext || lotUsed) && (
+                      <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600" data-actual-lot>
+                        {isNext ? (
                           <>
-                            {' · '}
-                            <button type="button" className="text-teal-800 underline" aria-label="Note it: a different lot was used" title="Note a different lot in the record notes" onClick={() => openDetails('[data-record-notes]')}>
-                              Note it
-                            </button>
+                            <label className="flex items-center gap-1">
+                              Lot used
+                              <TextField className="field-sm w-32" ariaLabel={`Lot used of ${c.name}`} placeholder="not recorded" value={lotUsed} onCommit={(v) => setEntry(l.id, { lot: v.trim() || undefined })} />
+                            </label>
+                            {c.lot && !lotUsed && (
+                              <button type="button" className="text-teal-800 underline" onClick={() => setEntry(l.id, { lot: c.lot })}>
+                                Same as planned
+                              </button>
+                            )}
                           </>
+                        ) : (
+                          <span className="break-all">Lot used: {lotUsed}</span>
                         )}
+                        {lotUsed && c.lot && lotUsed !== c.lot && <span className="text-amber-900">Not the planned lot: purity and other values are still those of lot {c.lot}.</span>}
                       </div>
                     )}
                   </td>
@@ -289,12 +306,12 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
                       problemWith={(v) => storable(v, (x) => toBase(x, unit))}
                       unsaved={unsaved[`table:${l.id}`]}
                       onUnsaved={(t) => setUnsaved(`table:${l.id}`, t)}
-                      onCommit={(v) => setActual(l.id, v === undefined ? undefined : toBase(v, unit))}
+                      onCommit={(v) => setEntry(l.id, { mass: v === undefined ? undefined : toBase(v, unit) })}
                       onNext={inputs.current[i + 1] || i + 1 < basisF.lines.length ? () => inputs.current[i + 1]?.focus() : undefined}
                     />
                   </td>
                   <td data-mobile-label={`Deviation (${unit})`} className={`weigh-cell-abs num py-1.5 text-right ${ok === false ? 'text-amber-800' : 'text-slate-600'}`}>{!notSaved && d?.abs !== undefined ? `${d.abs >= 0 ? '+' : ''}${fromBase(d.abs, unit).toFixed(dec)}` : ''}</td>
-                  <td data-mobile-label="Deviation (%)" className={`weigh-cell-rel num py-1.5 text-right ${ok === false ? 'font-semibold text-amber-800' : 'text-slate-600'}`}>{!notSaved && d?.rel !== undefined ? `${d.rel >= 0 ? '+' : ''}${(d.rel * 100).toFixed(2)}` : ''}</td>
+                  <td data-mobile-label="Deviation (%)" className={`weigh-cell-rel num py-1.5 text-right ${ok === false ? 'font-semibold text-amber-800' : 'text-slate-600'}`}>{!notSaved && d?.rel !== undefined ? fixed(d.rel * 100, 2, true) : ''}</td>
                   <td className={`weigh-cell-tolerance py-1.5 pl-4 text-sm ${ok === false ? 'text-amber-800' : 'text-slate-600'}`}>{notSaved ? <span className="text-red-800">not saved</span> : ok === undefined ? '' : ok ? 'within' : 'outside'}</td>
                 </tr>
               );
@@ -305,9 +322,9 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
               <td />
               <td className="py-2">Total</td>
               <td data-mobile-label={`Target (${unit})`} className="num py-2 text-right">{fromBase(totalTarget, unit).toFixed(dec)}</td>
-              <td data-mobile-label={`Actual (${unit})`} className="num py-2 pl-6">{sum.weighed ? fromBase(totalActual, unit).toFixed(dec) : ''}</td>
-              <td data-mobile-label={`Deviation (${unit})`} className="num py-2 text-right text-slate-600">{sum.complete && !anyPending ? `${totalActual - totalTarget >= 0 ? '+' : ''}${fromBase(totalActual - totalTarget, unit).toFixed(dec)}` : ''}</td>
-              <td data-mobile-label="Deviation (%)" className="num py-2 text-right text-slate-600">{sum.complete && !anyPending && totalTarget > 0 ? `${totalActual >= totalTarget ? '+' : ''}${((100 * (totalActual - totalTarget)) / totalTarget).toFixed(2)}` : ''}</td>
+              <td data-mobile-label={`Actual (${unit})`} className="num py-2 pl-6">{sum.weighed ? fixed(fromBase(totalActual, unit), dec) : ''}</td>
+              <td data-mobile-label={`Deviation (${unit})`} className="num py-2 text-right text-slate-600">{sum.complete && !anyPending ? fixed(fromBase(totalActual - totalTarget, unit), dec, true) : ''}</td>
+              <td data-mobile-label="Deviation (%)" className="num py-2 text-right text-slate-600">{sum.complete && !anyPending && totalTarget > 0 ? fixed((100 * (totalActual - totalTarget)) / totalTarget, 2, true) : ''}</td>
               <td />
             </tr>
           </tfoot>
@@ -383,7 +400,7 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
               const d = am!.deviations[i];
               return (
                 <li key={i} className="text-amber-900">
-                  {lineName(i)}: target {fromBase(theo[i], unit).toFixed(dec)} {unit}, weighed {fromBase(d.actual!, unit).toFixed(dec)} {unit} ({d.rel !== undefined ? `${d.rel >= 0 ? '+' : ''}${(d.rel * 100).toFixed(2)} %` : '—'})
+                  {lineName(i)}: target {fromBase(theo[i], unit).toFixed(dec)} {unit}, weighed {fromBase(d.actual!, unit).toFixed(dec)} {unit} ({d.rel !== undefined ? `${fixed(d.rel * 100, 2, true)} %` : '—'})
                 </li>
               );
             })}

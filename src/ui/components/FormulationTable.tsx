@@ -629,7 +629,7 @@ export function FormulationTable({
                   <td className="recipe-cell-name border-b border-slate-100 px-2 py-1">
                     <div className="recipe-material-name flex min-w-0 items-baseline gap-x-2">
                       <button className="min-w-0 text-left font-medium text-slate-900 hover:text-teal-700" onClick={() => onProperties(l.id)} title={`${l.chemical.name} — material properties, stock solution and role`}>
-                        {l.chemical.abbreviation || l.chemical.name}{l.chemical.lot && <span className="block text-xs font-normal text-slate-600">Lot {l.chemical.lot}</span>}
+                        {l.chemical.abbreviation || l.chemical.name}{l.chemical.lot && <span className="block whitespace-normal break-all text-xs font-normal text-slate-600" title={`Lot ${l.chemical.lot}`}>Lot {l.chemical.lot}</span>}
                       </button>
                       <span className="recipe-material-tags shrink-0 whitespace-nowrap text-xs text-slate-600" data-material-tags>
                         {group ? <span className="recipe-group-tag" title={group.title}>{group.text}</span> : l.role === 'reactive' && anyEq && <span title="No functional groups are stated for this material. Add them in its properties.">no group stated</span>}{' '}

@@ -277,6 +277,8 @@ export interface ActualLineEntry {
   volume?: number;
   /** Actual stock concentration if different from the nominal one (same basis as line stock). */
   stockValue?: number;
+  /** Lot number read from the bottle that was weighed. Absent = not recorded; it is never filled in from the recipe. */
+  lot?: string;
 }
 
 export interface ActualRecord {

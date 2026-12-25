@@ -247,14 +247,19 @@ Object.assign(scenarios, {
     const s = await open(db, weigh);
     const row = s.page.locator('.weigh-table tr[data-next]');
     assert.match(await row.innerText(), /Planned: lot A-1 · Planned Supplier/);
-    assert.match(await row.innerText(), /Actual: lot and supplier not recorded/);
-    await row.getByRole('button', { name: /^Note it/ }).press('Enter');
-    await s.page.keyboard.type('DGEBA: lot A-2 used');
-    await s.until("f.actuals[0].notes === 'DGEBA: lot A-2 used'");
+    const lot = row.getByRole('textbox', { name: /^Lot used of/ });
+    assert.equal(await lot.inputValue(), '', 'a planned lot is not taken as the lot used');
+    await row.getByRole('button', { name: 'Same as planned' }).press('Enter');
+    await s.until("f.actuals[0].entries[0].lot === 'A-1'");
+    await lot.fill('A-2');
+    await s.input(0).focus();
+    await s.until("f.actuals[0].entries[0].lot === 'A-2' && f.actuals[0].entries[0].mass === undefined");
+    assert.match(await row.innerText(), /Not the planned lot: purity and other values are still those of lot A-1/);
     await s.input(0).fill('10');
     await s.input(0).press('Enter');
     assert.match(await row.innerText(), /IPDA[^]*Planned: lot unknown · supplier unknown/);
-    assert.match(await row.innerText(), /see record notes/);
+    await s.until("f.actuals[0].entries[0].mass === 10 && f.actuals[0].entries[0].lot === 'A-2'");
+    assert.match(await s.page.locator('.weigh-table tbody tr').first().innerText(), /Lot used: A-2/);
     return s;
   },
   'refused reading of a material that is then removed: the rest can be weighed and finalized, by mouse and keyboard': async () => {
@@ -340,7 +345,7 @@ Object.assign(scenarios, {
     db.formulations[0].actuals[0].entries[2].mass = 0.2;
     const s = await open(db, weigh);
     await s.page.getByText('Record details and results').click();
-    const c = s.page.locator('fieldset table tbody tr').nth(2).locator('input').nth(2);
+    const c = s.page.locator('fieldset table').getByLabel(/^Actual stock concentration/);
     await c.fill('-1');
     await c.press('Tab');
     await s.page.locator('[data-unsaved-reading]').waitFor();

@@ -242,8 +242,10 @@ finalized until it is corrected or discarded. The same holds for the table in *R
 takes over nothing if one line cannot be read (a blank line leaves its material unchanged).
 
 **Lot and supplier.** The next material shows its planned lot and supplier from the recipe of this record, or *unknown*.
-The lot actually used has no field of its own: *Note it* opens the record notes for it. Assumed values
-(e.g. purity not stated) are named at the top of the tab.
+Type the lot you read on the bottle in **Lot used**, or press *Same as planned*. An empty field means *not recorded*; the planned
+lot is never taken over by itself. A different lot is marked, and does **not** change the calculation: purity and equivalent
+weight stay those of the planned lot. *Lot used* can be corrected for every material in *Record details* and is printed with the
+record. Assumed values (e.g. purity not stated) are named at the top of the tab.
 
 The actual total and the functional-group ratio from the actual amounts are shown. Each record keeps a copy of
 the recipe — targets and material properties — as it was when the record was started. Editing the formulation

@@ -108,7 +108,8 @@ describe('damage from earlier versions', () => {
 
 describe('fields', () => {
   it('a reading is checked after conversion', () => {
-    expect(storable(1e308, (v) => toBase(v, 'g'))).toBeUndefined();
+    expect(storable(1e308, (v) => toBase(v, 'g'))).toBe('is too large');
+    expect(storable(1e9, (v) => toBase(v, 'kg'))).toBeUndefined();
     expect(storable(1e308, (v) => toBase(v, 'kg'))).toBe('is too large');
     expect(storable(undefined, () => NaN)).toBeUndefined();
   });
