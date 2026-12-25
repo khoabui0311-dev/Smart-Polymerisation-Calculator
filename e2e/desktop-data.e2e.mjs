@@ -74,12 +74,15 @@ try {
     // 'Saved Projects' up to 1.2, 'Workspace' from 1.3, 'Recipes' from 2.3
     await win.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^(Saved Projects|Workspace|Recipes)$/ }).click();
     await win.getByText(MARKER).first().waitFor();
-    await win.getByText(MARKER).first().click();
+    // the list, not the "Continue" card, whose name is plain text since 2.3
+    await win.locator('table').getByRole('button', { name: MARKER }).first().click();
     await win.getByText(SOLVED).waitFor();
     const seed = JSON.parse(readFileSync(seedFile, 'utf8'));
     assert.deepEqual(await stored(), seed, 'the recipe or its lab record changed');
     await win.getByRole('tab', { name: /^Weigh/ }).click();
     await win.getByText(/Finalized \d/).waitFor();
+    const table = win.getByRole('button', { name: 'Whole table' }); // since 2.3 one material is shown first
+    if (await table.count()) await table.click();
     const shown = await win.locator('.weigh-actual-input').evaluateAll((e) => e.map((x) => Number(x.value)));
     assert.deepEqual(shown, seed[0].actuals[0].entries.map((e) => e.mass));
     console.log(`found “${MARKER}”: it still calculates, and the recipe and the finalized record (${shown.join(', ')} g) are identical`);
