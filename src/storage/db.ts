@@ -143,12 +143,56 @@ export function databaseIdentityErrors(d: Database): string[] {
   return errors.slice(0, 5);
 }
 
+/** Weighed amounts of a lab record: absent, or a number. */
+const READINGS = { mass: 'mass', volume: 'volume', stockValue: 'stock concentration' };
+const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+
+/**
+ * Numbers the schema leaves loose: targets, weighed amounts and tolerances in the live recipe, its saved versions, its lab
+ * records and their recipe snapshots. JSON has no Infinity, so a mass that was too large once came back as null.
+ * `found` gets each row that holds something else than a number, and the key.
+ */
+function visitMissingNumbers(recipe: unknown, label: string, found: (row: Row, key: 'value' | 'tolerancePct' | keyof typeof READINGS, what: string) => void): void {
+  const names = new Map<unknown, string>();
+  visitRecipe(recipe, label, (scope, rows, at) => {
+    if (scope === 'lines') for (const l of rows) names.set(l.id, String((l.chemical as Row | undefined)?.name ?? l.id));
+    if (scope === 'constraints')
+      for (const c of rows)
+        if (!finite(c.value)) {
+          const basis = (c.target as Row | undefined)?.basis;
+          found(c, 'value', `${at.replace(/ constraints$/, '')}: ${c.ownerLineId ? `the amount or target of ${names.get(c.ownerLineId) ?? String(c.ownerLineId)}` : basis ? `the batch size (${String(basis)})` : 'a ratio or other target'}`);
+        }
+    if (scope === 'actuals') for (const r of rows) if (r.tolerancePct !== undefined && !finite(r.tolerancePct)) found(r, 'tolerancePct', `${at.replace(/ lab records$/, '')}, lab record ${String(r.sampleId ?? r.id)}: the tolerance`);
+    if (scope === 'entries')
+      for (const e of rows)
+        for (const k of Object.keys(READINGS) as (keyof typeof READINGS)[])
+          if (e[k] !== undefined && !finite(e[k])) found(e, k, `${at.replace(/ weighed amounts$/, '')}: the ${READINGS[k]} of ${names.get(e.lineId) ?? String(e.lineId)}`);
+  });
+}
+function missingNumbers(f: unknown, label: string): string[] {
+  const out: string[] = [];
+  visitMissingNumbers(f, label, (_row, _key, what) => out.push(`${what} is not a number.`));
+  return out;
+}
+/** Anything infinite or NaN, anywhere: JSON would store it as null. Checked parts are remembered, as they are never mutated. */
+const allFinite = new WeakSet<object>();
+function hasNonFinite(x: unknown): boolean {
+  if (typeof x === 'number') return !Number.isFinite(x);
+  if (x === null || typeof x !== 'object' || allFinite.has(x)) return false;
+  if (Object.values(x).some(hasNonFinite)) return true;
+  allFinite.add(x);
+  return false;
+}
+
 /** Objects already found readable. They are never mutated, so an unchanged recipe is checked once, not on every save. */
 const readable = new WeakSet<object>();
 function unreadable(schema: z.ZodType, row: object, label: string): string | undefined {
   if (readable.has(row)) return undefined;
   const r = schema.safeParse(row);
   if (r.success) {
+    const loose = schema === formulationSchema ? missingNumbers(row, label)[0] : undefined;
+    if (loose) return loose;
+    if (hasNonFinite(row)) return `${label}: a number is too large or missing.`;
     readable.add(row);
     return undefined;
   }
@@ -171,6 +215,8 @@ export function validateDatabase(data: unknown): { ok: true; db: Database } | { 
   if (d.schemaVersion > SCHEMA_VERSION) return { ok: false, error: `Backup was made with a newer PolyLab AI (schema ${d.schemaVersion}).` };
   const duplicates=databaseIdentityErrors(d);
   if(duplicates.length) return {ok:false,error:duplicates.join('; ')};
+  const missing = d.formulations.flatMap((f) => missingNumbers(f, `Recipe ${f.name}`));
+  if (missing.length) return { ok: false, error: missing.slice(0, 3).join('; ') };
   return { ok: true, db: migrate({ ...d, app: 'PolyLab AI', settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) } }) };
 }
 
@@ -450,7 +496,7 @@ export interface IdentityRecovery {
   changes: string[];
   /** Recipes left out of the copy, because including them would mean choosing between conflicting data. */
   setAside: string[];
-  /** Targets left out of the copy, because no number is stored for them. */
+  /** Targets, weighed amounts and tolerances left out of the copy, because no number is stored for them. */
   withoutValue?: string[];
 }
 
@@ -536,28 +582,34 @@ export function planIdentityRecovery(raw: string): IdentityRecovery | undefined 
 }
 
 /**
- * Prepare (not apply) a usable copy of data refused only because targets have no readable number. Such a target says
- * nothing about an amount, so it is left out and named; every recipe, material and lab record is kept as it is.
+ * Prepare (not apply) a usable copy of data refused because a target, a weighed amount or a tolerance has no readable
+ * number. Such an entry says nothing about an amount, so it is left out and named; nothing is put in its place, and every
+ * recipe, material and lab record is kept. Ambiguous IDs in the same data are handled as in `planIdentityRecovery`.
  */
 export function planValueRecovery(raw: string): IdentityRecovery | undefined {
   try {
     const d = JSON.parse(raw) as Database;
     const withoutValue: string[] = [];
-    for (const f of rowsOf(d.formulations)) {
-      const rows = rowsOf(f.constraints);
-      const kept = rows.filter((c) => typeof c.value === 'number' && Number.isFinite(c.value));
-      if (kept.length === rows.length) continue;
-      const lines = rowsOf(f.lines);
-      const nameOf = (id: unknown) => String((lines.find((l) => l.id === id)?.chemical as Row | undefined)?.name ?? id);
-      for (const c of rows.filter((x) => !kept.includes(x))) {
-        const basis = (c.target as Row | undefined)?.basis;
-        withoutValue.push(`Recipe ${String(f.name)}: ${c.ownerLineId ? `the amount or target of ${nameOf(c.ownerLineId)}` : basis ? `the batch size (${String(basis)})` : 'a ratio or other target'}`);
-      }
-      f.constraints = kept;
-    }
+    const unset = new Set<Row>();
+    for (const f of rowsOf(d.formulations))
+      visitMissingNumbers(f, `Recipe ${String(f.name)}`, (row, key, what) => {
+        withoutValue.push(what);
+        if (key === 'value') unset.add(row);
+        else delete row[key];
+      });
     if (!withoutValue.length) return undefined;
+    const dropUnset = (recipe: unknown): void => {
+      if (recipe === null || typeof recipe !== 'object') return;
+      const f = recipe as Row;
+      if (Array.isArray(f.constraints)) f.constraints = f.constraints.filter((c) => !unset.has(c as Row));
+      for (const r of rowsOf(f.actuals)) dropUnset((r.recipe as Row | null | undefined)?.snapshot);
+      for (const h of rowsOf(f.history)) dropUnset(h.snapshot);
+    };
+    for (const f of rowsOf(d.formulations)) dropUnset(f);
     const v = validateDatabase(d);
-    return v.ok ? { db: v.db, changes: [], setAside: [], withoutValue } : undefined;
+    if (v.ok) return { db: v.db, changes: [], setAside: [], withoutValue };
+    const ids = planIdentityRecovery(JSON.stringify(d));
+    return ids && { ...ids, withoutValue };
   } catch {
     return undefined;
   }
@@ -568,7 +620,7 @@ export function describeRecovery(p: IdentityRecovery): string {
   const list = (xs: string[]) => xs.slice(0, 8).map((x) => `• ${x}`).join('\n') + (xs.length > 8 ? `\n• … and ${xs.length - 8} more` : '');
   return [
     `The copy has ${p.db.formulations.length} formulations and ${p.db.library.length} materials.`,
-    p.withoutValue?.length ? `NOT in the copy, because no number is stored for them (${p.withoutValue.length}); set them again if you need them:\n${list(p.withoutValue)}\nAll recipes and weighed records are kept.` : '',
+    p.withoutValue?.length ? `NOT in the copy, because no number is stored for them (${p.withoutValue.length}); enter them again if you need them:\n${list(p.withoutValue)}${p.setAside.length ? '' : '\nAll recipes and weighed records are kept, with everything else in them.'}` : '',
     p.changes.length ? `Kept with a new ID (${p.changes.length}):\n${list(p.changes)}` : '',
     p.setAside.length ? `NOT in the copy, because the program cannot know which entry is right (${p.setAside.length}); they stay in the original data:\n${list(p.setAside)}` : '',
   ].filter(Boolean).join('\n\n');

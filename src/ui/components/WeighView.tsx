@@ -14,7 +14,7 @@ import { actualMasses, formulationWithActualStocks, recipeChangedSince, recipeSn
 import { useStore } from '../store';
 import { canon } from '../chemicalDiff';
 import { inputChecks } from '../friendly';
-import { loadUnsaved, removedEntries, shownUnsaved, storeUnsaved, withUnsaved } from '../readings';
+import { loadUnsaved, removedEntries, shownUnsaved, storable, storeUnsaved, toleranceProblem, withUnsaved } from '../readings';
 import { ActualTab } from './BottomTabs';
 import { ReadingInput } from './ReadingInput';
 
@@ -27,6 +27,7 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
   const dec = unit === 'mg' ? Math.max(db.settings.massDecimals - 3, 1) : unit === 'kg' ? db.settings.massDecimals + 3 : db.settings.massDecimals;
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
   const details = useRef<HTMLDetailsElement>(null);
+  const toleranceInput = useRef<HTMLInputElement>(null);
   const [unsavedAll, setUnsavedAll] = useState(loadUnsaved);
   const unsavedRef = useRef(unsavedAll);
   const keepUnsaved = (u: typeof unsavedAll) => {
@@ -42,9 +43,9 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
   const basisF = useMemo(() => (rec ? recordBasis(f, rec) : f), [f, rec]);
   const basisRes = useMemo(() => (basisF === f ? res : calculate(basisF)), [basisF, f, res]);
   const theo = basisRes.solve.masses;
-  // Loading a saved workspace can change the order of stored keys; that is not an edit of the recipe.
+  // Loading a saved workspace can change the order of stored keys, and a target can be shown in another unit; neither is an edit of the recipe.
   const changed = useMemo(() => {
-    const now = (x: Pick<Formulation, 'lines' | 'constraints' | 'reactions'>) => canon([x.lines, x.constraints, x.reactions]);
+    const now = (x: Pick<Formulation, 'lines' | 'constraints' | 'reactions'>) => canon([x.lines, x.constraints.map((c) => ({ ...c, displayUnit: undefined })), x.reactions]);
     return !!rec?.recipe && recipeChangedSince(f, rec) && now(f) !== now(rec.recipe.snapshot);
   }, [f, rec]);
   const checks = useMemo(() => inputChecks(basisF, basisRes), [basisF, basisRes]);
@@ -126,7 +127,8 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
     if (details.current) details.current.open = true;
     details.current?.querySelector<HTMLElement>(selector)?.focus();
   };
-  const anyPending = pending.some(Boolean);
+  const tolerancePending = unsaved.tolerance !== undefined;
+  const anyPending = pending.some(Boolean) || tolerancePending;
   const removed = (rec ? removedEntries(rec.entries, basisF.lines) : []).flatMap((e) => (e.mass !== undefined ? [`${fromBase(e.mass, unit).toFixed(dec)} ${unit}`] : e.volume !== undefined ? [`${e.volume} mL`] : []));
 
   return (
@@ -151,25 +153,26 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
             <input className="field w-36" defaultValue={rec.sampleId} key={rec.id} disabled={final} onBlur={(e) => e.target.value.trim() && setRecord(rec.id, { sampleId: e.target.value.trim() })} aria-label="Sample ID of this record" />
           </label>
         )}
-        <label className="flex items-center gap-1.5" title="A weighed amount counts as within tolerance when |actual − target| ≤ tolerance × target">
+        <div className="flex flex-wrap items-center gap-1.5" title="A weighed amount counts as within tolerance when |actual − target| ≤ tolerance × target">
           Tolerance ±
-          <input
+          <ReadingInput
+            ref={toleranceInput}
+            key={recKey}
             className="field w-16 text-right"
-            type="number"
-            min={0}
-            step={0.1}
-            defaultValue={tol}
-            key={`${rec?.id}-${tol}`}
-            disabled={final}
-            onBlur={(e) => {
-              const v = Math.max(0, Number(e.target.value) || 0);
+            readOnly={final}
+            ariaLabel="Tolerance in percent"
+            unit="%"
+            suffix="%"
+            value={tol}
+            problemWith={toleranceProblem}
+            unsaved={unsaved.tolerance}
+            onUnsaved={(t) => setUnsaved('tolerance', t)}
+            onCommit={(v) => {
               setSettings({ weighTolerancePct: v });
               if (rec) setRecord(rec.id, { tolerancePct: v });
             }}
-            aria-label="Tolerance in percent"
           />
-          %
-        </label>
+        </div>
         {rec?.recipe && <span className="text-xs text-slate-500">Targets from the recipe as of {rec.recipe.capturedAt.slice(0, 16).replace('T', ' ')}</span>}
         {checks.length > 0 && (
           <span className="text-xs text-amber-900" role="note" data-weigh-assumptions>
@@ -208,7 +211,7 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
         </div>
         {anyPending && (
           <div className="text-sm font-medium text-red-800">
-            {pending.filter(Boolean).length} not saved
+            {pending.filter(Boolean).length + +tolerancePending} not saved
           </div>
         )}
         {final && (
@@ -283,6 +286,7 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
                       ariaLabel={`Actual mass of ${l.chemical.name} in ${unit}`}
                       unit={unit}
                       value={a !== undefined ? fromBase(a, unit) : undefined}
+                      problemWith={(v) => storable(v, (x) => toBase(x, unit))}
                       unsaved={unsaved[`table:${l.id}`]}
                       onUnsaved={(t) => setUnsaved(`table:${l.id}`, t)}
                       onCommit={(v) => setActual(l.id, v === undefined ? undefined : toBase(v, unit))}
@@ -338,13 +342,14 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
       {anyPending && (
         <div className="msg msg-error flex flex-wrap items-center justify-between gap-3" role="status" data-unsaved-summary>
           <span>
-            Not saved: {basisF.lines.map((_, i) => i).filter((i) => pending[i]).map(lineName).join(', ')}. Correct the marked reading or keep the saved one. The record cannot be finalized before that.
+            Not saved: {[...basisF.lines.map((_, i) => i).filter((i) => pending[i]).map(lineName), ...(tolerancePending ? ['tolerance'] : [])].join(', ')}. Correct what is marked or keep the saved value. The record cannot be finalized before that.
           </span>
           <button
             className="btn"
             onClick={() => {
               const i = basisF.lines.findIndex((l) => unsaved[`table:${l.id}`] !== undefined);
               if (i >= 0) inputs.current[i]?.focus();
+              else if (!pending.some(Boolean)) toleranceInput.current?.focus();
               else openDetails('[aria-invalid="true"]');
             }}
           >

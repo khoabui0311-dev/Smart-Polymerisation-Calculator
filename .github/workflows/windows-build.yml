@@ -1,7 +1,8 @@
 # Builds the Windows desktop app (installer + portable .exe) on a GitHub-hosted Windows runner,
 # runs the tests and the desktop smoke test against the packaged app (also at 125 % and 150 % scaling),
 # then installs the previous release candidate, adds data, upgrades to this build with the new installer,
-# checks the data, uninstalls (data must stay), reinstalls, and starts the portable exe. Uploads the files.
+# checks the data, uninstalls (data must stay), reinstalls, rolls back to the previous version, and starts the portable exe.
+# Uploads the files last, so a full artifact storage cannot hide a test result; the job is then still red.
 # Run it from the Actions tab ("Run workflow") or by pushing a tag such as v1.3.0-rc.1.
 name: Windows desktop build
 
@@ -86,6 +87,14 @@ jobs:
             Write-Host "installed $((Get-Item $found).VersionInfo.ProductVersion) from $(Split-Path $installer -Leaf)"
             return $found
           }
+          function Uninstall($exe, $name) {
+            $p = Start-Process -Wait -PassThru -FilePath (Join-Path (Split-Path $exe) $name) -ArgumentList '/S'
+            if ($p.ExitCode -ne 0) { throw "uninstall exit code $($p.ExitCode)" }
+            for ($i = 0; $i -lt 60 -and (Test-Path $exe); $i++) { Start-Sleep 1 }
+            if (Test-Path $exe) { throw 'uninstall did not remove the program' }
+            if (-not (Test-Path (Join-Path $data 'Local Storage'))) { throw "data folder removed by uninstall: $data" }
+            Write-Host "program removed; data folder kept: $data"
+          }
           Write-Host '== Branding upgrade test from audited PolyLab AI 2.2.0-rc.1'
           $env:POLYLAB_APP = Install $old 'PolyLab AI.exe' @($oldDir)
           node e2e/desktop-data.e2e.mjs seed; if ($LASTEXITCODE) { exit 1 }
@@ -94,17 +103,15 @@ jobs:
           node e2e/desktop-data.e2e.mjs check; if ($LASTEXITCODE) { exit 1 }
           npm run e2e:desktop; if ($LASTEXITCODE) { exit 1 }
           Write-Host '== Uninstall'
-          $dir = Split-Path $exe
-          $uninstaller = Join-Path $dir 'Uninstall KPA Formulation and Calculation.exe'
-          $p = Start-Process -Wait -PassThru -FilePath $uninstaller -ArgumentList '/S'
-          if ($p.ExitCode -ne 0) { throw "uninstall exit code $($p.ExitCode)" }
-          for ($i = 0; $i -lt 60 -and (Test-Path $exe); $i++) { Start-Sleep 1 }
-          if (Test-Path $exe) { throw 'uninstall did not remove the program' }
-          if (-not (Test-Path (Join-Path $data 'Local Storage'))) { throw "data folder removed by uninstall: $data" }
-          Write-Host "program removed; data folder kept: $data"
+          Uninstall $exe 'Uninstall KPA Formulation and Calculation.exe'
           Write-Host '== Reinstall after uninstall'
           $env:POLYLAB_APP = Install $new 'KPA Formulation and Calculation.exe' @($oldDir,$newDir)
           node e2e/desktop-data.e2e.mjs check; if ($LASTEXITCODE) { exit 1 }
+          Write-Host '== Rollback: uninstall this version, install the audited 2.2.0-rc.1 again, open the same data'
+          Uninstall $env:POLYLAB_APP 'Uninstall KPA Formulation and Calculation.exe'
+          $env:POLYLAB_APP = Install $old 'PolyLab AI.exe' @($oldDir,$newDir)
+          node e2e/desktop-data.e2e.mjs rollback; if ($LASTEXITCODE) { exit 1 }
+          Uninstall $env:POLYLAB_APP 'Uninstall PolyLab AI.exe'
 
       - name: Portable exe starts, shows its window and uses the same data folder
         shell: pwsh
@@ -123,9 +130,12 @@ jobs:
           Get-Process | Where-Object { $_.Name -like 'KPA Formulation and Calculation*' } | Stop-Process -Force
           if (-not (Test-Path (Join-Path $env:APPDATA 'PolyLab AI\Local Storage'))) { throw 'portable app did not use the data folder' }
 
-      - name: Checksums
+      - name: Checksums and source commit
         shell: pwsh
-        run: Get-ChildItem release/*.exe | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name } | Tee-Object release/SHA256SUMS.txt
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          "version $v", "commit $(git rev-parse HEAD)", "run ${{ github.run_id }} attempt ${{ github.run_attempt }}" | Tee-Object release/BUILD.txt
+          Get-ChildItem release/*.exe | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name } | Tee-Object release/SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
         with:
@@ -134,11 +144,13 @@ jobs:
           path: |
             release/*.exe
             release/SHA256SUMS.txt
+            release/BUILD.txt
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: desktop-smoke-screenshot
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/') && 90 || 7 }}
           path: e2e/screenshots/desktop-window*.png
           if-no-files-found: ignore

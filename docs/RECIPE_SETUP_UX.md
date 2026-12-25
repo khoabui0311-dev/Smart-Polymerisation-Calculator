@@ -88,7 +88,7 @@ Regressions: `tests/recipe-setup.test.ts`, `tests/recipe-review-fixes.test.ts`, 
 
 ## Limits
 
-- Changing the unit of the batch size keeps the number (5 g becomes 5 kg), as on the baseline.
+- Changed later: a new unit for the batch size shows the same mass (5 g becomes 0.005 kg), see `CANDIDATE_2.2.0-rc.3.md`.
 - The number of groups is the declared count per molecule. Equivalents (meq) follow the reaction, for example two N–H per NH₂ with epoxides.
 - With all columns shown, the table scrolls sideways at every laptop size.
 - The *Total* cell of the table can still be edited, as in a spreadsheet. It is the same total mass as in the *Batch* row, not another setting.

@@ -21,7 +21,13 @@ export function parseReading(text: string): Reading {
   return { ok: true, value: v === 0 ? 0 : v };
 }
 
-/** Unsaved texts by record, then by input ("table:<line>", "mass:<line>", …). */
+/** Why a reading cannot be stored although it was read: `stored` is its value in the unit of the record (g). */
+export const storable = (v: number | undefined, stored: (v: number) => number): string | undefined => (v === undefined || Number.isFinite(stored(v)) ? undefined : 'is too large');
+
+/** A tolerance has no "not recorded": an empty field is not 0 %. */
+export const toleranceProblem = (v: number | undefined): string | undefined => (v === undefined ? 'is empty' : undefined);
+
+/** Unsaved texts by record, then by input ("table:<line>", "mass:<line>", "tolerance", …). */
 export type Unsaved = Record<string, Record<string, string>>;
 
 export function loadUnsaved(): Unsaved {
@@ -54,7 +60,7 @@ export function withUnsaved(u: Unsaved, record: string, input: string, text: str
  * none. This is the only rule for "not saved": what is marked, what the message names and what stops finalizing.
  */
 export function shownUnsaved(texts: Record<string, string> | undefined, lines: Pick<FormulationLine, 'id' | 'stock'>[]): Record<string, string> {
-  const fields = new Set(lines.flatMap((l) => ['table', 'mass', 'volume', ...(l.stock ? ['stock'] : [])].map((kind) => `${kind}:${l.id}`)));
+  const fields = new Set(['tolerance', ...lines.flatMap((l) => ['table', 'mass', 'volume', ...(l.stock ? ['stock'] : [])].map((kind) => `${kind}:${l.id}`))]);
   return Object.fromEntries(Object.entries(texts ?? {}).filter(([input]) => fields.has(input)));
 }
 

@@ -22,7 +22,7 @@ function checked(data){
       seen.add(x.id);
     }
   };
-  // Same rules as databaseIdentityErrors in src/storage/db.ts: records, weighed amounts, versions and frozen snapshots.
+  // Same rules as databaseIdentityErrors and visitMissingNumbers in src/storage/db.ts: records, weighed amounts, versions and frozen snapshots.
   const rows=x=>Array.isArray(x)?x.filter(r=>r!==null&&typeof r==='object'):[];
   const distinct=(list,key,scope)=>{
     const seen=new Set();
@@ -37,9 +37,15 @@ function checked(data){
     if(f===null||typeof f!=='object')return;
     distinct(rows(f.lines),'id','recipe lines');
     distinct(rows(f.constraints),'id','recipe constraints');
+    if(!rows(f.constraints).every(c=>num(c.value)))fail('constraint value');
     distinct(rows(f.reactions),'id','recipe reactions');
     distinct(rows(f.actuals),'id','lab records');
-    for(const r of rows(f.actuals)){distinct(rows(r.entries),'lineId','weighed amounts');nested(r.recipe?.snapshot);}
+    for(const r of rows(f.actuals)){
+      if(!optionalNum(r.tolerancePct))fail('record tolerance');
+      distinct(rows(r.entries),'lineId','weighed amounts');
+      if(!rows(r.entries).every(e=>optionalNum(e.mass)&&optionalNum(e.volume)&&optionalNum(e.stockValue)))fail('weighed amount');
+      nested(r.recipe?.snapshot);
+    }
     distinct(rows(f.history),'revision','saved versions');
     for(const h of rows(f.history))nested(h.snapshot);
   };

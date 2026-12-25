@@ -1,5 +1,5 @@
-import { forwardRef, useId, useImperativeHandle, useRef, useState, type KeyboardEvent } from 'react';
-import { parseReading } from '../readings';
+import { forwardRef, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { parseReading, type Reading } from '../readings';
 
 /**
  * One reading of a lab record. Leaving the field (or Enter) saves a valid reading. Anything else is not saved:
@@ -18,7 +18,11 @@ export const ReadingInput = forwardRef<HTMLInputElement, {
   className: string;
   readOnly?: boolean;
   placeholder?: string;
-}>(function ReadingInput({ value, unit, unsaved, onUnsaved, onCommit, onNext, ariaLabel, className, readOnly, placeholder }, ref) {
+  /** Why a value that was read cannot be saved here (for example too large once converted to g). */
+  problemWith?: (v: number | undefined) => string | undefined;
+  /** Shown right after the field, before a message. */
+  suffix?: ReactNode;
+}>(function ReadingInput({ value, unit, unsaved, onUnsaved, onCommit, onNext, ariaLabel, className, readOnly, placeholder, problemWith, suffix }, ref) {
   const el = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => el.current!);
   const errorId = useId();
@@ -30,10 +34,15 @@ export const ReadingInput = forwardRef<HTMLInputElement, {
     setText(t);
   };
   const saved = value === undefined ? '' : String(+value.toPrecision(10));
+  const read = (t: string): Reading => {
+    const r = parseReading(t);
+    const reason = r.ok ? problemWith?.(r.value) : undefined;
+    return reason ? { ok: false, reason } : r;
+  };
   const commit = (): boolean => {
     const t = typed.current;
     if (t === undefined) return unsaved === undefined; // untouched: a rounded display never overwrites the reading
-    const r = parseReading(t);
+    const r = read(t);
     type(undefined);
     if (!r.ok) {
       onUnsaved(t);
@@ -49,7 +58,7 @@ export const ReadingInput = forwardRef<HTMLInputElement, {
     el.current?.focus();
   };
   const shown = text ?? unsaved;
-  const problem = unsaved !== undefined && shown !== undefined ? parseReading(shown) : undefined;
+  const problem = unsaved !== undefined && shown !== undefined ? read(shown) : undefined;
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -78,13 +87,14 @@ export const ReadingInput = forwardRef<HTMLInputElement, {
         onBlur={commit}
         onKeyDown={onKeyDown}
       />
+      {suffix}
       {unsaved !== undefined && (
         <div id={errorId} role="alert" className="ml-auto mt-1 max-w-[17rem] text-left text-xs text-red-800" data-unsaved-reading>
           {problem?.ok ? (
             'Press Enter to save this reading.'
           ) : (
             <>
-              <b>Not saved:</b> “{(shown ?? '').slice(0, 24)}” {problem && !problem.ok ? problem.reason : ''}. Enter 0 or more, e.g. 1.25.
+              <b>Not saved:</b> {shown?.trim() ? `“${shown.slice(0, 24)}”` : 'the field'} {problem && !problem.ok ? problem.reason : ''}. Enter 0 or more, e.g. 1.25.
             </>
           )}{' '}
           <button type="button" className="font-medium underline" onClick={restore}>

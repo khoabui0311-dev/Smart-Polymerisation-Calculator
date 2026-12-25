@@ -295,6 +295,28 @@ try {
     assert.equal(readFileSync(badFile,'utf8'),source);
   });
 
+  await step('live file workspace with a weighed mass stored as null: original file kept, the copy has no mass there',async()=>{
+    const copyDir=join(saveDir,'repaired-mass');mkdirSync(copyDir);
+    const badFile=join(saveDir,'repaired','polylab-workspace.json');
+    await app.close();
+    const data=JSON.parse(readFileSync(badFile,'utf8'));
+    const f=data.formulations.find(x=>x.actuals.length);
+    f.actuals[0].entries[0].mass=null;
+    const source=JSON.stringify(data);
+    writeFileSync(badFile,source);
+    app=await electron.launch({executablePath:exe,args,env});
+    win=await app.firstWindow();win.setDefaultTimeout(10000);win.on('pageerror',e=>errors.push(e.message));win.on('dialog',d=>d.accept());
+    await win.getByRole('heading',{name:'Workspace could not be opened'}).waitFor();
+    assert.match(await win.locator('[data-recovery-plan]').innerText(),/lab record Draft sample.*the mass of/);
+    await app.evaluate(({dialog},dir)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[dir]})},copyDir);
+    await win.getByRole('button',{name:'Open repaired copy…',exact:true}).click();
+    await win.getByRole('navigation',{name:'Main'}).waitFor();
+    const copy=JSON.parse(readFileSync(join(copyDir,'polylab-workspace.json'),'utf8')).formulations.find(x=>x.id===f.id);
+    delete f.actuals[0].entries[0].mass;
+    assert.deepEqual(copy.actuals,f.actuals);
+    assert.equal(readFileSync(badFile,'utf8'),source);
+  });
+
   assert.deepEqual(errors, [], 'renderer errors:\n' + errors.join('\n'));
   console.log(`\nDesktop e2e passed: ${steps.length} steps, 0 renderer errors.`);
 } catch (e) {

@@ -236,7 +236,7 @@ materials; correct them, or **Review deviations…**: the list of deviations, an
 intentional excess), then *Finalize with these deviations*. A finalized record is read-only (*Reopen for
 correction* if needed).
 
-**A reading that is not a mass of 0 or more** (such as `-5` or `1o.5`) is not saved. It stays in the field, marked *Not
+**A reading that is not a mass of 0 or more** (such as `-5` or `1o.5`) is not saved, and neither is a tolerance that cannot be read or is empty. It stays in the field, marked *Not
 saved*, also after a reload or a change of tab; *Keep saved …* or Esc brings back the recorded value. The record cannot be
 finalized until it is corrected or discarded. The same holds for the table in *Record details*, and *Paste masses column*
 takes over nothing if one line cannot be read (a blank line leaves its material unchanged).

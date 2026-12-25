@@ -480,10 +480,10 @@ Object.assign(scenarios, {
     await mass.fill('1e308');
     await mass.press('Enter');
     await t.page.getByTestId('workspace-message').getByText(/^Not applied/).waitFor();
-    assert.equal(await mass.inputValue(), '5', 'the refused number stays in the field');
+    assert.equal(await mass.inputValue(), '0.005', 'the refused number stays in the field');
     await t.page.reload();
     await t.page.locator('.recipe-grid').waitFor();
-    assert.deepEqual(await t.sizes(), [['reactive', 5000]]); // 5 kg, as before the refused edit
+    assert.deepEqual(await t.sizes(), [['reactive', 5]]); // 0.005 kg, as before the refused edit
     await t.page.context().close();
     return s;
   },

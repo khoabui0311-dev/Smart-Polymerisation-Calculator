@@ -185,6 +185,8 @@ export function SeriesView({ f }: { f: Formulation }) {
     if (!values.length) return setErr('Enter a range (start, end and at least 2 samples) or a list of values.');
     if (values.length > MAX_SAMPLES) return setErr(`At most ${MAX_SAMPLES} samples per series.`);
     const ms = generateSeries(f, c.id, values, undefined, seriesName.trim() || undefined);
+    const tooLarge = ms.find((m) => !m.formulation.constraints.every((x) => Number.isFinite(x.value)));
+    if (tooLarge) return setErr(`The value ${tooLarge.value} is too large. No samples were generated.`);
     setMembers(ms);
     setSetupOpen(false);
     if (!outputs.length) {
@@ -348,8 +350,8 @@ export function SeriesView({ f }: { f: Formulation }) {
                   className="btn-primary"
                   disabled={saved}
                   onClick={() => {
-                    addFormulations(members.map((m) => m.formulation));
-                    setSaved(true);
+                    if (addFormulations(members.map((m) => m.formulation))) setErr('Not saved: a value is missing or too large to be stored.');
+                    else setSaved(true);
                   }}
                 >
                   <Save size={15} /> {saved ? 'Saved' : `Save ${members.length} formulations`}

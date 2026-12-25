@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Basis, Constraint, Formulation, Quantity, RatioConstraint, Selector } from '../../engine/types';
-import { C, describeConstraint, groupRegistry, getReactionModel, unitsFor, toBase, fromBase } from '../../engine';
-import { BASIS_OPTIONS, SPEC_OPTIONS, buildSpec, detectSpec, type SpecKind, type SpecParams } from '../specs';
+import { C, describeConstraint, dimensionOf, groupRegistry, getReactionModel, unitsFor, toBase, fromBase } from '../../engine';
+import { BASIS_OPTIONS, SPEC_OPTIONS, buildSpec, changeUnit, defaultUnit, detectSpec, type SpecKind, type SpecParams } from '../specs';
 import { Modal, NumberField, Hint } from './ui';
 import { useStore } from '../store';
 import { PhrReference, phrChange, phrReference } from './PhrReference';
@@ -60,6 +60,10 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
   const det = useMemo(() => detectSpec(f, lineId), [f, lineId]);
   const [kind, setKind] = useState<SpecKind>(initialKind ?? (det.kind === 'custom' ? 'free' : det.kind));
   const [p, setP] = useState<SpecParams>({ unit: 'g', basis: 'total', a: 1, b: 1, side: 'A', reactionId: f.reactions[0]?.id, ...det.params });
+  // The amount that is set now, until another number is typed: a new unit only shows it differently.
+  const [typed, setTyped] = useState(false);
+  const setAmount = det.kind === 'amount' && det.c?.type === 'value' ? det.c : undefined;
+  const sameAmount = (unit?: string) => (setAmount && !typed && dimensionOf(unit ?? 'g') === dimensionOf(defaultUnit(setAmount.quantity)) ? setAmount : undefined);
   const [resin, setResin] = useState<string[]>(() => phrReference(f) ?? []);
   const [error, setError] = useState<string>();
   const [showAll, setShowAll] = useState(false);
@@ -75,7 +79,8 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
     if (r.error) return setError(r.error);
     const ref = kind === 'phr' ? phrChange(f, lineId, resin) : {};
     if (ref.error) return setError(ref.error);
-    onApply(r.c!, ref.resinLineIds);
+    const same = kind === 'amount' ? sameAmount(p.unit) : undefined;
+    onApply(same ? { ...r.c!, value: same.value } : r.c!, ref.resinLineIds); // exactly the amount that was set, not its rounded display
   };
   return (
     <Modal
@@ -114,9 +119,9 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
       <div className="mt-3 rounded-md border border-slate-200 bg-slate-50 p-3">
         {kind === 'free' && <p className="text-sm text-slate-600">No target for this material: its amount follows from the other entries and targets.</p>}
         {kind === 'amount' && (
-          <div className="flex gap-2">
-            <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="Amount" />
-            <select className="field w-28" value={p.unit} onChange={(e) => set({ unit: e.target.value })} aria-label="Unit">
+          <div className="flex flex-wrap items-center gap-2">
+            <NumberField className="field min-w-0 flex-1" value={p.value} onCommit={(v) => (setTyped(true), set({ value: v }))} min={0} autoFocus ariaLabel="Amount" />
+            <select className="field w-28" value={p.unit} onChange={(e) => set({ unit: e.target.value, value: changeUnit(p.value, e.target.value, sameAmount(e.target.value)) })} aria-label="Unit">
               {(['mass', 'volume', 'amount', 'equivalents'] as const).map((d) => (
                 <optgroup key={d} label={d}>
                   {unitsFor(d).map((u) => (
@@ -125,6 +130,11 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
                 </optgroup>
               ))}
             </select>
+            {setAmount && (typed || p.unit !== det.params.unit) && (
+              <p className="basis-full text-xs text-slate-600" role="status">
+                {sameAmount(p.unit) ? `The amount does not change; it is shown in ${p.unit}. Type a number to set another amount.` : `${det.params.value} ${det.params.unit} → ${p.value ?? '?'} ${p.unit}`}
+              </p>
+            )}
           </div>
         )}
         {kind === 'wt' && (
@@ -310,6 +320,9 @@ export function AdvancedConstraintEditor({ f, initial, onApply, onClose }: { f: 
   const [qty, setQty] = useState<Quantity>(initial?.type === 'value' ? initial.quantity : 'mass');
   const [unit, setUnit] = useState<string>(initial?.type === 'value' ? initial.displayUnit ?? 'g' : 'g');
   const [val, setVal] = useState<number | undefined>(initial ? (initial.type === 'value' && initial.displayUnit ? fromBase(initial.value, initial.displayUnit) : initial.value) : undefined);
+  const [typed, setTyped] = useState(false);
+  // As in the material dialog: until a number is typed, a new unit only shows the same amount differently.
+  const sameAmount = initial?.type === 'value' && !typed && mode === 'value' && qty === initial.quantity ? initial : undefined;
   const [num, setNum] = useState<Selector>(initial?.type === 'ratio' ? initial.num : C.basis('solids'));
   const [numQ, setNumQ] = useState<Quantity>(initial?.type === 'ratio' ? initial.numQuantity : 'mass');
   const [den, setDen] = useState<Selector>(initial?.type === 'ratio' ? initial.den : C.basis('total'));
@@ -321,7 +334,7 @@ export function AdvancedConstraintEditor({ f, initial, onApply, onClose }: { f: 
     val === undefined
       ? undefined
       : mode === 'value'
-        ? C.value(target, qty, toBase(val, unit), { displayUnit: unit, id: initial?.id })
+        ? C.value(target, qty, sameAmount ? sameAmount.value : toBase(val, unit), { displayUnit: unit, id: initial?.id })
         : C.ratio(num, numQ, den, denQ, val, scale, { id: initial?.id });
   return (
     <Modal
@@ -337,6 +350,7 @@ export function AdvancedConstraintEditor({ f, initial, onApply, onClose }: { f: 
             className="btn-primary"
             onClick={() => {
               if (!preview) return setErr('Enter a value.');
+              if (!Number.isFinite(preview.value)) return setErr('This value is too large.');
               if ((preview.type === 'value' && preview.target.type === 'lines' && preview.target.lineIds.length === 0) || (preview.type === 'ratio' && ((num.type === 'lines' && !num.lineIds.length) || (den.type === 'lines' && !den.lineIds.length))))
                 return setErr('Select at least one component.');
               onApply({ ...preview, ownerLineId: initial?.ownerLineId });
@@ -378,8 +392,8 @@ export function AdvancedConstraintEditor({ f, initial, onApply, onClose }: { f: 
           <div>
             <label className="label">Value</label>
             <div className="flex gap-1">
-              <NumberField value={val} onCommit={setVal} min={0} />
-              <select className="field w-24" value={unit} onChange={(e) => setUnit(e.target.value)}>
+              <NumberField value={val} onCommit={(v) => (setTyped(true), setVal(v))} min={0} />
+              <select className="field w-24" value={unit} aria-label="Unit" onChange={(e) => (setUnit(e.target.value), setVal(changeUnit(val, e.target.value, sameAmount)))}>
                 {unitsFor(dimFor[qty]).map((u) => (
                   <option key={u}>{u}</option>
                 ))}

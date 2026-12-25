@@ -139,7 +139,7 @@ export function BatchTargets({ f, res, apply, conflictIds, onNotice, request }: 
             <div key={c.id} data-target-row data-batch-id={c.id} data-batch-input={c.target.basis} className={`${row} ${conflictIds.includes(c.id) ? 'rounded-md bg-red-50 px-2' : ''}`}>
               <span className="text-sm font-medium text-slate-700">Prepare</span>
               <NumberField className="field w-24 text-right" value={t.value} min={0} ariaLabel={t.label} onCommit={(v) => v !== undefined && replace(c.id, { value: toBase(v, unit) })} />
-              <select className={selectClass} value={unit} aria-label="Unit" onChange={(e) => replace(c.id, { value: toBase(t.value ?? 0, e.target.value), displayUnit: e.target.value })}>
+              <select className={selectClass} value={unit} aria-label="Unit" title="Shows the same mass in another unit. To change the mass, type a new number." onChange={(e) => replace(c.id, { displayUnit: e.target.value })}>
                 {UNITS.map((u) => <option key={u}>{u}</option>)}
               </select>
               <select className={selectClass} value={b} data-batch-basis aria-label="Basis of the batch target" title={BATCH_BASES.find((x) => x.id === b)?.title} onChange={(e) => chooseBasis(c, e.target.value as Basis)}>

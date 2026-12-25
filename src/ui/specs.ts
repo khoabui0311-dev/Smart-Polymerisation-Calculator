@@ -18,6 +18,14 @@ export const SPEC_OPTIONS: { kind: SpecKind; label: string; help: string }[] = [
   { kind: 'conc', label: 'Concentration (mol/L)', help: 'Needs densities; assumes additive volumes.' },
 ];
 
+/**
+ * Another unit for an entry that is being edited. An amount that is already set and was not typed again keeps its size, so
+ * its number is converted; a number typed now means what the person will read, so it stays as typed.
+ */
+export function changeUnit(shown: number | undefined, unit: string, kept?: { value: number }): number | undefined {
+  return kept ? +fromBase(kept.value, unit).toPrecision(12) : shown;
+}
+
 export interface SpecParams {
   value?: number;
   unit?: string;
@@ -80,6 +88,7 @@ export function buildSpec(kind: SpecKind, lineId: string, p: SpecParams): { c?: 
       if (e) return { error: e };
       const unit = p.unit ?? 'g';
       const dim = dimensionOf(unit)!;
+      if (!Number.isFinite(toBase(p.value!, unit))) return { error: `${p.value} ${unit} is too large.` };
       return { c: C.value(C.line(lineId), QTY_FOR_DIM[dim], toBase(p.value!, unit), { ...extra, displayUnit: unit }) };
     }
     case 'wt':

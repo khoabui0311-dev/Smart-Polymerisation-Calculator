@@ -11,7 +11,7 @@ import { recipeHTML } from '../../io/export';
 import { uid, nowIso } from '../../engine';
 import { Empty, Hint, TextField } from './ui';
 import { ReadingInput } from './ReadingInput';
-import { parseMassColumn, removedEntries } from '../readings';
+import { parseMassColumn, removedEntries, storable } from '../readings';
 import { ResultList } from './Results';
 import type { groupRegistry } from '../../engine';
 import { openPrint } from '../store';
@@ -451,7 +451,7 @@ export function ActualTab({
                       <ReadingInput {...reading('mass')} className="field-sm num w-24 text-right" value={e.mass} unit="g" ariaLabel={`Actual mass ${l.chemical.name}`} onCommit={(v) => setE({ mass: v })} />
                     </td>
                     <td className="td text-right">
-                      <ReadingInput {...reading('volume')} className="field-sm num w-20 text-right" value={e.volume} unit="mL" ariaLabel={`Actual volume ${l.chemical.name}`} onCommit={(v) => setE({ volume: v })} />
+                      <ReadingInput {...reading('volume')} className="field-sm num w-20 text-right" value={e.volume} unit="mL" problemWith={(v) => storable(v, (x) => x * ((l.stock ? l.stock.solutionDensity : l.chemical.density) ?? 1))} ariaLabel={`Actual volume ${l.chemical.name}`} onCommit={(v) => setE({ volume: v })} />
                     </td>
                     <td className="td text-right">{l.stock ? <ReadingInput {...reading('stock')} className="field-sm num w-20 text-right" value={e.stockValue} unit="" ariaLabel={`Actual stock concentration ${l.chemical.name}`} placeholder={String(l.stock.value)} onCommit={(v) => setE({ stockValue: v })} /> : '—'}</td>
                     <td className={`td num text-right ${big ? 'font-semibold text-amber-700' : ''}`}>{d?.abs !== undefined ? (d.abs >= 0 ? '+' : '') + d.abs.toFixed(4) : '—'}</td>

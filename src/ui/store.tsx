@@ -112,7 +112,8 @@ interface StoreValue {
   /** Explicit "save version": creates a revision snapshot of the previous state. */
   commitVersion: (f: Formulation, note?: string) => void;
   createFormulation: (f: Formulation) => void;
-  addFormulations: (fs: Formulation[]) => void;
+  /** Add all of them, or none and return the reason if one could not be opened again. */
+  addFormulations: (fs: Formulation[]) => string | undefined;
   /** Add a formulation file; throws, with nothing changed, unless it is valid and saved. */
   importFormulation: (f: Formulation) => void;
   duplicate: (id: string) => string | undefined;
@@ -301,7 +302,11 @@ export function StoreProvider({ children, fileInitial, localInitial }: { childre
     },
     commitVersion: (f, note) => setDb((d) => upsertFormulation(d, f, note)),
     createFormulation: (f) => setDb((d) => upsertFormulation(d, f)),
-    addFormulations: (fs) => setDb((d) => fs.reduce((acc, f) => upsertFormulation(acc, f), d)),
+    addFormulations: (fs) => {
+      const refused = fs.map(formulationValueError).find(Boolean);
+      if (!refused) setDb((d) => fs.reduce((acc, f) => upsertFormulation(acc, f), d));
+      return refused;
+    },
     duplicate: (id) => {
       const f = db.formulations.find((x) => x.id === id);
       if (!f) return undefined;

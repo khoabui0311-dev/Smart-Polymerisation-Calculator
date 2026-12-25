@@ -38,7 +38,7 @@ Baseline: `25a81bfdac977806fe6f3b55b6476d3418124d78` (PR #10). Interface and wor
   schema decision.
 - Which unknown purities change the masses is not worked out per material: the existing rule (a recipe that uses moles,
   equivalents or active mass) is kept, so a solvent can be listed although it has no effect.
-- An invalid tolerance still becomes 0 %, as on the baseline. This only makes the check stricter.
+- Changed later: an invalid tolerance is refused and not stored, see `CANDIDATE_2.2.0-rc.3.md`.
 - After closing the browser tab or the desktop app, an unsaved text is gone and the saved reading is shown.
 - Automated checks, not a study with users.
 

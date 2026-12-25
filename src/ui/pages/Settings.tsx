@@ -4,7 +4,7 @@ import { nativeFiles } from '../fileWorkspace';
 import { Download, Upload, Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { useStore, download, exportBackup } from '../store';
 import { BUILTIN_GROUPS } from '../../engine';
-import { describeRecovery, emptyDatabase, migrate, planIdentityRecovery, recoveryOriginals, validateDatabase, SCHEMA_VERSION } from '../../storage/db';
+import { describeRecovery, emptyDatabase, migrate, planIdentityRecovery, planValueRecovery, recoveryOriginals, validateDatabase, SCHEMA_VERSION } from '../../storage/db';
 import { Hint, NumberField, PageHeader, TextField } from '../components/ui';
 import { OPTIONAL_COLUMNS } from '../components/FormulationTable';
 
@@ -47,11 +47,11 @@ export function SettingsPage() {
       const data = JSON.parse(text);
       const v = validateDatabase(data);
       if (!v.ok) {
-        const plan = planIdentityRecovery(text);
+        const plan = planIdentityRecovery(text) ?? planValueRecovery(text);
         if (!plan) throw new Error(v.error);
-        if (!confirm(`This backup has duplicate IDs. Replace the current database with a repaired copy? The backup file is not changed.\n\n${describeRecovery(plan)}`)) return;
+        if (!confirm(`This backup has ${plan.withoutValue ? 'entries without a number' : 'duplicate IDs'}. Replace the current database with a repaired copy? The backup file is not changed.\n\n${describeRecovery(plan)}`)) return;
         replaceDatabase(plan.db);
-        setMsg(`Repaired copy of the backup restored (${plan.changes.length} changes, ${plan.setAside.length} recipes left out). Keep the backup file. “Undo restore/reset” below puts the previous data back.`);
+        setMsg(`Repaired copy of the backup restored (${plan.changes.length} changes, ${plan.setAside.length} recipes left out${plan.withoutValue ? `, ${plan.withoutValue.length} entries without a number left out` : ''}). Keep the backup file. “Undo restore/reset” below puts the previous data back.`);
         return;
       }
       if (!confirm(`Replace the current database (${db.formulations.length} formulations, ${db.library.length} chemicals) with the backup (${v.db.formulations.length} formulations, ${v.db.library.length} chemicals)?`)) return;
