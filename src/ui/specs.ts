@@ -26,6 +26,9 @@ export function changeUnit(shown: number | undefined, unit: string, kept?: { val
   return kept ? +fromBase(kept.value, unit).toPrecision(12) : shown;
 }
 
+/** Whether the number and unit shown are the amount that is set, and so stand for its exact value. */
+export const showsAmount = (shown: number | undefined, unit: string, set: { value: number }): boolean => shown === changeUnit(shown, unit, set);
+
 export interface SpecParams {
   value?: number;
   unit?: string;

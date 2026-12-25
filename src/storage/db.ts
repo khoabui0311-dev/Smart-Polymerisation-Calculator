@@ -591,9 +591,11 @@ export function planValueRecovery(raw: string): IdentityRecovery | undefined {
     const d = JSON.parse(raw) as Database;
     const withoutValue: string[] = [];
     const unset = new Set<Row>();
+    const finalized = new Set<Row>(); // finalized records and their entries: they stay finalized without the number
+    for (const f of rowsOf(d.formulations)) for (const r of rowsOf(f.actuals)) if (r.status === 'final') [r, ...rowsOf(r.entries)].forEach((x) => finalized.add(x));
     for (const f of rowsOf(d.formulations))
       visitMissingNumbers(f, `Recipe ${String(f.name)}`, (row, key, what) => {
-        withoutValue.push(what);
+        withoutValue.push(finalized.has(row) ? `${what} (the record stays finalized: use “Reopen for correction” before entering it again)` : what);
         if (key === 'value') unset.add(row);
         else delete row[key];
       });

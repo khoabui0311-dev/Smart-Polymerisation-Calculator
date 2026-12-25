@@ -93,6 +93,22 @@ const weighed = (p) => {
 const massOf = (f, i, r = 0) => f.actuals[r]?.entries.find((e) => e.lineId === recipe.lines[i].id)?.mass;
 const close = (a, b, what) => assert.ok(Math.abs(a - b) <= 1e-12 * Math.abs(b), `${what}: ${a} instead of ${b}`);
 
+/** The dialog of the DGEBA target, the only fixed amount of the epoxy example. */
+const targetDialog = (s) => {
+  const dialog = s.page.getByRole('dialog');
+  return {
+    dialog,
+    edit: async () => {
+      await s.page.getByRole('button', { name: 'Add target', exact: true }).press('Enter');
+      await s.page.getByRole('menuitem', { name: /^Manage material targets/ }).press('Enter');
+      await s.page.getByRole('menuitem', { name: /^Edit DGEBA target/ }).press('Enter');
+      await dialog.waitFor();
+    },
+    value: async () => (await s.f()).constraints.find((c) => c.type === 'value' && c.ownerLineId),
+    unit: async (u) => { await dialog.getByLabel('Unit').focus(); await dialog.getByLabel('Unit').selectOption(u); },
+  };
+};
+const toG = (x, unit) => +(x * { g: 1, kg: 1000, mg: 1e-3, 'µg': 1e-6 }[unit]).toPrecision(12);
 const scenarios = {
   'G1 a mass that is too large once converted to g is refused, named, and the saved one stays through a reload': async () => {
     const s = await open({ db: weighed(), unit: 'kg', tab: '/weigh' });
@@ -174,15 +190,7 @@ const scenarios = {
     const own = db.formulations[0].constraints.find((c) => c.type === 'value' && c.ownerLineId);
     own.value = 10.123456789012345;
     const s = await open({ db });
-    const dialog = s.page.getByRole('dialog');
-    const edit = async () => {
-      await s.page.getByRole('button', { name: 'Add target', exact: true }).press('Enter');
-      await s.page.getByRole('menuitem', { name: /^Manage material targets/ }).press('Enter');
-      await s.page.getByRole('menuitem', { name: /^Edit DGEBA target/ }).press('Enter');
-      await dialog.waitFor();
-    };
-    const value = async () => (await s.f()).constraints.find((c) => c.ownerLineId === own.ownerLineId);
-    const unit = async (u) => { await dialog.getByLabel('Unit').focus(); await dialog.getByLabel('Unit').selectOption(u); };
+    const { dialog, edit, value, unit } = targetDialog(s);
     await edit();
     await unit('mg');
     assert.equal(await dialog.getByLabel('Amount', { exact: true }).inputValue(), '10123.456789');
@@ -203,6 +211,74 @@ const scenarios = {
     await dialog.getByRole('button', { name: 'Apply' }).click();
     await dialog.getByRole('alert').getByText(/too large/).waitFor();
     assert.equal((await value()).value, 20);
+    return s;
+  },
+  'material dialog: the number shown is the number applied, also after another way to set the amount was tried': async () => {
+    const s = await open({ db: structuredClone(epoxy) });
+    const { dialog, edit, value, unit } = targetDialog(s);
+    const amount = dialog.getByLabel('Amount', { exact: true });
+    const kind = (name) => dialog.getByRole('radio', { name }).click();
+    const apply = () => dialog.getByRole('button', { name: 'Apply' }).click();
+    const set = (await value()).value;
+    assert.equal(set, 10);
+    await edit();
+    await kind(/^Weight % Mass/);
+    await kind(/^Fixed amount/);
+    await unit('kg');
+    assert.equal(await amount.inputValue(), '0.01', 'nothing was typed, but the unit did not convert the amount');
+    await unit('g');
+    await kind(/^Weight % Mass/);
+    await dialog.getByLabel('Weight percent', { exact: true }).fill('20');
+    await kind(/^Fixed amount/);
+    assert.equal(await amount.inputValue(), '20');
+    await dialog.getByText(/10 g → 20 g/).waitFor();
+    await amount.fill('20');
+    await apply();
+    await s.until("f.constraints.some((c) => c.ownerLineId && c.type === 'value' && c.value !== 10)");
+    assert.equal((await value()).value, 20);
+    assert.equal(await s.page.locator('[data-cell="0:mass"]').inputValue().then(Number), 20);
+    // Text that is not a number is not replaced by the amount from before.
+    await edit();
+    await amount.fill('5e');
+    await apply();
+    await dialog.getByRole('alert').getByText(/Enter a value/).waitFor();
+    assert.equal((await value()).value, 20);
+    return s;
+  },
+  'material dialog: one mouse click on Apply right after typing applies the number': async () => {
+    const s = await open({ db: structuredClone(epoxy) });
+    const { dialog, edit } = targetDialog(s);
+    await edit();
+    const apply = dialog.getByRole('button', { name: 'Apply' });
+    await dialog.getByLabel('Amount', { exact: true }).fill('12');
+    const at = await apply.boundingBox();
+    await s.page.mouse.click(at.x + at.width / 2, at.y + 3);
+    await s.until('f.constraints.some((c) => c.ownerLineId && c.value === 12)');
+    assert.equal(await dialog.count(), 0);
+    return s;
+  },
+  'other target (advanced): the number shown is the number applied, also after changing mode, quantity or unit': async () => {
+    const db = structuredClone(epoxy);
+    const own = db.formulations[0].constraints.find((c) => c.type === 'value' && c.ownerLineId);
+    own.quantity = 'activeMass'; // edited in the advanced dialog, where all quantities are available
+    const s = await open({ db });
+    const { dialog, edit, value } = targetDialog(s);
+    const field = dialog.locator('input[inputmode="decimal"]');
+    const quantity = dialog.locator('select').filter({ has: s.page.locator('option[value="activeMass"]') });
+    const apply = () => dialog.getByRole('button', { name: 'Apply' }).click();
+    const shown = async () => toG(Number(await field.inputValue()), await dialog.getByLabel('Unit').inputValue());
+    await edit();
+    await quantity.selectOption('volume');
+    await quantity.selectOption('activeMass');
+    assert.equal(await shown(), 10, 'visiting another quantity changed the amount');
+    await dialog.getByRole('radio', { name: /^Ratio/ }).click();
+    await field.fill('20');
+    await dialog.getByRole('radio', { name: /^Fixed value/ }).click();
+    const g = await shown();
+    assert.notEqual(g, 10);
+    await apply();
+    await s.until(`f.constraints.some((c) => c.id === ${JSON.stringify(own.id)} && c.value !== 10)`);
+    assert.equal((await value()).value, g);
     return s;
   },
   'unit shown in tables: g, kg, mg give the same recipe and record, and visiting the fields writes nothing': async () => {
@@ -310,6 +386,7 @@ const scenarios = {
     const s = await open({ db: weighed() });
     const bad = weighed();
     bad.formulations[0].actuals[0].entries[1].mass = null;
+    Object.assign(bad.formulations[0].actuals[0], { status: 'final', finalizedAt: '2026-01-02T00:00:00Z' });
     await s.page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click();
     const before = (await s.db()).formulations;
     const file = { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bad)) };
@@ -317,7 +394,7 @@ const scenarios = {
     s.page.once('dialog', (d) => { asked.push(d.message()); return d.dismiss(); });
     await s.page.locator('input[type="file"][accept*="json"]').setInputFiles(file);
     await s.page.waitForTimeout(300);
-    assert.match(asked[0], /S-01/);
+    assert.match(asked[0], /S-01.*stays finalized.*Reopen for correction/);
     assert.deepEqual((await s.db()).formulations, before);
     s.page.once('dialog', (d) => d.accept());
     await s.page.locator('input[type="file"][accept*="json"]').setInputFiles(file);

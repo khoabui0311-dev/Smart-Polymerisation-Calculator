@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Basis, Constraint, Formulation, Quantity, RatioConstraint, Selector } from '../../engine/types';
-import { C, describeConstraint, dimensionOf, groupRegistry, getReactionModel, unitsFor, toBase, fromBase } from '../../engine';
-import { BASIS_OPTIONS, SPEC_OPTIONS, buildSpec, changeUnit, defaultUnit, detectSpec, type SpecKind, type SpecParams } from '../specs';
+import { C, describeConstraint, dimensionOf, groupRegistry, getReactionModel, unitsFor, toBase } from '../../engine';
+import { BASIS_OPTIONS, SPEC_OPTIONS, buildSpec, changeUnit, defaultUnit, detectSpec, showsAmount, type SpecKind, type SpecParams } from '../specs';
 import { Modal, NumberField, Hint } from './ui';
 import { useStore } from '../store';
 import { PhrReference, phrChange, phrReference } from './PhrReference';
@@ -60,10 +60,13 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
   const det = useMemo(() => detectSpec(f, lineId), [f, lineId]);
   const [kind, setKind] = useState<SpecKind>(initialKind ?? (det.kind === 'custom' ? 'free' : det.kind));
   const [p, setP] = useState<SpecParams>({ unit: 'g', basis: 'total', a: 1, b: 1, side: 'A', reactionId: f.reactions[0]?.id, ...det.params });
-  // The amount that is set now, until another number is typed: a new unit only shows it differently.
+  // Until a number is entered, a new unit only shows the amount that is set differently. All kinds share `p.value`, so a
+  // number entered for any of them counts. What is applied is always the number shown.
   const [typed, setTyped] = useState(false);
   const setAmount = det.kind === 'amount' && det.c?.type === 'value' ? det.c : undefined;
-  const sameAmount = (unit?: string) => (setAmount && !typed && dimensionOf(unit ?? 'g') === dimensionOf(defaultUnit(setAmount.quantity)) ? setAmount : undefined);
+  const alike = (unit = 'g') => (setAmount && dimensionOf(unit) === dimensionOf(defaultUnit(setAmount.quantity)) ? setAmount : undefined);
+  const shown = alike(p.unit);
+  const sameAmount = shown && showsAmount(p.value, p.unit ?? 'g', shown) ? shown : undefined;
   const [resin, setResin] = useState<string[]>(() => phrReference(f) ?? []);
   const [error, setError] = useState<string>();
   const [showAll, setShowAll] = useState(false);
@@ -71,6 +74,12 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
   const relevant = (k: SpecKind) =>
     k === 'free' || k === 'amount' || k === 'wt' || k === 'retainedwt' || k === 'molratio' || k === 'molpct' || k === 'molrel' || ((k === 'eqpct' || k === 'loading') && hasReaction);
   const set = (x: Partial<SpecParams>) => setP((o) => ({ ...o, ...x }));
+  // Also while typing: what is shown next to Apply does not move when a click on it leaves the field, and text that is not a
+  // number leaves no number to apply.
+  const enter = (key: 'value' | 'a' | 'b') => {
+    const change = (v: number | undefined) => (key === 'value' && setTyped(true), set({ [key]: v }));
+    return { value: p[key], onCommit: change, onDraft: change };
+  };
   const reg = groupRegistry(db.customGroups);
   const presentGroups = [...new Set(f.lines.flatMap((l) => l.chemical.groups.map((g) => g.group)))];
   const apply = () => {
@@ -79,7 +88,7 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
     if (r.error) return setError(r.error);
     const ref = kind === 'phr' ? phrChange(f, lineId, resin) : {};
     if (ref.error) return setError(ref.error);
-    const same = kind === 'amount' ? sameAmount(p.unit) : undefined;
+    const same = kind === 'amount' ? sameAmount : undefined;
     onApply(same ? { ...r.c!, value: same.value } : r.c!, ref.resinLineIds); // exactly the amount that was set, not its rounded display
   };
   return (
@@ -120,8 +129,8 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
         {kind === 'free' && <p className="text-sm text-slate-600">No target for this material: its amount follows from the other entries and targets.</p>}
         {kind === 'amount' && (
           <div className="flex flex-wrap items-center gap-2">
-            <NumberField className="field min-w-0 flex-1" value={p.value} onCommit={(v) => (setTyped(true), set({ value: v }))} min={0} autoFocus ariaLabel="Amount" />
-            <select className="field w-28" value={p.unit} onChange={(e) => set({ unit: e.target.value, value: changeUnit(p.value, e.target.value, sameAmount(e.target.value)) })} aria-label="Unit">
+            <NumberField className="field min-w-0 flex-1" {...enter('value')} min={0} autoFocus ariaLabel="Amount" />
+            <select className="field w-28" value={p.unit} onChange={(e) => set({ unit: e.target.value, value: changeUnit(p.value, e.target.value, !typed || sameAmount ? alike(e.target.value) : undefined) })} aria-label="Unit">
               {(['mass', 'volume', 'amount', 'equivalents'] as const).map((d) => (
                 <optgroup key={d} label={d}>
                   {unitsFor(d).map((u) => (
@@ -132,14 +141,14 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
             </select>
             {setAmount && (typed || p.unit !== det.params.unit) && (
               <p className="basis-full text-xs text-slate-600" role="status">
-                {sameAmount(p.unit) ? `The amount does not change; it is shown in ${p.unit}. Type a number to set another amount.` : `${det.params.value} ${det.params.unit} → ${p.value ?? '?'} ${p.unit}`}
+                {sameAmount ? `The amount does not change; it is shown in ${p.unit}. Type a number to set another amount.` : `${det.params.value} ${det.params.unit} → ${p.value ?? '?'} ${p.unit}`}
               </p>
             )}
           </div>
         )}
         {kind === 'wt' && (
           <div className="flex items-center gap-2">
-            <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="Weight percent" />
+            <NumberField {...enter('value')} min={0} autoFocus ariaLabel="Weight percent" />
             <span className="text-sm">wt% of</span>
             <select className="field" value={p.basis} onChange={(e) => set({ basis: e.target.value as Basis })}>
               {BASIS_OPTIONS.map((b) => (
@@ -150,11 +159,11 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
             </select>
           </div>
         )}
-        {kind === 'retainedwt' && <div className="space-y-2"><div className="flex items-center gap-2"><NumberField value={p.value} onCommit={v=>set({value:v})} min={0} autoFocus ariaLabel="Weight percent of final retained material"/><span className="text-sm">wt% of final retained material</span></div><Hint>Uses the retained mass of the dispensed line, including any retained carrier, not the as-weighed mass or pure-solute mass. Requires stated byproduct extent where relevant.</Hint></div>}
+        {kind === 'retainedwt' && <div className="space-y-2"><div className="flex items-center gap-2"><NumberField {...enter('value')} min={0} autoFocus ariaLabel="Weight percent of final retained material"/><span className="text-sm">wt% of final retained material</span></div><Hint>Uses the retained mass of the dispensed line, including any retained carrier, not the as-weighed mass or pure-solute mass. Requires stated byproduct extent where relevant.</Hint></div>}
         {kind === 'phr' && (
           <div className="space-y-2">
             <div className="flex items-center gap-2">
-              <NumberField value={p.value} onCommit={(v) => set({ value: v })} onDraft={(v) => set({ value: v })} min={0} autoFocus ariaLabel="phr" />
+              <NumberField {...enter('value')} min={0} autoFocus ariaLabel="phr" />
               <span className="text-sm">phr</span>
             </div>
 <PhrReference f={f} lineId={lineId} value={p.value} selected={resin} onChange={(ids) => (setResin(ids), setError(undefined))} />
@@ -174,15 +183,15 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
                 ))}
             </select>
             <span className="text-sm">) =</span>
-            <NumberField className="field w-20" value={p.a} onCommit={(v) => set({ a: v })} ariaLabel="Ratio numerator" />
+            <NumberField className="field w-20" {...enter('a')} ariaLabel="Ratio numerator" />
             <span>:</span>
-            <NumberField className="field w-20" value={p.b} onCommit={(v) => set({ b: v })} ariaLabel="Ratio denominator" />
+            <NumberField className="field w-20" {...enter('b')} ariaLabel="Ratio denominator" />
           </div>
         )}
         {(kind === 'molpct' || kind === 'molrel') && (
           <div className="space-y-2">
             <div className="flex items-center gap-2">
-              <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="mol percent" />
+              <NumberField {...enter('value')} min={0} autoFocus ariaLabel="mol percent" />
               <span className="text-sm">{kind === 'molpct' ? `mol % of the group {${lname(f, lineId)} + selected}` : 'mol % relative to the selected component(s)'}</span>
             </div>
             <LinesMulti f={f} selected={(p.setLineIds ?? []).filter((x) => x !== lineId)} exclude={lineId} onChange={(ids) => set({ setLineIds: ids })} />
@@ -190,7 +199,7 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
         )}
         {kind === 'eqpct' && (
           <div className="flex items-center gap-2">
-            <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="eq percent" />
+            <NumberField {...enter('value')} min={0} autoFocus ariaLabel="eq percent" />
             <span className="whitespace-nowrap text-sm">eq % of</span>
             <SidePicker f={f} reactionId={p.reactionId} side={p.side} onChange={(r, s) => set({ reactionId: r, side: s })} />
           </div>
@@ -198,7 +207,7 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
         {kind === 'loading' && (
           <div className="space-y-2">
             <div className="flex items-center gap-2">
-              <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="mol percent loading" />
+              <NumberField {...enter('value')} min={0} autoFocus ariaLabel="mol percent loading" />
               <span className="whitespace-nowrap text-sm">mol per 100 mol of</span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -223,13 +232,13 @@ export function LineSpecEditor({ f, lineId, onApply, onClose, initialKind }: { f
         )}
         {kind === 'volpct' && (
           <div className="flex items-center gap-2">
-            <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="Volume percent" />
+            <NumberField {...enter('value')} min={0} autoFocus ariaLabel="Volume percent" />
             <span className="text-sm">vol % of total (additive volumes)</span>
           </div>
         )}
         {kind === 'conc' && (
           <div className="flex items-center gap-2">
-            <NumberField value={p.value} onCommit={(v) => set({ value: v })} min={0} autoFocus ariaLabel="Concentration" />
+            <NumberField {...enter('value')} min={0} autoFocus ariaLabel="Concentration" />
             <span className="text-sm">mol/L of total volume</span>
           </div>
         )}
@@ -318,11 +327,16 @@ export function AdvancedConstraintEditor({ f, initial, onApply, onClose }: { f: 
   const [mode, setMode] = useState<'value' | 'ratio'>(initial?.type ?? 'ratio');
   const [target, setTarget] = useState<Selector>(initial?.type === 'value' ? initial.target : C.basis('total'));
   const [qty, setQty] = useState<Quantity>(initial?.type === 'value' ? initial.quantity : 'mass');
-  const [unit, setUnit] = useState<string>(initial?.type === 'value' ? initial.displayUnit ?? 'g' : 'g');
-  const [val, setVal] = useState<number | undefined>(initial ? (initial.type === 'value' && initial.displayUnit ? fromBase(initial.value, initial.displayUnit) : initial.value) : undefined);
+  const [unit, setUnit] = useState<string>(initial?.type === 'value' ? initial.displayUnit ?? defaultUnit(initial.quantity) : 'g');
+  const [val, setVal] = useState<number | undefined>(initial?.type === 'value' ? changeUnit(undefined, unit, initial) : initial?.value);
   const [typed, setTyped] = useState(false);
-  // As in the material dialog: until a number is typed, a new unit only shows the same amount differently.
-  const sameAmount = initial?.type === 'value' && !typed && mode === 'value' && qty === initial.quantity ? initial : undefined;
+  // As in the material dialog: a new unit only shows the amount that is set differently, until a number is entered in either
+  // mode; what is applied is always the number shown.
+  const alike = (q: Quantity) => (initial?.type === 'value' && q === initial.quantity ? initial : undefined);
+  const shown = mode === 'value' ? alike(qty) : undefined;
+  const sameAmount = shown && showsAmount(val, unit, shown) ? shown : undefined;
+  const kept = (q: Quantity) => (!typed || sameAmount ? alike(q) : undefined);
+  const enter = (v: number | undefined) => (setTyped(true), setVal(v));
   const [num, setNum] = useState<Selector>(initial?.type === 'ratio' ? initial.num : C.basis('solids'));
   const [numQ, setNumQ] = useState<Quantity>(initial?.type === 'ratio' ? initial.numQuantity : 'mass');
   const [den, setDen] = useState<Selector>(initial?.type === 'ratio' ? initial.den : C.basis('total'));
@@ -380,7 +394,9 @@ export function AdvancedConstraintEditor({ f, initial, onApply, onClose }: { f: 
             <select className="field" value={qty} onChange={(e) => {
               const q = e.target.value as Quantity;
               setQty(q);
-              setUnit(unitsFor(dimFor[q])[1] ?? unitsFor(dimFor[q])[0]);
+              const u = unitsFor(dimFor[q])[1] ?? unitsFor(dimFor[q])[0];
+              setUnit(u);
+              setVal(changeUnit(val, u, kept(q)));
             }}>
               {QUANTITIES.map((q) => (
                 <option key={q.id} value={q.id}>
@@ -392,8 +408,8 @@ export function AdvancedConstraintEditor({ f, initial, onApply, onClose }: { f: 
           <div>
             <label className="label">Value</label>
             <div className="flex gap-1">
-              <NumberField value={val} onCommit={(v) => (setTyped(true), setVal(v))} min={0} />
-              <select className="field w-24" value={unit} aria-label="Unit" onChange={(e) => (setUnit(e.target.value), setVal(changeUnit(val, e.target.value, sameAmount)))}>
+              <NumberField value={val} onCommit={enter} onDraft={enter} min={0} />
+              <select className="field w-24" value={unit} aria-label="Unit" onChange={(e) => (setUnit(e.target.value), setVal(changeUnit(val, e.target.value, kept(qty))))}>
                 {unitsFor(dimFor[qty]).map((u) => (
                   <option key={u}>{u}</option>
                 ))}
@@ -427,7 +443,7 @@ export function AdvancedConstraintEditor({ f, initial, onApply, onClose }: { f: 
           </div>
           <div className="flex items-center gap-2 md:col-span-2">
             <label className="label mb-0">Value</label>
-            <NumberField className="field w-32" value={val} onCommit={setVal} min={0} />
+            <NumberField className="field w-32" value={val} onCommit={enter} onDraft={enter} min={0} />
             <select className="field w-56" value={scale} onChange={(e) => setScale(e.target.value as RatioConstraint['scale'])}>
               <option value="percent">% (k = value/100)</option>
               <option value="ratio">ratio (k = value)</option>
