@@ -31,6 +31,7 @@ jobs:
           npm ls --all --json > audit-evidence/npm-tree.json || true
           node -p "require('./node_modules/electron/package.json').version" > audit-evidence/electron-version.txt
       - uses: actions/upload-artifact@v4
+        continue-on-error: true # full artifact storage must not stop the tests
         if: always()
         with:
           name: dependency-advisory-evidence
@@ -49,12 +50,14 @@ jobs:
       - run: npm run e2e:human
         if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome == 'success' }}
       - uses: actions/upload-artifact@v4
+        continue-on-error: true # full artifact storage must not stop the tests
         if: always()
         with:
           name: visual-preview-screenshots
           path: e2e/screenshots/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
+        continue-on-error: true # full artifact storage must not stop the tests
         if: success()
         with:
           name: visual-preview-web-build
@@ -175,6 +178,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: KPA-Formulation-and-Calculation-visual-windows
+          retention-days: 7
           path: |
             release/*.exe
             release/SHA256SUMS.txt
