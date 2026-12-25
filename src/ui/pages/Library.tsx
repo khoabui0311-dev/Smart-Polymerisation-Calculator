@@ -1,10 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
-import { Plus, Pencil, Copy, Trash2, Search, Calculator, Star, Upload, Download, ChevronRight } from 'lucide-react';
+import { Plus, Pencil, Copy, Trash2, Search, Calculator, Star, Upload, Download, ChevronRight, MoreHorizontal } from 'lucide-react';
 import { useStore, download } from '../store';
 import { toCSV } from '../../io/export';
-import { CHEM_CSV_COLUMNS, chemicalsFromRows, chemicalsToRows, parseCSV } from '../../io/chemicalsCsv';
-import type { Chemical, ChemicalCategory, ChemicalKind, GroupEntry } from '../../engine/types';
-import { groupRegistry, industrial, REACTION_MODELS, uid, nowIso, formatSig } from '../../engine';
+import { chemicalsFromRows, chemicalsToRows, materialTemplate, parseCSV, type ChemImport } from '../../io/chemicalsCsv';
+import { readFirstSheet } from '../../io/xlsxRead';
+import type { Bottle, Chemical, ChemicalCategory, ChemicalKind, GroupEntry, SourcedValue, ValueSource } from '../../engine/types';
+import { dataState, groupRegistry, industrial, localDate, pastUseBy, reconcileSources, REACTION_MODELS, SOURCE_LABEL, uid, nowIso, formatSig, valueSource, withoutInventory } from '../../engine';
+import { gradeState, labStock, reactingGroups } from '../materialView';
 import { tryMolarMass } from '../../engine/formula';
 import { materialPropertyErrors } from '../../engine/coefficients';
 import { newMaterialLot, materialGradeId } from '../../engine/materialLots';
@@ -39,18 +41,28 @@ export function groupSummary(c: Chemical, custom = groupRegistry()): string {
   return c.groups.map((g) => `${g.count ?? '?'}× ${custom.get(g.group)?.symbol ?? g.group}${g.ew ? ` (EW ${formatSig(g.ew, 4)})` : ''}`).join(', ') + (c.ahew ? `${c.groups.length ? ', ' : ''}AHEW ${c.ahew}` : '');
 }
 
+const SHOW = [
+  ['all', 'All materials'],
+  ['lab', 'In our lab'],
+  ['favorites', 'Favourites'],
+  ['recent', 'Recently used'],
+] as const;
+
 export function LibraryPage() {
-  const { db, upsertChemical, importMaterials, deleteChemical, setSettings } = useStore();
+  const { db, upsertChemical, importMaterials, deleteChemical, setBottles, setSettings } = useStore();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<string>('all');
-  const [view, setView] = useState<'all' | 'favorites' | 'recent'>('all');
+  const [group, setGroup] = useState('all');
+  const [data, setData] = useState<'all' | 'missing' | 'measured'>('all');
+  const [show, setShow] = useState<(typeof SHOW)[number][0]>('all');
   const [editing, setEditing] = useState<Chemical | null>(null);
-  const [groupFilters,setGroupFilters] = useState<string[]>([]);
-  const [browseBy,setBrowseBy] = useState<'type'|'group'>('type');
-  const [selectedId,setSelectedId] = useState<string>();
-  const [addingLot,setAddingLot] = useState(false);
+  const [selectedId, setSelectedId] = useState<string>();
+  const [addingLot, setAddingLot] = useState(false);
+  const [bottleOf, setBottleOf] = useState<{ record: Chemical; bottle?: Bottle }>();
+  const [incoming, setIncoming] = useState<ChemImport & { file: string }>();
   const [msg, setMsg] = useState<string>();
   const fileRef = useRef<HTMLInputElement>(null);
+  const detailRef = useRef<HTMLElement>(null);
   const reg = useMemo(() => groupRegistry(db.customGroups), [db.customGroups]);
   const favs = db.settings.favorites ?? [];
   const toggleFav = (id: string) => setSettings({ favorites: favs.includes(id) ? favs.filter((x) => x !== id) : [...favs, id] });
@@ -60,68 +72,93 @@ export function LibraryPage() {
       for (const l of f.lines) if (l.libraryId && !ids.includes(l.libraryId)) ids.push(l.libraryId);
     return ids;
   }, [db.formulations]);
+  const allGrades = useMemo(() => new Map(groupMaterialGrades(db.library).map((g) => [g.id, g.records])), [db.library]);
+  const recordsOf = (c: Chemical) => allGrades.get(materialGradeId(c)) ?? [c];
   const s = q.trim().toLowerCase();
   let list = db.library.filter(
     (c) =>
       (cat === 'all' || c.category === cat) &&
-      (view !== 'favorites' || favs.includes(c.id)) &&
-      (view !== 'recent' || recent.includes(c.id)) &&
-      materialMatches(c,s,reg,catLabel(c.category),groupFilters),
+      (show !== 'favorites' || favs.includes(c.id)) &&
+      (show !== 'recent' || recent.includes(c.id)) &&
+      (show !== 'lab' || !!labStock([c])) &&
+      (data === 'all' || (data === 'missing' ? dataState(c).tone === 'warn' : dataState(c).label === 'Lot measured')) &&
+      materialMatches(c, s, reg, catLabel(c.category), group === 'all' ? [] : [group]),
   );
-  if (view === 'recent') list = [...list].sort((a, b) => recent.indexOf(a.id) - recent.indexOf(b.id));
-  else list = [...list].sort((a,b)=>(a.abbreviation || a.name).localeCompare(b.abbreviation || b.name));
+  if (show === 'recent') list = [...list].sort((a, b) => recent.indexOf(a.id) - recent.indexOf(b.id));
+  else list = [...list].sort((a, b) => (a.abbreviation || a.name).localeCompare(b.abbreviation || b.name));
   const grades = groupMaterialGrades(list);
-  const allGrades = groupMaterialGrades(db.library);
-  const selected = list.find(c=>c.id===selectedId) ?? list[0];
-  const selectedGrade = selected ? grades.find(g=>g.id===materialGradeId(selected)) : undefined;
-  const presentGroups = [...new Set(db.library.flatMap(c=>c.groups.map(g=>g.group)))].sort((a,b)=>(reg.get(a)?.name??a).localeCompare(reg.get(b)?.name??b));
-  const resetFilters = () => {setQ('');setCat('all');setGroupFilters([]);setView('all')};
+  const selected = list.find((c) => c.id === selectedId) ?? list[0];
+  const selectedGrade = selected && materialGradeId(selected);
+  const records = selected ? recordsOf(selected) : [];
+  const presentGroups = useMemo(() => [...new Set(db.library.flatMap((c) => c.groups.map((g) => g.group)))].sort((a, b) => (reg.get(a)?.name ?? a).localeCompare(reg.get(b)?.name ?? b)), [db.library, reg]);
+  const filtered = !!q || cat !== 'all' || group !== 'all' || data !== 'all' || show !== 'all';
+  const resetFilters = () => { setQ(''); setCat('all'); setGroup('all'); setData('all'); setShow('all'); };
+  const select = (id: string) => {
+    setSelectedId(id);
+    // Stacked layout: the details are above the list, so bring them back into view.
+    if (window.matchMedia('(max-width: 1023px)').matches) requestAnimationFrame(() => detailRef.current?.scrollIntoView({ block: 'start' }));
+  };
 
-  const importCsv = async (file: File) => {
+  const readFile = async (file: File) => {
+    setMsg(undefined);
     try {
-    const r = chemicalsFromRows(parseCSV(await file.text()), new Set(reg.keys()));
-    if (r.legacy && r.chemicals.length && !confirm('Legacy CSV has no full material metadata. EW basis defaults to as supplied, count type is inferred, and grade/lot links, volatility and other properties may be absent. Import only if you will verify these properties before calculation. Continue?')) {
-      setMsg('Legacy CSV import cancelled; no materials changed.');
-      return;
+      const rows = /\.xls[xm]$/i.test(file.name) ? readFirstSheet(new Uint8Array(await file.arrayBuffer())) : parseCSV(await file.text());
+      const r = chemicalsFromRows(rows, new Set(reg.keys()));
+      const existing = new Set(db.library.map((c) => c.id));
+      r.chemicals = r.chemicals.filter((c) => {
+        if (existing.has(c.id)) { r.skipped.push(c.name + ': this record is already here and stays unchanged.'); return false; }
+        existing.add(c.id);
+        return true;
+      });
+      setIncoming({ ...r, file: file.name });
+    } catch (e) {
+      setMsg('Nothing was imported. ' + (e instanceof Error ? e.message : String(e)));
     }
-    const existing = new Set(db.library.map(c=>c.id));
-    const incoming = r.chemicals.filter(c=>{
-      if(existing.has(c.id)){r.skipped.push(c.name+': existing material ID kept unchanged.');return false;}
-      existing.add(c.id);return true;
-    });
-    importMaterials(incoming);
-    setMsg(`Imported ${incoming.length} material${incoming.length === 1 ? '' : 's'}.${r.legacy ? ' Legacy CSV: verify material properties before calculating.' : ''}${r.skipped.length ? ' Notes: ' + r.skipped.slice(0, 5).join(' ') + (r.skipped.length > 5 ? ` (+${r.skipped.length - 5} more)` : '') : ''}`);
-    } catch(e) { setMsg('Import failed — '+String(e)+' Use a smaller import or a desktop file workspace if local storage is full.'); }
+  };
+  const doImport = () => {
+    if (!incoming) return;
+    const n = incoming.chemicals.length;
+    try {
+      importMaterials(incoming.chemicals);
+      setMsg(`${n} material${n === 1 ? ' was' : 's were'} added from ${incoming.file}.`);
+      setShow('all');
+    } catch (e) {
+      setMsg('Nothing was imported. ' + String(e) + ' Use a smaller import or a desktop file workspace if local storage is full.');
+    }
+    setIncoming(undefined);
   };
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 pb-20 pt-6 sm:px-8">
+    <div className="mx-auto max-w-[1440px] px-4 pb-20 pt-6 sm:px-7">
       <PageHeader
         title="Materials"
-        subtitle="Global library of materials and their properties. Each formulation keeps its own copy, so editing an entry here never changes a saved formulation."
         actions={
           <>
-            <Popover button={<>Import / export</>} className="btn" align="right" panelClass="w-64">
+            <Popover button={<>Import and export</>} className="btn" align="right" panelClass="w-72">
               {(close) => (
                 <>
                   <MenuItem onClick={() => (close(), fileRef.current?.click())}>
-                    <Upload size={14} /> Import materials from CSV…
+                    <Upload size={14} /> Import from Excel or CSV…
+                  </MenuItem>
+                  <MenuItem onClick={() => (close(), download('material-list-template.xlsx', materialTemplate(presentGroups), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'))}>
+                    <Download size={14} /> Get an empty Excel list to fill in
                   </MenuItem>
                   <MenuItem onClick={() => (close(), download('polylab-chemicals.csv', toCSV(chemicalsToRows(list)), 'text/csv;charset=utf-8'))}>
                     <Download size={14} /> Export {list.length === db.library.length ? 'all' : 'shown'} as CSV
                   </MenuItem>
-                  <div className="px-3 pb-1.5 pt-1 text-xs text-slate-500">Full-fidelity CSV v2: the JSON column preserves all material properties. Other columns are previews; edit materials in PolyLab. Legacy columns: {CHEM_CSV_COLUMNS.slice(0,-2).join(', ')}.</div>
+                  <p className="px-3 pb-1.5 pt-1 text-xs text-slate-600">An exported CSV keeps every property, lot and bottle, and can be imported on another computer. Edit materials here, not in that file.</p>
                 </>
               )}
             </Popover>
             <input
               ref={fileRef}
               type="file"
-              accept=".csv,.tsv,.txt,text/csv"
+              accept=".xlsx,.xlsm,.csv,.tsv,.txt,text/csv"
+              aria-label="Material list file"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) importCsv(f);
+                if (f) void readFile(f);
                 e.target.value = '';
               }}
             />
@@ -131,102 +168,233 @@ export function LibraryPage() {
           </>
         }
       />
-      {msg && <div className="mb-3 rounded-md bg-slate-50 px-3 py-2 text-sm">{msg}</div>}
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative">
-          <Search size={15} className="absolute left-2.5 top-2.5 text-slate-500" />
-          <input className="field w-72 pl-8" placeholder="Search name, CAS, group, supplier, lot…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search library" autoFocus />
+      {msg && <div role="status" className="mb-3 rounded-md bg-teal-50 px-3 py-2 text-sm">{msg}</div>}
+      <div className="mb-4 flex flex-wrap items-center gap-2.5">
+        <div className="relative min-w-0 flex-[1_1_300px]">
+          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+          <input className="field pl-9" placeholder="Name, CAS number, group, supplier or lot" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search library" autoFocus />
         </div>
-        <div className="flex rounded-md bg-slate-100 p-0.5 text-sm" role="tablist">
-          {(
-            [
-              ['all', `All (${db.library.length})`],
-              ['favorites', `Favourites (${favs.filter((id) => db.library.some((c) => c.id === id)).length})`],
-              ['recent', 'Recently used'],
-            ] as const
-          ).map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={view === id} className={`rounded px-2.5 py-1 ${view === id ? 'bg-white font-medium shadow-sm' : 'text-slate-600'}`} onClick={() => setView(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        {(q || cat!=='all' || groupFilters.length>0 || view!=='all') && <button className="btn" onClick={resetFilters}>Clear filters</button>}
+        <select className="field w-auto" aria-label="Type of material" value={cat} onChange={(e) => setCat(e.target.value)}>
+          <option value="all">All types</option>
+          {CATEGORIES.filter((c) => db.library.some((x) => x.category === c.id)).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+        </select>
+        <select className="field w-auto max-w-[220px]" aria-label="Functional group" value={group} onChange={(e) => setGroup(e.target.value)}>
+          <option value="all">All groups</option>
+          {presentGroups.map((id) => <option key={id} value={id}>{reg.get(id)?.name ?? id}</option>)}
+        </select>
+        <select className="field w-auto" aria-label="Data" value={data} onChange={(e) => setData(e.target.value as typeof data)}>
+          <option value="all">Any data</option>
+          <option value="missing">Something missing</option>
+          <option value="measured">Lot measured</option>
+        </select>
+        <select className="field w-auto" aria-label="Show" value={show} onChange={(e) => setShow(e.target.value as typeof show)}>
+          {SHOW.map(([id, label]) => <option key={id} value={id}>{label}{id === 'favorites' ? ` (${favs.filter((x) => db.library.some((c) => c.id === x)).length})` : ''}</option>)}
+        </select>
+        {filtered && <button className="btn" onClick={resetFilters}>Clear filters</button>}
       </div>
-      <div className="grid gap-3 items-start lg:grid-cols-[190px_minmax(250px,1fr)_minmax(290px,0.95fr)]">
-        <aside className="surface rounded-lg border border-slate-200 p-3" aria-label="Material categories">
-          <div className="mb-2 flex gap-1">
-            <button className={browseBy==='type'?'btn-primary text-xs':'btn text-xs'} aria-pressed={browseBy==='type'} onClick={()=>setBrowseBy('type')}>Types</button>
-            <button className={browseBy==='group'?'btn-primary text-xs':'btn text-xs'} aria-pressed={browseBy==='group'} onClick={()=>setBrowseBy('group')}>Groups</button>
-          </div>
-          {browseBy==='type' ? <nav className="space-y-1" aria-label="Material types">
-            <button className={'w-full rounded px-2 py-1.5 text-left text-sm '+(cat==='all'?'bg-slate-100 font-semibold':'hover:bg-slate-50')} aria-pressed={cat==='all'} onClick={()=>setCat('all')}>All types</button>
-            {CATEGORIES.filter(c=>db.library.some(x=>x.category===c.id)).map(c=><button key={c.id} className={'flex w-full items-center justify-between gap-1 rounded px-2 py-1.5 text-left text-sm '+(cat===c.id?'bg-slate-100 font-semibold':'hover:bg-slate-50')} aria-pressed={cat===c.id} onClick={()=>setCat(c.id)}>{c.label}<span className="text-xs text-slate-600">{groupMaterialGrades(db.library.filter(x=>x.category===c.id)).length}</span></button>)}
-          </nav> : <div className="space-y-2 max-h-[55vh] overflow-y-auto" role="group" aria-label="Functional group filters">
-            <p className="text-xs text-slate-600">Match all selected groups on the same record.</p>
-            {presentGroups.map(id=><label key={id} className="flex items-start gap-2 text-sm"><input type="checkbox" checked={groupFilters.includes(id)} onChange={e=>setGroupFilters(old=>e.target.checked?[...old,id]:old.filter(g=>g!==id))}/>{reg.get(id)?.name??id}</label>)}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(340px,1fr)]">
+        <section className="surface order-2 min-w-0 overflow-hidden lg:order-1" aria-label="Material list">
+          {!grades.length ? <div className="p-4"><Empty>No material matches. Change or clear the filters, or add it with New material.</Empty></div> : <div className="max-h-[calc(100vh-230px)] min-h-[320px] overflow-auto">
+            <table className="list-table w-full min-w-[620px]">
+              <thead><tr><th scope="col">Material</th><th scope="col">Reacts as</th><th scope="col" className="text-right">Equiv. weight</th><th scope="col">Data</th><th scope="col">In our lab</th></tr></thead>
+              <tbody>
+                {grades.map((g) => {
+                  const c = g.records.find((x) => x.id === selected?.id) ?? g.records[0];
+                  const all = recordsOf(c);
+                  const r = reactingGroups(c, reg);
+                  const st = gradeState(all);
+                  const on = selectedGrade === g.id;
+                  return <tr key={g.id} data-material-grade={g.id} data-on={on || undefined} onClick={() => select(c.id)}>
+                    <th scope="row">
+                      <button className="block w-full text-left" aria-pressed={on} onClick={(e) => (e.stopPropagation(), select(c.id))}>
+                        <span className="block font-semibold text-slate-900">{c.abbreviation || c.name}</span>
+                        <span className="block text-[13px] text-slate-600">{c.abbreviation ? c.name : catLabel(c.category)}</span>
+                      </button>
+                    </th>
+                    <td>{r.length ? r.map((x) => x.text).join(', ') : <span className="text-slate-600">{catLabel(c.category)}</span>}</td>
+                    <td className="num whitespace-nowrap text-right">{r[0]?.ew !== undefined ? formatSig(r[0].ew, 4) : '—'}</td>
+                    <td><span className={'tag tag-' + st.tone}>{st.label}</span></td>
+                    <td className="whitespace-nowrap">{labStock(all) ?? <span className="text-slate-600">Not in lab</span>}</td>
+                  </tr>;
+                })}
+              </tbody>
+            </table>
           </div>}
-        </aside>
-        <section className="surface rounded-lg border border-slate-200 p-3 min-w-0" aria-label="Matching material grades">
-          <div className="flex flex-wrap items-center gap-2 mb-2">
-            <h2 className="text-sm font-semibold">Materials</h2><span className="text-xs text-slate-600">{grades.length} grades · {list.length} records</span>
-            {cat!=='all' && <button className="btn text-xs" onClick={()=>setCat('all')}>{catLabel(cat)} ×</button>}
-            {groupFilters.map(id=><button key={id} className="btn text-xs" onClick={()=>setGroupFilters(old=>old.filter(g=>g!==id))}>{reg.get(id)?.symbol??id} ×</button>)}
+          <p className="border-t border-slate-200 px-4 py-2 text-[13px] text-slate-600">{grades.length} of {allGrades.size} materials</p>
+        </section>
+        {selected && <section ref={detailRef} className="surface order-1 min-w-0 scroll-mt-16 p-5 lg:order-2" aria-label="Material details">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="break-words text-xl font-semibold text-slate-900">{selected.abbreviation || selected.name}</h2>
+              <p className="break-words text-sm text-slate-600">{[selected.abbreviation ? selected.name : catLabel(selected.category), selected.cas ? 'CAS ' + selected.cas : undefined, selected.supplier].filter(Boolean).join(', ')}</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <button className={'icon-btn ' + (favs.includes(selected.id) ? '!text-amber-700' : '')} onClick={() => toggleFav(selected.id)} aria-label={favs.includes(selected.id) ? `Remove ${selected.name} from favourites` : `Add ${selected.name} to favourites`} aria-pressed={favs.includes(selected.id)}><Star size={17} fill={favs.includes(selected.id) ? 'currentColor' : 'none'} /></button>
+              <button className="btn" aria-label={'Edit material ' + selected.name} onClick={() => setEditing(structuredClone(selected))}><Pencil size={14} /> Edit</button>
+              <Popover button={<MoreHorizontal size={17} />} label="More actions for this material" className="icon-btn" align="right" panelClass="w-52">
+                {(close) => <>
+                  <MenuItem onClick={() => { close(); setEditing({ ...structuredClone(withoutInventory(selected)), id: uid('chem'), name: selected.name + ' (copy)', gradeId: undefined, lot: undefined, madeOn: undefined, builtin: false, revision: 1 }); }}><Copy size={14} /> Duplicate</MenuItem>
+                  <MenuItem danger onClick={() => { close(); if (confirm(`Delete "${selected.name}"${selected.lot ? ', lot ' + selected.lot : ''} from the library? Recipes keep their own copy.`)) deleteChemical(selected.id); }}><Trash2 size={14} /> Delete this record</MenuItem>
+                </>}
+              </Popover>
+            </div>
           </div>
-          {!grades.length ? <Empty>No materials match. Change or clear the filters.</Empty> : <div className="divide-y divide-slate-100 max-h-[62vh] overflow-y-auto" aria-label="Material grades">
-            {grades.map(g=>{
-              const c=g.records.find(x=>x.id===selected?.id)??g.records[0];
-              const count=allGrades.find(x=>x.id===g.id)?.records.length??g.records.length;
-              return <div key={g.id} data-material-grade={g.id} className={'flex items-start gap-2 rounded px-2 py-2 '+(selectedGrade?.id===g.id?'bg-slate-100':'hover:bg-slate-50')}>
-                <button className="min-w-0 flex-1 text-left" aria-pressed={selectedGrade?.id===g.id} onClick={()=>setSelectedId(c.id)}>
-                  <span className="block font-medium text-slate-900">{c.abbreviation || c.name}</span>
-                  {c.abbreviation && <span className="block text-xs text-slate-600">{c.name}</span>}
-                  <span className="block text-xs text-slate-600">{[catLabel(c.category),c.supplier,count>1?count+' grade records':c.lot?'Lot '+c.lot:undefined].filter(Boolean).join(' · ')}</span>
-                  <span className="flex flex-wrap gap-1 mt-1">{c.groups.map(gr=><span key={gr.group} className="rounded border border-slate-200 bg-white px-1.5 text-xs text-slate-700">{reg.get(gr.group)?.symbol??gr.group}</span>)}</span>
-                </button>
-                <button className={favs.includes(c.id)?'text-amber-700':'text-slate-500 hover:text-slate-700'} onClick={()=>toggleFav(c.id)} aria-label={favs.includes(c.id)?`Remove ${c.name} from favourites`:`Add ${c.name} to favourites`} aria-pressed={favs.includes(c.id)}><Star size={16} fill={favs.includes(c.id)?'currentColor':'none'}/></button>
+          <ValueTable c={selected} reg={reg} />
+          {selected.notes && <p className="mt-3 text-[13px] text-slate-600">{selected.notes}</p>}
+          <h3 className="mb-2 mt-5 text-[15px] font-semibold text-slate-900">Lots and bottles</h3>
+          <div className="space-y-2.5">
+            {records.map((c) => {
+              const measured = reactingGroups(c, reg).filter((r) => r.given);
+              const on = c.id === selected.id;
+              return <div key={c.id} data-lot-record={c.id} className={'rounded-[10px] border p-3 ' + (on && records.length > 1 ? 'border-teal-700 bg-teal-50' : 'border-slate-200')}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {records.length > 1 ? <button className="text-left font-semibold text-slate-900 underline-offset-2 hover:underline" aria-pressed={on} onClick={() => setSelectedId(c.id)}>{c.lot ? 'Lot ' + c.lot : 'General values, no lot'}</button> : <b className="text-slate-900">{c.lot ? 'Lot ' + c.lot : 'No lot recorded'}</b>}
+                  {c.lot && (measured.length ? <span className="tag tag-ok">Equiv. weight {formatSig(measured[0].ew!, 4)}</span> : c.purity !== undefined ? <span className="tag tag-ok">Purity {c.purity} %</span> : c.density === undefined && <span className="tag tag-warn">No certificate values</span>)}
+                </div>
+                {!!c.bottles?.length && <ul className="mt-1.5 text-sm">
+                  {c.bottles.map((b) => <li key={b.id}><button className="w-full rounded px-1 py-1 text-left text-slate-600 hover:bg-white hover:text-slate-900" aria-label={`Edit ${b.label}`} onClick={() => setBottleOf({ record: c, bottle: b })}><b className="font-medium text-slate-800">{b.label}:</b> {bottleText(b)}{!b.emptiedOn && pastUseBy(b, localDate()) && <span className="tag tag-warn ml-2">Past its use-by date</span>}</button></li>)}
+                </ul>}
               </div>;
             })}
-          </div>}
-        </section>
-        {selected && selectedGrade && <section className="surface rounded-lg border border-slate-200 p-4 min-w-0 space-y-3" aria-label="Material details">
-          <div><h2 className="text-lg font-semibold break-words">{selected.abbreviation||selected.name}</h2><p className="text-sm text-slate-600 break-words">{selected.name}</p><p className="text-xs text-slate-600">{[catLabel(selected.category),selected.cas?'CAS '+selected.cas:undefined,selected.supplier].filter(Boolean).join(' · ')}</p></div>
-          <div className="border-t border-slate-200 pt-2">
-            <label className="block text-sm font-medium">Grade record / lot
-              <select className="field mt-1 w-full" value={selected.id} onChange={e=>setSelectedId(e.target.value)}>
-                {selectedGrade.records.map(c=><option key={c.id} value={c.id}>{c.lot?'Lot '+c.lot:'Lot not specified'} · {c.purity===undefined?'purity unknown':c.purity+'% purity'} · rev {c.revision}</option>)}
-              </select>
-            </label>
-            <p className="mt-1 text-xs text-slate-600">{selectedGrade.records.length} matching records. Properties below belong to the selected record.</p>
           </div>
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            <div><p className="text-xs text-slate-600">Molar mass</p>{selected.mn!==undefined?'Mn '+formatSig(selected.mn,5):selected.mw!==undefined?formatSig(selected.mw,6):'Unknown'}{selected.mn!==undefined||selected.mw!==undefined?' g/mol':''}</div>
-            <div><p className="text-xs text-slate-600">Purity</p>{selected.purity===undefined?'Unknown':selected.purity+'%'}</div>
-            <div><p className="text-xs text-slate-600">Density</p>{selected.density===undefined?'Unknown':selected.density+' g/mL'}</div>
-            <div><p className="text-xs text-slate-600">Solids content</p>{selected.solidsContent===undefined?'Not specified':selected.solidsContent+'%'}</div>
-          </div>
-          <div className="border-t border-slate-200 pt-2"><h3 className="text-sm font-medium">Functional groups / equivalents</h3><p className="text-sm text-slate-700 break-words">{groupSummary(selected,reg)||'No groups specified'}</p></div>
-          <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-3">
-            <button className="btn-primary" aria-label={'Edit material '+selected.name} onClick={()=>setEditing(structuredClone(selected))}><Pencil size={14}/> Edit material</button>
-            <button className="btn" aria-label={'+ Lot: add new lot of '+selected.name} onClick={()=>{setAddingLot(true);setEditing(newMaterialLot(selected,uid('chem'),nowIso()))}}>+ Lot</button>
-            <button className="btn" aria-label={'Duplicate '+selected.name} onClick={()=>setEditing({...structuredClone(selected),id:uid('chem'),name:selected.name+' (copy)',gradeId:undefined,lot:undefined,builtin:false,revision:1})}><Copy size={14}/> Duplicate</button>
-            <button className="btn text-red-700" aria-label={'Delete record '+selected.name} onClick={()=>confirm(`Delete "${selected.name}" from the library? Formulations keep their own copy.`)&&deleteChemical(selected.id)}><Trash2 size={14}/> Delete record</button>
-          </div>
+          <Popover button={<><Plus size={15} /> Add a lot or bottle</>} className="btn mt-3" panelClass="w-64">
+            {(close) => <>
+              <MenuItem onClick={() => { close(); setAddingLot(true); setEditing(newMaterialLot(selected, uid('chem'), nowIso())); }}>A new lot, with its certificate</MenuItem>
+              {records.map((c) => <MenuItem key={c.id} onClick={() => { close(); setBottleOf({ record: c }); }}>A bottle {c.lot ? 'of lot ' + c.lot : 'without a lot number'}</MenuItem>)}
+            </>}
+          </Popover>
         </section>}
       </div>
       {editing && (
         <ChemicalEditor
           chemical={editing}
-          title={addingLot ? "Add new lot" : undefined}
+          title={addingLot ? 'Add a new lot' : undefined}
           requireLot={addingLot}
-          onCancel={() => {setEditing(null);setAddingLot(false)}}
+          onCancel={() => { setEditing(null); setAddingLot(false); }}
           onSave={(c) => {
             upsertChemical(c);
+            // A saved material must be on screen, also when the filters would hide it.
+            if (!list.some((x) => x.id === c.id)) resetFilters();
             setSelectedId(c.id);
-            setEditing(null);setAddingLot(false);
+            setEditing(null);
+            setAddingLot(false);
           }}
         />
       )}
+      {bottleOf && <BottleDialog {...bottleOf} onClose={() => setBottleOf(undefined)} onSave={(bottles) => { setBottles(bottleOf.record.id, bottles); setSelectedId(bottleOf.record.id); setBottleOf(undefined); }} />}
+      {incoming && <Modal title="Add materials from a file" wide onClose={() => setIncoming(undefined)} footer={<><button className="btn" onClick={() => setIncoming(undefined)}>Cancel</button><button className="btn-primary" disabled={!incoming.chemicals.length} onClick={doImport}>Add {incoming.chemicals.length} material{incoming.chemicals.length === 1 ? '' : 's'}</button></>}>
+        <p className="text-sm">{incoming.chemicals.length ? `${incoming.chemicals.length} material${incoming.chemicals.length === 1 ? '' : 's'} can be added from ${incoming.file}. Empty cells stay unknown.` : `No material could be read from ${incoming.file}.`}</p>
+        {incoming.legacy && incoming.chemicals.length > 0 && <p className="tag-warn mt-2 rounded-md px-3 py-2 text-sm">Check these values against your certificates before you calculate: an equivalent weight is read as "as supplied", and a group count that is not a whole number as a measured average.</p>}
+        {incoming.chemicals.length > 0 && <div className="mt-3 max-h-[44vh] overflow-auto rounded-md border border-slate-200"><table className="list-table w-full"><thead><tr><th scope="col">Material</th><th scope="col">Reacts as</th><th scope="col" className="text-right">Equiv. weight</th><th scope="col" className="text-right">Density</th><th scope="col">Lot</th></tr></thead><tbody>
+          {incoming.chemicals.map((c) => { const r = reactingGroups(c, reg); return <tr key={c.id}><th scope="row">{c.abbreviation || c.name}</th><td>{r.map((x) => x.text).join(', ') || '—'}</td><td className="num text-right">{r[0]?.ew !== undefined ? formatSig(r[0].ew, 4) : '—'}</td><td className="num text-right">{c.density ?? '—'}</td><td>{c.lot ?? '—'}</td></tr>; })}
+        </tbody></table></div>}
+        {incoming.skipped.length > 0 && <div className="mt-3 text-sm"><b>Not read or changed</b><ul className="mt-1 max-h-32 list-disc overflow-auto pl-5">{incoming.skipped.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+      </Modal>}
     </div>
+  );
+}
+
+const dayText = (d?: string) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : undefined);
+export function bottleText(b: Bottle): string {
+  if (b.emptiedOn) return `finished ${dayText(b.emptiedOn)}`;
+  const parts = [b.openedOn ? `opened ${dayText(b.openedOn)}` : b.receivedOn ? `received ${dayText(b.receivedOn)}, not opened` : 'opening date unknown', b.useBy ? `use by ${dayText(b.useBy)}` : undefined, b.place];
+  return parts.filter(Boolean).join(', ');
+}
+
+/** Property, value and where the value is from. */
+function ValueTable({ c, reg }: { c: Chemical; reg: ReturnType<typeof groupRegistry> }) {
+  const src = (v: SourcedValue) => valueSource(c, v);
+  const tone = (k: ReturnType<typeof valueSource>['kind']) => (k === 'missing' || k === 'unstated' ? 'warn' : k === 'published' || k === 'measured' ? 'ok' : 'info');
+  const rows: { name: string; value: string; source: ReturnType<typeof valueSource>; }[] = [
+    { name: c.mn !== undefined ? 'Molar mass, Mn' : 'Molar mass', value: c.mn !== undefined ? `${formatSig(c.mn, 5)} g/mol` : c.mw !== undefined ? `${formatSig(c.mw, 6)} g/mol` : 'Unknown', source: src('molarMass') },
+    ...reactingGroups(c, reg).map((r) => {
+      const g = c.groups.find((x) => x.ew !== undefined && (reg.get(x.group)?.name ?? x.group).startsWith(r.label));
+      return {
+        name: `${r.label} equiv. weight`,
+        value: r.ew === undefined ? 'Unknown' : `${formatSig(r.ew, 4)} g/eq`,
+        source: r.ew === undefined ? { kind: 'missing' as const } : r.label === 'N–H' && c.ahew !== undefined ? src('ahew') : r.given ? { kind: 'measured' as const, ref: g?.ewSource } : { kind: 'calculated' as const, ref: 'Molar mass divided by the number of groups' },
+      };
+    }),
+    { name: 'Density', value: c.density === undefined ? 'Unknown' : `${c.density} g/mL`, source: src('density') },
+    { name: 'Purity', value: c.purity === undefined ? 'Unknown' : `${c.purity} %`, source: src('purity') },
+    ...(c.solidsContent !== undefined || (c.kind === 'mixture' && c.category === 'polymer') ? [{ name: 'Solids content', value: c.solidsContent === undefined ? 'Unknown' : `${c.solidsContent} %`, source: src('solidsContent') }] : []),
+  ];
+  return (
+    <table className="value-table mt-4 w-full">
+      <thead><tr><th scope="col">Property</th><th scope="col">Value</th><th scope="col">Where it is from</th></tr></thead>
+      <tbody>
+        {rows.map((r) => {
+          const s = r.source as ValueSource;
+          return <tr key={r.name}>
+            <th scope="row">{r.name}</th>
+            <td className="num whitespace-nowrap font-semibold text-slate-900">{r.value}</td>
+            <td><span className={'tag tag-' + tone(r.source.kind)}>{SOURCE_LABEL[r.source.kind]}</span>{s.ref && <span className="mt-1 block text-xs leading-snug text-slate-600">{s.url ? <a className="underline" href={s.url} target="_blank" rel="noreferrer">{s.ref}</a> : s.ref}</span>}</td>
+          </tr>;
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function BottleDialog({ record, bottle, onSave, onClose }: { record: Chemical; bottle?: Bottle; onSave: (b: Bottle[]) => void; onClose: () => void }) {
+  const all = record.bottles ?? [];
+  const [b, setB] = useState<Bottle>(bottle ?? { id: uid('bottle'), label: `Bottle ${all.length + 1}` });
+  const set = (p: Partial<Bottle>) => setB((x) => ({ ...x, ...p }));
+  const taken = all.some((x) => x.id !== b.id && x.label.trim().toLowerCase() === b.label.trim().toLowerCase());
+  const day = (key: 'receivedOn' | 'openedOn' | 'useBy' | 'emptiedOn', label: string) => (
+    <label className="block"><span className="label">{label}</span><input type="date" className="field" value={b[key] ?? ''} onChange={(e) => set({ [key]: e.target.value || undefined })} /></label>
+  );
+  const save = () => {
+    const next = { ...b, label: b.label.trim() };
+    onSave(bottle ? all.map((x) => (x.id === b.id ? next : x)) : [...all, next]);
+  };
+  return (
+    <Modal
+      title={`${bottle ? bottle.label : 'New bottle'}, ${record.abbreviation || record.name}${record.lot ? ', lot ' + record.lot : ''}`}
+      onClose={onClose}
+      footer={<>
+        {bottle && <button className="btn mr-auto text-red-700" onClick={() => confirm(`Remove ${bottle.label}? Lab records that name it stay as they are. To keep it on record, enter the date it was finished instead.`) && onSave(all.filter((x) => x.id !== bottle.id))}>Remove</button>}
+        <button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn-primary" disabled={!b.label.trim() || taken} onClick={save}>Save bottle</button>
+      </>}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block"><span className="label">Name on the bottle</span><input className="field" value={b.label} onChange={(e) => set({ label: e.target.value })} /></label>
+        <label className="block"><span className="label">Place</span><input className="field" value={b.place ?? ''} placeholder="e.g. fridge 2" onChange={(e) => set({ place: e.target.value || undefined })} /></label>
+        {day('receivedOn', 'Received')}
+        {day('openedOn', 'Opened')}
+        {day('useBy', 'Use by, or retest date')}
+        {day('emptiedOn', 'Finished or discarded')}
+      </div>
+      {taken && <p role="alert" className="mt-2 text-sm text-red-700">This lot already has a bottle with that name.</p>}
+      <p className="mt-3 text-[13px] text-slate-600">Only the name is needed. A finished bottle stays on record but is no longer offered when you weigh.</p>
+    </Modal>
+  );
+}
+
+const SOURCE_KINDS: ValueSource['kind'][] = ['entered', 'measured', 'datasheet', 'published', 'typical', 'calculated'];
+/** One line per value that is set: what kind of source it has and, if known, which one. */
+function SourceFields({ c, onChange }: { c: Chemical; onChange: (s: Chemical['sources']) => void }) {
+  const rows = ([['molarMass', 'Molar mass'], ['density', 'Density'], ['purity', 'Purity'], ['ahew', 'AHEW'], ['solidsContent', 'Solids content']] as [SourcedValue, string][]).filter(([v]) => valueSource(c, v).kind !== 'missing');
+  if (!rows.length) return null;
+  return (
+    <fieldset className="mt-5">
+      <legend className="mb-1.5 text-sm font-semibold text-slate-900">Where the values are from</legend>
+      <div className="space-y-1.5">
+        {rows.map(([v, label]) => {
+          const s = valueSource(c, v);
+          const kind = s.kind === 'unstated' || s.kind === 'missing' ? '' : s.kind;
+          return <div key={v} className="grid items-center gap-x-3 gap-y-1 sm:grid-cols-[110px_170px_1fr]">
+            <span className="text-sm text-slate-700">{label}</span>
+            <select className="field" aria-label={`Source of ${label.toLowerCase()}`} value={kind} onChange={(e) => onChange({ ...c.sources, [v]: { kind: e.target.value as ValueSource['kind'] } })}>
+              {!kind && <option value="">Not stated</option>}
+              {SOURCE_KINDS.filter((k) => k !== 'calculated' || kind === k).map((k) => <option key={k} value={k}>{SOURCE_LABEL[k]}</option>)}
+            </select>
+            {kind && <TextField value={'ref' in s ? s.ref : undefined} onCommit={(ref) => onChange({ ...c.sources, [v]: { kind, ref: ref || undefined } })} placeholder="Certificate, product number, handbook…" ariaLabel={`Reference for ${label.toLowerCase()}`} />}
+          </div>;
+        })}
+      </div>
+    </fieldset>
   );
 }
 
@@ -310,6 +478,8 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot =
   const physicalErrors=materialPropertyErrors(c);
   // Text in the purity field that is not a purity. It is never replaced by the last value or by "unknown" on saving.
   const [badPurity, setBadPurity] = useState<string>();
+  // A number typed here is "entered by you" at once, instead of keeping the citation of the old one.
+  const withSources = reconcileSources(chemical, c);
   const save = () => {
     const bad = document.querySelector<HTMLInputElement>('[role="dialog"] input[aria-invalid="true"]');
     if (bad) {
@@ -317,7 +487,7 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot =
       bad.focus();
       return;
     }
-    onSave({ ...c, name: c.name.trim(), lot: c.lot?.trim() || undefined, updatedAt: nowIso() });
+    onSave({ ...withSources, name: c.name.trim(), lot: c.lot?.trim() || undefined, updatedAt: nowIso() });
   };
 
   return (
@@ -562,6 +732,8 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot =
         </button>
       )}
 
+      <SourceFields c={withSources} onChange={(sources) => set({ sources })} />
+
       <div className="mt-5 border-t border-slate-100 pt-3">
         <button className="flex items-center gap-1.5 text-sm font-semibold text-slate-700" onClick={() => setMore(!more)} aria-expanded={more}>
           <ChevronRight size={15} className={`transition-transform ${more ? 'rotate-90' : ''}`} /> More properties
@@ -645,7 +817,11 @@ export function ChemicalEditor({ chemical, onSave, onCancel, title, requireLot =
               <label className="label">Lot / batch</label>
               <TextField value={c.lot} onCommit={(v) => set({ lot: v || undefined })} />
             </div>
-            <div className="md:col-span-2">
+            <div>
+              <label className="label">Made on</label>
+              <input type="date" className="field" aria-label="Date of manufacture" value={c.madeOn ?? ''} onChange={(e) => set({ madeOn: e.target.value || undefined })} />
+            </div>
+            <div className="md:col-span-1">
               <label className="label">Reference (CoA, datasheet, paper)</label>
               <TextField value={c.reference} onCommit={(v) => set({ reference: v || undefined })} />
             </div>

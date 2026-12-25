@@ -13,8 +13,8 @@
   --color-primary: #174e46;
   --color-ink: #142b30;
   --color-surface: #ffffff;
-  --color-line: #e3e7ec;
-  --color-canvas: #f6f7f9;
+  --color-line: #dfe6e3;
+  --color-canvas: #f4f7f6;
   --color-sage: #84b5a7;
   --color-sage-soft: #e7f1ee;
   --color-warm: #d9ad70;
@@ -122,62 +122,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 
 
 /* Workspace visual direction: resume a real task, not browse equal database cards. */
-.workspace-resume {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  border-radius: 12px;
-  text-align: left;
-  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
-}
-.workspace-resume-primary {
-  background: #174e46;
-  border: 1px solid #174e46;
-  color: #fff;
-  padding: 20px;
-  min-height: 184px;
-}
-.workspace-resume-primary:hover { background: #123e38; box-shadow: 0 3px 12px rgb(23 78 70 / 12%); }
-.workspace-resume-primary > span:nth-child(2) { font-size: 19px; }
-.workspace-resume-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-  color: #d7e8e3;
-  font-size: 12px;
-  font-weight: 500;
-}
-.workspace-resume-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 10px;
-  border-radius: 7px;
-  background: #fff;
-  color: #174e46;
-  padding: 7px 10px;
-  font-weight: 600;
-  font-size: 13px;
-}
-.workspace-resume-secondary {
-  background: #fff;
-  border: 1px solid var(--color-line);
-  color: var(--color-ink);
-  padding: 10px 14px;
-}
-.workspace-resume-secondary:hover { border-color: #84b5a7; background: #f9fcfb; }
-.workspace-resume-secondary > span:nth-child(2) { color: #455361; opacity: 1; }
-.workspace-resume-secondary .opacity-80 { opacity: 1; color: #526170; }
-.workspace-resume-primary:focus-visible { outline: 2px solid #276356; outline-offset: 3px; }
-@media (min-width: 1024px) {
-  .workspace-resume-primary { min-height: 100%; }
-}
-@media (max-width: 639px) {
-  .workspace-resume-primary { padding: 16px; min-height: 160px; }
-}
 
 
 /* UI-02: the editor is a working document, not a series of unrelated controls. */
@@ -258,7 +202,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   .app-save-state { font-size: 11px; }
   .app-nav {
     position: fixed; inset: auto 0 0; z-index: 45;
-    display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
+    display: grid; grid-template-columns: repeat(4,minmax(0,1fr));
     height: auto; overflow: visible; gap: 0;
     background: #fff; border-top: 1px solid var(--color-line);
     padding: 4px 8px calc(5px + env(safe-area-inset-bottom,0px));
@@ -340,18 +284,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 }
 
 /* Final visual refinement: preserve hierarchy without spending the viewport on decoration. */
-.workspace-resume-secondary { padding: 8px 12px; gap: 3px; }
-.workspace-resume-secondary > span:last-child { padding-top: 2px; }
-.workspace-resume-primary { padding: 16px; }
-.workspace-resume-action { margin-top: 6px; }
 .recipe-next-actions { padding: 2px 3px; }
-@media screen and (min-width: 1024px) {
-  .workspace-resume-primary { min-height: 0; }
-}
 @media screen and (max-width: 639px) {
   .app-shell #main { min-width: 0; }
   .recipe-next-actions .btn { min-height: 36px; }
-  .workspace-resume-secondary { padding: 12px; }
 }
 
 
@@ -418,18 +354,34 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 @media screen and (max-width:639px) { .analysis-reaction-summary { padding:10px; gap:14px; } .gel-key-card { padding:9px; } .gel-key-card strong { font-size:20px; } [data-composition-bars] [role="listitem"] > div { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:6px; } }
 
 
-/* Match the original workbench's navy identity and the approved analysis preview. */
-.app-header { background:#17283c; border-color:#17283c; }
-.app-header > div > button, .app-header > div > button span { color:#fff; }
-.app-header > div > button svg { color:#a5d6c6; }
-.app-header .app-save-state > span { color:#d5e0eb; }
-.app-header .app-save-state svg { color:#a5d6c6; }
-.app-header .app-save-state > span.text-red-700 { color:#ffd0d0; }
+/* 2.3 look: white header, one green, calm tables (approved design). */
+.app-header { background:#fff; }
 @media screen and (min-width:640px) {
-  .app-header .app-nav-item { color:#d5e0eb; border-bottom-color:transparent; }
-  .app-header .app-nav-item[aria-current="page"] { color:#fff; background:#293d54; border-bottom-color:#a5d6c6; }
-  .app-header .app-nav-item:hover { color:#fff; background:#293d54; }
+  .app-header .app-nav { align-items:center; }
+  .app-header .app-nav-item { border:0; border-radius:8px; padding:7px 13px; color:#55655f; }
+  .app-header .app-nav-item:hover { background:#f3f6f5; color:#142b30; }
+  .app-header .app-nav-item[aria-current="page"] { color:#174e46; background:var(--color-sage-soft); font-weight:600; }
 }
+.tag { display:inline-block; padding:2px 9px; border-radius:6px; font-size:12.5px; font-weight:500; line-height:1.4; white-space:nowrap; }
+.tag-ok { background:#e7f1ee; color:#174e46; }
+.tag-info { background:#e8eef7; color:#23466f; }
+.tag-warn { background:#fdf1dd; color:#7a4a0c; }
+.tag-none { background:#eef1f0; color:#4c5b56; }
+.list-table { border-collapse:separate; border-spacing:0; font-size:14px; }
+.list-table thead th { position:sticky; top:0; z-index:1; padding:9px 12px; text-align:left; font-size:13px; font-weight:600; color:#4c5b56; background:#f8faf9; border-bottom:1px solid var(--color-line); white-space:nowrap; }
+.list-table thead th.text-right { text-align:right; }
+.list-table tbody th, .list-table tbody td { padding:9px 12px; text-align:left; font-weight:400; vertical-align:middle; border-bottom:1px solid var(--color-line); }
+.list-table tbody td.text-right { text-align:right; }
+.list-table tbody tr[data-material-grade] { cursor:pointer; }
+.list-table tbody tr:hover { background:#f7faf9; }
+.list-table tbody tr[data-on] { background:#e7f1ee; }
+.list-table tbody tr:last-child > * { border-bottom:0; }
+.value-table { border-collapse:separate; border-spacing:0; font-size:14px; }
+.value-table th, .value-table td { padding:8px 10px 8px 0; text-align:left; font-weight:400; vertical-align:top; border-bottom:1px solid var(--color-line); }
+.value-table td.font-semibold { font-weight:600; }
+.value-table thead th { font-size:13px; font-weight:600; color:#4c5b56; }
+.value-table tbody th { color:#4c5b56; width:36%; }
+.value-table tbody tr:last-child > * { border-bottom:0; }
 .builder-section-heading h2 { font-size:15px; }
 .builder-group-title { padding:3px 8px 3px 10px; }
 .builder-material-row { padding:5px 10px; }

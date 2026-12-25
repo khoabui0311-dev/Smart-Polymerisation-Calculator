@@ -254,7 +254,7 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
   return (
     <div className="pb-16">
       {/* Formulation header: always visible */}
-      <div className="recipe-header no-print sticky top-12 z-20 border-b border-slate-200 bg-[var(--color-canvas)]">
+      <div className="recipe-header no-print sticky top-14 z-20 border-b border-slate-200 bg-[var(--color-canvas)]">
         <div className="mx-auto max-w-[1400px] px-4 pt-1.5 sm:px-6">
           <div className="recipe-title-row flex flex-wrap items-center gap-x-3 gap-y-1">
             <nav aria-label="Breadcrumb" className="flex min-w-0 max-w-[16rem] items-center gap-1 text-xs text-slate-500">
