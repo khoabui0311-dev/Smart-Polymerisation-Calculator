@@ -2,7 +2,7 @@ import { flushSync } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { WHERE } from './platform';
 import { nativeFiles, parseWorkspace, serializeWorkspace, type FileWorkspace } from './fileWorkspace';
-import type { Chemical, CustomGroupDef, Formulation } from '../engine/types';
+import type { Bottle, Chemical, CustomGroupDef, Formulation } from '../engine/types';
 import {
   duplicateFormulation,
   databaseIdentityErrors,
@@ -20,7 +20,7 @@ import {
   type Database,
   type Settings,
 } from '../storage/db';
-import { nowIso } from '../engine';
+import { nowIso, reconcileSources } from '../engine';
 
 /** Views of one formulation (architecture v2). */
 export type WorkspaceTab = 'recipe' | 'analysis' | 'weigh' | 'series';
@@ -99,6 +99,7 @@ interface StoreValue {
   navigate: (r: Route) => void;
   // library
   upsertChemical: (c: Chemical) => void;
+  setBottles: (id: string, bottles: Bottle[]) => void;
   importMaterials: (materials:Chemical[])=>void;
   deleteChemical: (id: string) => void;
   setCustomGroups: (g: CustomGroupDef[]) => void;
@@ -278,10 +279,13 @@ export function StoreProvider({ children, fileInitial, localInitial }: { childre
       setDb((d) => {
         const idx = d.library.findIndex((x) => x.id === c.id);
         const lib = [...d.library];
-        if (idx >= 0) lib[idx] = { ...c, revision: (d.library[idx].revision ?? 0) + 1, updatedAt: nowIso() };
-        else lib.unshift(c);
+        const next = reconcileSources(d.library[idx], c);
+        if (idx >= 0) lib[idx] = { ...next, revision: (d.library[idx].revision ?? 0) + 1, updatedAt: nowIso() };
+        else lib.unshift(next);
         return { ...d, library: lib };
       }),
+    // Opening or finishing a bottle changes no material value, so recipes made with this material are not out of date.
+    setBottles: (id, bottles) => setDb((d) => ({ ...d, library: d.library.map((c) => (c.id === id ? { ...c, bottles: bottles.length ? bottles : undefined } : c)) })),
     importMaterials: (materials)=>publish(importMaterialsTransaction(dbRef.current,materials,saveCurrent)),
     importFormulation: (f)=>publish(importFormulationTransaction(dbRef.current,f,saveCurrent)),
     deleteChemical: (id) => setDb((d) => ({ ...d, library: d.library.filter((c) => c.id !== id) })),

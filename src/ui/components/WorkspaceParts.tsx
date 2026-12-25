@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pencil, RefreshCw } from 'lucide-react';
 import { useStore } from '../store';
 import type { Formulation, FormulationLine } from '../../engine/types';
-import { getReactionModel } from '../../engine';
+import { getReactionModel, withoutInventory } from '../../engine';
 import { Hint, Modal, NumberField, TextField } from './ui';
 import { ChemicalEditor } from '../pages/Library';
 import { LibraryUpdate } from './LibraryUpdate';
@@ -138,7 +138,7 @@ export function LineEditor({ f, lineId, setLine, onClose, purity = false }: { f:
         records={f.actuals.filter((a) => a.recipe).length}
         onClose={() => setUpdating(false)}
         onApply={() => {
-          setLine(l.id, { chemical: structuredClone(lib) });
+          setLine(l.id, { chemical: structuredClone(withoutInventory(lib)) });
           setUpdating(false);
         }}
       />

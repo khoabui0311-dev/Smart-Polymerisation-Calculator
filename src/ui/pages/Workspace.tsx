@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Undo2, Redo2, Check, Layers, Save, Download, MoreHorizontal, Copy, Trash2, Printer, Scale, ChevronRight, CheckCircle2, AlertTriangle, XCircle, Info, Plus, X, FlaskConical, Microscope, History, Archive } from 'lucide-react';
 import { useStore, download, safeFileName, openPrint, type WorkspaceTab } from '../store';
 import type { Basis, Constraint, Formulation, FormulationLine, ReactionSystem } from '../../engine/types';
-import { calculate, C, formatSig, fromBase, getReactionModel, groupInventory, groupRegistry, isPredictive, newLine, newReactionSystem, REACTION_MODELS, describeConstraint, type CalculationResult } from '../../engine';
+import { calculate, C, formatSig, fromBase, getReactionModel, groupInventory, groupRegistry, isPredictive, newLine, newReactionSystem, REACTION_MODELS, withoutInventory, describeConstraint, type CalculationResult } from '../../engine';
 import { formulationJSON, formulationRows, recipeHTML, toCSV, toXLSX } from '../../io/export';
 import { staleLines, withCurrentRecords } from '../../storage/db';
 import { LibraryUpdate } from '../components/LibraryUpdate';
@@ -566,7 +566,7 @@ function Workspace({ f, tab }: { f: Formulation; tab: WorkspaceTab }) {
               ...f,
               lines: f.lines.map((l) => {
                 const lib = ids.includes(l.id) ? db.library.find((c) => c.id === l.libraryId) : undefined;
-                return lib ? { ...l, chemical: structuredClone(lib) } : l;
+                return lib ? { ...l, chemical: structuredClone(withoutInventory(lib)) } : l;
               }),
             });
             setUpdating(false);

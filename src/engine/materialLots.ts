@@ -8,6 +8,7 @@ export function newMaterialLot(source: Chemical, id: string, timestamp: string):
     kind: source.kind, category: source.category, supplier: source.supplier,
     formula: source.formula,
     mw: source.kind === 'small_molecule' ? source.mw : undefined,
+    sources: source.kind === 'small_molecule' && source.mw !== undefined && source.sources?.molarMass ? { molarMass: source.sources.molarMass } : undefined,
     volatile: source.volatile, vocExempt: source.vocExempt,
     groups: source.groups.map(g => ({
       group: g.group,

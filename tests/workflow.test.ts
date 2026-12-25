@@ -175,7 +175,9 @@ describe('Case 14 — save, reload, duplicate, version history and export', () =
 describe('Built-in library integrity', () => {
   it('every built-in chemical has a molar mass or Mn and valid groups', () => {
     for (const c of builtinLibrary()) {
-      if (c.category !== 'filler') expect(c.mw ?? c.mn).toBeGreaterThan(0);
+      // A commercial resin has no molar mass of its own: it is left empty and says so, never filled with a typical number.
+      if (c.kind !== 'small_molecule' && c.mw === undefined && c.mn === undefined) expect(c.category === 'filler' || /depends on the grade/.test(c.propertySource ?? ''), c.name).toBe(true);
+      else expect(c.mw ?? c.mn).toBeGreaterThan(0);
       expect(c.propertySource).toBeTruthy();
     }
   });

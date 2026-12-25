@@ -11,12 +11,14 @@ import type {
   Selector,
   ValueConstraint,
 } from './types';
+import { withoutInventory } from './valueSources';
 import { solveFormulation, type Diagnostic, type SolveResult } from './solver';
 import { evaluateMasses, type Evaluation } from './evaluate';
 import { analyzeReaction, formulationResults, groupLedger, type Ledger, type ReactionAnalysis, type ResultSection } from './analysis';
 
 export * from './types';
 export * from './units';
+export * from './valueSources';
 export { solveFormulation, type Diagnostic, type SolveResult } from './solver';
 export { evaluateMasses, groupInventory, type Evaluation } from './evaluate';
 export { describeConstraint, selectorLabel } from './describe';
@@ -112,7 +114,7 @@ export function defaultRoleFor(chem: Chemical): Role {
 export function newLine(chem: Chemical, role?: Role): FormulationLine {
   return {
     id: uid('ln'),
-    chemical: structuredClone(chem),
+    chemical: structuredClone(withoutInventory(chem)),
     libraryId: chem.id,
     role: role ?? defaultRoleFor(chem),
     stock: chem.defaultStock ? { ...chem.defaultStock } : undefined,

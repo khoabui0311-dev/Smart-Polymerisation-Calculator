@@ -60,8 +60,14 @@ export function emptyDatabase(): Database {
 // --- Validation (structural; tolerant of additional fields) ------------------------------
 const num = z.number().finite();
 const groupEntry = z.object({ group: z.string(), count: num.optional(), ew: num.optional() }).passthrough();
+const bottleSchema = z.object({ id: z.string(), label: z.string() }).passthrough();
+const sourceSchema = z.object({ kind: z.enum(['calculated', 'published', 'datasheet', 'typical', 'measured', 'entered']), ref: z.string().optional(), url: z.string().optional() }).passthrough();
 const chemicalSchema = z
-  .object({ id: z.string(), name: z.string(), kind: z.string(), category: z.string(), groups: z.array(groupEntry), revision: num })
+  .object({
+    id: z.string(), name: z.string(), kind: z.string(), category: z.string(), groups: z.array(groupEntry), revision: num,
+    bottles: z.array(bottleSchema).optional(),
+    sources: z.record(z.string(), sourceSchema).optional(),
+  })
   .passthrough();
 const lineSchema = z.object({ id: z.string(), chemical: chemicalSchema, role: z.string(), processingFate: z.enum(['removed','retained_liquid']).optional() }).passthrough();
 const constraintSchema = z.object({ id: z.string(), type: z.enum(['value', 'ratio']), value: num }).passthrough();
@@ -224,9 +230,16 @@ export function migrate(db: Database): Database {
   // schema 1 is current; future upgrades go here.
   // Ensure built-in records that are missing (new in this version) are added without touching user edits.
   const ids = new Set(db.library.map((c) => c.id));
-  const missing = builtinLibrary().filter((c) => !ids.has(c.id));
+  const shipped = builtinLibrary();
+  const missing = shipped.filter((c) => !ids.has(c.id));
+  // 2.3: a built-in record that was never edited and still has the shipped values gets their sources. No value changes.
+  const byId = new Map(shipped.map((c) => [c.id, c]));
+  const library = db.library.map((c) => {
+    const s = c.builtin && c.revision === 1 && !c.sources ? byId.get(c.id) : undefined;
+    return s && s.density === c.density && s.mw === c.mw && s.mn === c.mn && s.ahew === c.ahew ? { ...c, sources: s.sources } : c;
+  });
   // 1.3: series members get explicit variable/value and a shared seriesId (grouping no longer uses the label).
-  return { ...db, schemaVersion: SCHEMA_VERSION, library: [...db.library, ...missing], formulations: migrateSeriesFields(db.formulations) };
+  return { ...db, schemaVersion: SCHEMA_VERSION, library: [...library, ...missing], formulations: migrateSeriesFields(db.formulations) };
 }
 
 // --- Legacy prototype import (keys 'materials', 'calculations') -------------------------
