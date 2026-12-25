@@ -140,12 +140,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .recipe-grid-total > td:first-child { border-bottom-left-radius: 7px; }
 .recipe-grid-total > td:last-child { border-bottom-right-radius: 7px; }
 .recipe-grid-total input { font-weight: 650; color: #174e46; }
-.analysis-key-result {
-  border: 1px solid #e3ebe7;
-  background: #f7faf9;
-  padding: 12px 14px;
-  border-radius: 10px;
-}
 @media (max-width: 767px) {
   .recipe-header { position: static; }
   .recipe-title-row { gap: 8px; }
@@ -284,13 +278,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 
 
 /* Analysis v2: key chemistry first, details remain available without clutter. */
-.analysis-reaction-summary { padding:14px; border:1px solid #dfe5e9; border-radius:10px; background:#fff; }
-.gel-key-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-.gel-key-card { display:flex; flex-direction:column; gap:7px; padding:12px; min-width:0; border:1px solid #dfe5e9; border-radius:8px; background:#f8fafc; overflow-wrap:anywhere; }
-.analysis-detail { padding:12px 14px; border:1px solid #dfe5e9; border-radius:8px; background:#fff; }
-.analysis-detail > summary { font-size:14px; }
 .analysis-warning { background:#fff7e8; color:#783c16; border:1px solid #e8c89c; border-radius:8px; padding:10px 12px; }
-@media screen and (max-width:639px) { .analysis-reaction-summary { padding:10px; gap:14px; } .gel-key-card { padding:9px; } .gel-key-card strong { font-size:20px; } [data-composition-bars] [role="listitem"] > div { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:6px; } }
 
 
 /* 2.3 look: white header, one green, calm tables (approved design). */
@@ -321,17 +309,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .value-table thead th { font-size:13px; font-weight:600; color:#4c5b56; }
 .value-table tbody th { color:#4c5b56; width:36%; }
 .value-table tbody tr:last-child > * { border-bottom:0; }
-.analysis-primary-parameters { order:-1; }
-.analysis-group-balance { border-top:1px solid #e6eaef; padding-top:12px; }
-.gel-key-card { background:#fff; padding:16px; }
-.gel-key-card strong { font-size:30px; letter-spacing:-.03em; }
-.gel-flory strong,.gel-flory > span:first-child { color:#23568f; }
-.gel-carothers strong,.gel-carothers > span:first-child { color:#96521b; }
-.analysis-key-result { background:#fff; }
-@media screen and (max-width:639px) {
-  .gel-key-card { padding:10px; }
-  .gel-key-card strong { font-size:23px; }
-}
 
 
 /* Recipe header: the tabs always stay whole; at laptop widths the controls beside them get tighter before they wrap. */
@@ -419,4 +396,74 @@ button.recipe-set-by:hover { color:#174e46; text-decoration:underline; }
   .pick-row { grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; }
   .pick-row > svg { grid-column:2; grid-row:1; }
   .pick-stock:empty { display:none; }
+}
+
+/* Analysis: a strip of key numbers, then every result beside its calculation. */
+.calc-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); border:1px solid var(--color-line); border-radius:12px; background:#fff; overflow:hidden; }
+.calc-strip > div { padding:12px 16px; }
+.calc-strip dt { font-size:13px; color:#4c5b56; }
+.calc-strip dd { font-size:22px; font-weight:650; line-height:1.3; letter-spacing:-.02em; color:#142b30; }
+.calc-strip .calc-strip-sub { font-size:12.5px; font-weight:400; letter-spacing:0; color:#55655f; }
+.calc-columns { display:grid; gap:16px; align-items:start; }
+.calc-columns > div { display:flex; flex-direction:column; gap:16px; min-width:0; }
+.calc-columns > div:empty { display:none; }
+@media screen and (min-width:1100px) { .calc-columns { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.calc-card { border:1px solid var(--color-line); border-radius:12px; background:#fff; overflow:hidden; }
+.calc-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 16px; padding:13px 16px 9px; }
+.calc-head h3 { font-size:16px; font-weight:600; color:#142b30; }
+.calc-text { padding:0 16px 10px; font-size:14px; color:#3d4c48; }
+.calc-table { width:100%; min-width:540px; table-layout:fixed; border-collapse:separate; border-spacing:0; font-size:14px; }
+.calc-table th, .calc-table td { padding:7px 8px; text-align:left; vertical-align:top; font-weight:400; border-top:1px solid var(--color-line); }
+.calc-table th:first-child { padding-left:16px; }
+.calc-table td:last-child, .calc-table th:last-child { padding-right:16px; }
+.calc-table thead th { font-size:12.5px; font-weight:600; color:#4c5b56; background:#f8faf9; }
+.calc-table tbody th { color:#3d4c48; }
+.calc-table:not(.calc-numbers) thead th:nth-child(1) { width:29%; }
+.calc-table:not(.calc-numbers) thead th:nth-child(2) { width:19%; }
+.calc-table:not(.calc-numbers) thead th:nth-child(4) { width:118px; }
+.calc-numbers thead th:first-child { width:28%; }
+.calc-table sub { font-size:.75em; line-height:0; }
+.calc-table td.font-semibold { font-weight:600; white-space:nowrap; }
+.calc-table .tag { font-size:12px; padding:1px 7px; }
+.calc-numbers td, .calc-numbers thead th:not(:first-child) { text-align:right; }
+.calc-note { display:block; font-size:12.5px; line-height:1.35; color:#55655f; }
+.calc-inputs { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 16px; padding:12px 16px; border-top:1px solid var(--color-line); font-size:13px; color:#4c5b56; }
+.calc-inputs.calc-card { border-top:1px solid var(--color-line); }
+.calc-inputs > span { flex:1 1 200px; }
+.calc-inputs label { display:flex; flex-direction:column; gap:3px; }
+.calc-more > summary, .calc-fold > summary { cursor:pointer; padding:11px 16px; font-size:14px; font-weight:600; color:#174e46; }
+.calc-more { border-top:1px solid var(--color-line); }
+.calc-fold > summary { font-size:15px; color:#142b30; }
+.wt-bars { display:grid; gap:7px; font-size:14px; }
+.wt-bars > div { display:grid; grid-template-columns:minmax(4.5rem,8rem) minmax(0,1fr) 5.5rem; gap:10px; align-items:center; }
+.wt-bars > div > :first-child { overflow-wrap:anywhere; }
+
+/* Weigh: one material fills the screen; the record is beside it. */
+.segmented { display:flex; padding:3px; border:1px solid var(--color-line); border-radius:9px; background:#f3f6f5; }
+.segmented button { padding:5px 12px; border-radius:6px; font-size:13px; font-weight:500; color:#4c5b56; }
+.segmented button[aria-pressed="true"] { background:#fff; color:#142b30; font-weight:600; box-shadow:0 1px 3px #142b3020; }
+.weigh-one { display:grid; gap:20px; align-items:start; }
+@media screen and (min-width:900px) { .weigh-one { grid-template-columns:minmax(0,1fr) 340px; } }
+.weigh-focus { min-width:0; padding:22px 26px 26px; border:1px solid var(--color-line); border-radius:12px; }
+.weigh-focus h2 { margin-top:4px; font-size:32px; font-weight:650; line-height:1.2; letter-spacing:-.02em; color:#142b30; overflow-wrap:anywhere; }
+.weigh-numbers { display:flex; flex-wrap:wrap; align-items:flex-start; gap:18px 44px; margin-top:20px; }
+.weigh-target { font-size:52px; font-weight:700; line-height:1.15; letter-spacing:-.03em; color:#142b30; }
+.weigh-reading.field { width:230px; max-width:100%; height:70px; font-size:34px; font-weight:600; }
+.weigh-verdict { display:inline-block; margin-top:16px; padding:8px 14px; border-radius:9px; font-weight:600; }
+.weigh-bottle { display:flex; align-items:center; gap:10px; min-height:46px; padding:4px 15px; border:1px solid #b9c7c2; border-radius:9px; cursor:pointer; }
+.weigh-bottle:has(input:checked) { border-color:#174e46; box-shadow:inset 0 0 0 1px #174e46; background:#e7f1ee; }
+.weigh-go { min-height:48px; padding-left:20px; padding-right:20px; font-size:15px; }
+.weigh-list { border:1px solid var(--color-line); border-radius:12px; overflow:hidden; }
+.weigh-list h3 { padding:13px 16px; font-weight:600; border-bottom:1px solid var(--color-line); }
+.weigh-list li button { display:flex; align-items:center; gap:12px; width:100%; min-height:58px; padding:9px 16px; text-align:left; border-bottom:1px solid var(--color-line); }
+.weigh-list li button:hover { background:#f7faf9; }
+.weigh-list li button[aria-current] { background:#e7f1ee; }
+.weigh-list small { display:block; font-size:13px; color:#55655f; overflow-wrap:anywhere; }
+@media screen and (max-width:639px) {
+  .weigh-focus { padding:16px; }
+  .weigh-focus h2 { font-size:26px; }
+  .weigh-target { font-size:42px; }
+  .weigh-reading.field { width:100%; }
+  .weigh-numbers > div { width:100%; }
+  .weigh-go { flex:1 1 auto; justify-content:center; }
 }

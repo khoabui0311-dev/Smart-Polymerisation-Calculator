@@ -2,16 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Undo2, Redo2, Check, Layers, Save, Download, MoreHorizontal, Copy, Trash2, Printer, Scale, ChevronRight, CheckCircle2, AlertTriangle, XCircle, Info, Plus, X, FlaskConical, Microscope, History, Archive } from 'lucide-react';
 import { useStore, download, safeFileName, openPrint, type WorkspaceTab } from '../store';
 import type { Basis, Constraint, Formulation, FormulationLine, ReactionSystem } from '../../engine/types';
-import { calculate, C, formatSig, fromBase, getReactionModel, groupInventory, groupRegistry, isPredictive, newLine, newReactionSystem, REACTION_MODELS, toBase, withoutInventory, describeConstraint, type CalculationResult } from '../../engine';
+import { calculate, C, formatSig, fromBase, getReactionModel, groupRegistry, isPredictive, newLine, newReactionSystem, REACTION_MODELS, toBase, withoutInventory, describeConstraint, type CalculationResult } from '../../engine';
 import { formulationJSON, formulationRows, recipeHTML, toCSV, toXLSX } from '../../io/export';
 import { staleLines, withCurrentRecords } from '../../storage/db';
 import { LibraryUpdate } from '../components/LibraryUpdate';
 import { Empty, MenuItem, Modal, NumberField, Popover } from '../components/ui';
-import { ResultList } from '../components/Results';
 import { AdvancedConstraintEditor, LineSpecEditor } from '../components/ConstraintEditors';
 import { ChemicalEditor, blankChemical } from './Library';
-import { Details, GelTab, LedgerTab, ModelTab, HistoryTab } from '../components/BottomTabs';
-import { FormulationSettings, LineEditor } from '../components/WorkspaceParts';
+import { HistoryTab } from '../components/BottomTabs';
+import { LineEditor } from '../components/WorkspaceParts';
 import { FormulationTable } from '../components/FormulationTable';
 import { AddMaterial, withMaterials } from '../components/AddMaterial';
 import { batchNumbers, groupBalance, reactionNumbers, stagedReason } from '../keyNumbers';
@@ -21,7 +20,7 @@ import { TargetsSection } from '../components/Targets';
 import { BatchTargets, type BatchRequest } from '../components/BatchTargets';
 import { SeriesView } from '../components/SeriesView';
 import { WeighView } from '../components/WeighView';
-import { Interpretation } from '../components/Interpretation';
+import { AnalysisView } from '../components/Analysis';
 import { assumptions, checkedLineIds, friendlyStatus, inputChecks, lineName, suggestReactions, type Assumption, type FriendlyStatus, type StatusAction } from '../friendly';
 import type { SpecKind } from '../specs';
 
@@ -1089,46 +1088,6 @@ function StatusBox({ status, toCheck, onAction, onNext, children }: { status: Fr
   );
 }
 
-function KeyResults({ f, res }: { f: Formulation; res: CalculationResult }) {
-  const { db } = useStore();
-  const ev = res.evaluation!;
-  const unit = db.settings.massUnit === 'auto' ? 'g' : db.settings.massUnit;
-  const dec = unit === 'mg' ? Math.max(db.settings.massDecimals - 3, 1) : unit === 'kg' ? db.settings.massDecimals + 3 : db.settings.massDecimals;
-  const items: { label: string; value: string; sub?: string }[] = [];
-  items.push({ label: 'Total batch', value: `${fromBase(ev.totals.total, unit).toFixed(dec)} ${unit}`, sub: ev.totals.volume !== undefined && ev.totals.volumeComplete ? `≈ ${formatSig(ev.totals.volume, 4)} mL (additive volumes)` : undefined });
-  for (const r of f.reactions) {
-    const m = getReactionModel(r.config);
-    const t = ev.reactions[r.id];
-    if (m.mechanism === 'step' && t?.ratio !== undefined) {
-      const lim = t.limiting === 'balanced' ? 'balanced' : `${(t.limiting === 'A' ? m.sideA?.label : m.sideB?.label) ?? t.limiting} limiting`;
-      items.push({ label: `${t.ratioName ?? 'Ratio'}${f.reactions.length > 1 ? ` · ${r.name}` : ''}`, value: formatSig(t.ratio, 4), sub: lim });
-      const fn = res.reactions?.find(ra => ra.reactionId === r.id)?.sections.flatMap(s => s.items).find(x => x.key === 'fnAll');
-      if (fn?.value !== undefined && Number.isFinite(fn.value)) items.push({label: `Average functionality${f.reactions.length > 1 ? ` · ${r.name}` : ''}`, value: formatSig(fn.value,4), sub:'Molecule-number average · reactive species'});
-    }
-  }
-  if (ev.totals.solvent > 1e-12) items.push({ label: ev.totals.retainedLiquid > 0 ? 'Matrix precursor fraction' : 'Dry solids', value: `${((ev.totals.solids / ev.totals.total) * 100).toFixed(2)} wt%`, sub: `${ev.totals.solids.toFixed(dec)} g ${ev.totals.retainedLiquid > 0 ? 'matrix' : 'solids'}` });
-  if(ev.totals.retainedLiquid > 0 && Number.isFinite(ev.totals.retained) && ev.totals.retained > 0) items.push({label:'Designated liquid in final material',value:`${(100*ev.totals.retainedLiquid/ev.totals.retained).toFixed(2)} wt%`,sub:`${ev.totals.retainedLiquid.toFixed(dec)} g retained liquid`});
-  if (f.reactions.every((r) => r.config.modelId === 'none')) {
-    const reg = groupRegistry(db.customGroups);
-    const groups = [...new Set(f.lines.flatMap((l) => l.chemical.groups.map((g) => g.group)))];
-    for (const g of groups.slice(0, 4)) {
-      const v = groupInventory(f, ev, g);
-      if (v !== undefined && v > 0) items.push({ label: `${reg.get(g)?.name ?? g} groups`, value: `${formatSig(v * 1000, 4)} mmol`, sub: 'present (no reaction chosen)' });
-    }
-  }
-  return (
-    <div className="analysis-key-results grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3">
-      {items.map((it, i) => (
-        <div key={i} className="analysis-key-result">
-          <div className="text-sm font-medium text-slate-600">{it.label}</div>
-          <div className="num text-2xl font-semibold tracking-tight text-slate-900">{it.value}</div>
-          {it.sub && <div className="text-xs text-slate-500">{it.sub}</div>}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function Assumptions({ items, f, onEdit }: { items: { text: string; lineIds: string[]; warn?: boolean }[]; f: Formulation; onEdit: (lineId: string) => void }) {
   const [open, setOpen] = useState(false);
   return (
@@ -1161,231 +1120,6 @@ function Assumptions({ items, f, onEdit }: { items: { text: string; lineIds: str
             </li>
           ))}
         </ul>
-      )}
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------------------------------
-
-function ASection({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
-  return (
-    <details className="analysis-detail">
-      <summary className="cursor-pointer font-semibold text-slate-900">{title}</summary>
-      {note && <p className="mt-2 text-xs text-slate-600">{note}</p>}
-      <div className="mt-3">{children}</div>
-    </details>
-  );
-}
-
-function AnalysisView({
-  f,
-  res,
-  apply,
-  sig,
-  assum,
-  onEdit,
-}: {
-  f: Formulation;
-  res: CalculationResult;
-  apply: (f: Formulation) => void;
-  sig: number;
-  assum: { text: string; lineIds: string[]; warn?: boolean }[];
-  onEdit: (lineId: string) => void;
-}) {
-  const { db } = useStore();
-  const setR = (id: string, p: Partial<ReactionSystem>) => apply({ ...f, reactions: f.reactions.map((r) => (r.id === id ? { ...r, ...p } : r)) });
-  if (!res.evaluation)
-    return (
-      <div className="msg msg-warn mt-4" role="status">
-        <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-        No analysis is shown while the recipe is not solved — results would not correspond to a real formulation. Complete the recipe in the Recipe tab.
-      </div>
-    );
-  const reg = groupRegistry(db.customGroups);
-  const hasRx = f.reactions.some((r) => r.config.modelId !== 'none');
-  const mb = res.evaluation.massBalance;
-  return (
-    <div className="space-y-4 pt-4" data-analysis>
-      <section aria-labelledby="interpretation-heading">
-        <h2 id="interpretation-heading" className="text-xl font-semibold tracking-tight text-slate-900">Key formulation parameters</h2>
-        <p className="mb-3 mt-1 text-sm text-slate-600">Calculated from your formulation. Ideal-model results are not experimental measurements.</p>
-        <div className="mb-4">
-          <Interpretation f={f} res={res} onReactionChange={setR} />
-        </div>
-        <KeyResults f={f} res={res} />
-        {((res.reactions ?? []).some(ra => ra.warnings.length > 0) || assum.some(a => a.warn)) && (
-          <details className="analysis-warning mt-3" open>
-            <summary className="cursor-pointer font-medium">Review model limitations</summary>
-            {(res.reactions ?? []).flatMap(ra => ra.warnings.map((w, i) => <p key={ra.reactionId + i} className="mt-1 text-sm">{ra.name}: {w}</p>))}
-            {assum.filter(a => a.warn).map((a,i) => <p key={i} className="mt-1 text-sm">{a.text}</p>)}
-          </details>
-        )}
-
-        <details className="mt-3 text-xs text-slate-600">
-          <summary className="cursor-pointer font-medium">How to read these results</summary>
-          <p className="mt-2"><span className="text-indigo-700">Model</span> = idealised theoretical prediction under stated assumptions · <span className="text-amber-800">empirical</span> = uses your empirical parameters · <span className="text-rose-700">needs experiment</span> = cannot be predicted from the formulation. Unmarked values are arithmetic from the supplied recipe. A balanced recipe does not guarantee experimental success or safety.</p>
-        </details>
-      </section>
-      {(res.reactions ?? []).some(ra => ra.gelCurve?.some(p => p.pc !== null)) && <ASection title="Gel conversion versus stoichiometry" note="Flory–Stockmayer ideal curve; the marker indicates the current recipe."><GelTab res={res}/></ASection>}
-      {hasRx && (
-        <ASection title="Functional-group ledger" note="Ideal line-resolved staged inventory at the stated or complete limiting conversion. Intact chemical groups are withheld when selectivity is unknown; generated-group reuse is not modeled.">
-          <LedgerTab res={res} reg={reg} />
-        </ASection>
-      )}
-      <ASection title="Composition and mass balance">
-        {res.composition && res.composition.length > 0 && <ResultList sections={res.composition} sig={sig} />}
-        <p className="mt-2 text-sm text-slate-600">
-          Mass balance: Σ materials = {mb.sumLines.toFixed(6)} g; matrix + removed solvent + designated retained liquid = {mb.accountedMass.toFixed(6)} g ({mb.ok ? 'closed' : 'NOT closed'}).
-        </p>
-      </ASection>
-      {hasRx && (
-        <ASection title="Network and polymerization predictions" note="Ideal-model predictions: they assume equal reactivity, no side reactions and no intramolecular cyclization unless stated.">
-          <div className="space-y-8">
-      {res.reactions?.map((ra) => {
-        const r = f.reactions.find((x) => x.id === ra.reactionId)!;
-        const m = ra.model;
-        if (m.mechanism === 'none') return null;
-        return (
-          <div key={ra.reactionId}>
-            <div className="mb-3 flex flex-wrap items-baseline gap-x-3">
-              <h3 className="text-base font-semibold text-slate-900">{m.name}</h3>
-              <span className="text-xs text-slate-500">model status: {m.status}</span>
-            </div>
-            {isPredictive(m) && (!['step','self'].includes(m.mechanism) || m.byproduct) && (
-              <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-slate-600">
-                {!['step','self'].includes(m.mechanism) && <>
-                <span>Evaluate at a stated conversion</span>
-                <NumberField className="field w-24" value={r.conversion} onCommit={(v) => setR(r.id, { conversion: v })} placeholder="none" ariaLabel="Stated conversion" />
-                <span className="text-xs text-slate-500">(0–1; without it, limits at complete conversion are shown)</span>
-                </>}
-                {m.byproduct && (
-                  <>
-                    <span>· extent for retained mass</span>
-                    <NumberField className="field w-24" value={r.byproductExtent} onCommit={(v) => setR(r.id, { byproductExtent: v })} placeholder="none" ariaLabel="Byproduct extent" />
-                  </>
-                )}
-              </div>
-            )}
-            {ra.warnings.length > 0 && (
-              <ul className="mb-4 space-y-1">
-                {ra.warnings.map((w, i) => (
-                  <li key={i} className="flex gap-2 text-sm text-amber-800">
-                    <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-                    {w}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <ResultList sections={ra.sections} sig={sig} />
-          </div>
-        );
-      })}
-          </div>
-        </ASection>
-      )}
-      <ASection title="Model assumptions">
-        {assum.length ? (
-          <ul className="space-y-1.5 text-sm text-slate-700">
-            {assum.map((a, i) => (
-              <li key={i} className={`flex gap-2 ${a.warn ? 'text-amber-800' : ''}`}>
-                {a.warn ? <AlertTriangle size={15} className="mt-0.5 shrink-0" /> : <Info size={15} className="mt-0.5 shrink-0 text-slate-400" />}
-                <span>
-                  {a.text}
-                  {a.lineIds.map((id) => (
-                    <button key={id} className="ml-1.5 rounded border border-slate-200 px-1.5 text-xs text-teal-800 hover:bg-slate-50" onClick={() => onEdit(id)}>
-                      edit {lineName(f, id)}
-                    </button>
-                  ))}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-slate-500">No special assumptions beyond those stated with each result.</p>
-        )}
-      </ASection>
-      <details className="border-t border-slate-200 pt-4">
-        <summary className="cursor-pointer text-base font-semibold text-slate-900">Calculation traceability</summary>
-        <p className="mb-3 mt-1 text-xs text-slate-500">Properties used, equations solved, solver diagnostics, models and references.</p>
-        <Traceability f={f} res={res} />
-      </details>
-      <details className="border-t border-slate-200 pt-4">
-        <summary className="cursor-pointer text-base font-semibold text-slate-900">Analysis settings</summary>
-        <div className="mt-3">
-          <FormulationSettings f={f} set={(p) => apply({ ...f, ...p })} />
-        </div>
-      </details>
-    </div>
-  );
-}
-
-function Traceability({ f, res }: { f: Formulation; res: CalculationResult }) {
-  const { db, navigate } = useStore();
-  const [tab, setTab] = useState<'props' | 'ledger' | 'eq' | 'models'>('props');
-  const reg = groupRegistry(db.customGroups);
-  const d = res.solve.degreesOfFreedom;
-  return (
-    <div>
-      <div className="mb-4 flex flex-wrap items-center gap-1 text-sm">
-      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Calculation details">
-        {(
-          [
-            ['props', 'Properties used'],
-            ['ledger', 'Functional-group ledger'],
-            ['eq', 'Equations & solver'],
-            ['models', 'Models & references'],
-          ] as const
-        ).map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={`rounded-md px-3 py-1.5 ${tab === id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`} onClick={() => setTab(id)}>
-            {label}
-          </button>
-        ))}
-      </div>
-      <button className="ml-auto text-sm text-teal-800 hover:underline" onClick={() => navigate({ page: 'methods' })}>
-          Scientific methods →
-        </button>
-        
-      </div>
-      {tab === 'props' && <Details f={f} res={res} />}
-      {tab === 'ledger' && <LedgerTab res={res} reg={reg} />}
-      {tab === 'models' && <ModelTab res={res} f={f} />}
-      {tab === 'eq' && (
-        <div className="space-y-4 text-sm">
-          <div>
-            <h3 className="mb-1 font-semibold">Equations solved (one per entry or target)</h3>
-            <ol className="list-decimal space-y-0.5 pl-5 text-slate-700">
-              {f.constraints.map((c) => (
-                <li key={c.id}>{describeConstraint(c, f)}</li>
-              ))}
-            </ol>
-            <p className="mt-2 text-slate-500">
-              Unknowns (dispensed masses): {d.unknowns} · equations: {d.constraints} · independent: {d.independent} · degrees of freedom left: {d.unknowns - d.independent} · solver status: {res.solve.status}
-            </p>
-          </div>
-          <div>
-            <h3 className="mb-1 font-semibold">Solver messages</h3>
-            {res.diagnostics.length === 0 ? (
-              <p className="text-slate-500">None.</p>
-            ) : (
-              <ul className="space-y-1">
-                {res.diagnostics.map((x, i) => (
-                  <li key={i} className="text-slate-700">
-                    <span className="mr-2 font-mono text-xs text-slate-500">
-                      {x.severity}/{x.code}
-                    </span>
-                    {x.message}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          {res.evaluation && (
-            <p className="text-slate-500">
-              Mass balance: Σ lines = {res.evaluation.massBalance.sumLines.toFixed(9)} g; matrix + removed solvent + designated retained liquid = {res.evaluation.massBalance.accountedMass.toFixed(9)} g ({res.evaluation.massBalance.ok ? 'closed' : 'NOT closed'}).
-            </p>
-          )}
-        </div>
       )}
     </div>
   );

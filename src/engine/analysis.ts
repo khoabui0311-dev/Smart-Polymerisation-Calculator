@@ -299,8 +299,8 @@ function analyzeStep(f: Formulation, ev: Evaluation, r: ReactionSystem, model: R
     const beforeGel=nonbranching||pLim===0||!!fsResult&&(!fsResult.reachable||pLim<fsResult.pLim-1e-12);
     items.push(theo(`${tag}pA`, `p_${labA}`, pA, '', 'Group balance', 'p_A·eq_A = p_B·eq_B'));
     items.push(theo(`${tag}pB`, `p_${labB}`, pB, '', 'Group balance'));
-    items.push(theo(`${tag}resA`, `Residual ${labA} groups`, mmolPerG(eqA * (1 - pA), reactingMass), 'mmol/g', 'Ideal, no side reactions'));
-    items.push(theo(`${tag}resB`, `Residual ${labB} groups`, mmolPerG(eqB * (1 - pB), reactingMass), 'mmol/g', 'Ideal, no side reactions'));
+    items.push(theo(`${tag}resA`, `Residual ${labA} groups`, mmolPerG(cancelNoise(eqA - eqA * pA, eqA), reactingMass), 'mmol/g', 'Ideal, no side reactions'));
+    items.push(theo(`${tag}resB`, `Residual ${labB} groups`, mmolPerG(cancelNoise(eqB - eqB * pB, eqB), reactingMass), 'mmol/g', 'Ideal, no side reactions'));
     items.push(theo(`${tag}bonds`, 'Bonds formed', mmolPerG(bonds, reactingMass), 'mmol/g', 'Ideal'));
     for (const pg of model.produces ?? []) {
       const reg = groupRegistry().get(pg.group);

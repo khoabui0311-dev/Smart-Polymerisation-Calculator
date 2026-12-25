@@ -11,10 +11,11 @@ import { AlertTriangle, CheckCircle2, Circle, Lock, Plus, RotateCcw, XCircle } f
 import type { ActualLineEntry, ActualRecord, Formulation } from '../../engine/types';
 import { analyzeMasses, calculate, formatSig, fromBase, localDate, nowIso, toBase, uid, type CalculationResult } from '../../engine';
 import { actualMasses, formulationWithActualStocks, recipeChangedSince, recipeSnapshot, recordBasis, removedMaterials, targetsNotFrozen, updateActualRecord, weighingSummary } from '../../engine/series';
+import { pastUseBy, usableBottles } from '../../engine/valueSources';
 import { useStore } from '../store';
 import { canon } from '../chemicalDiff';
 import { inputChecks } from '../friendly';
-import { loadUnsaved, removedEntries, shownUnsaved, storable, storeUnsaved, toleranceProblem, withUnsaved } from '../readings';
+import { loadUnsaved, removedEntries, shownUnsaved, storable, storeUnsaved, toleranceProblem, withUnsaved, parseReading } from '../readings';
 import { ActualTab } from './BottomTabs';
 import { ReadingInput } from './ReadingInput';
 import { TextField } from './ui';
@@ -27,6 +28,17 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
   const unit: 'mg' | 'g' | 'kg' = db.settings.massUnit === 'auto' ? 'g' : db.settings.massUnit;
   const dec = unit === 'mg' ? Math.max(db.settings.massDecimals - 3, 1) : unit === 'kg' ? db.settings.massDecimals + 3 : db.settings.massDecimals;
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  // One material at a time, or the whole record as a table. Both write the same entries.
+  const [single, setSingle] = useState(() => { try { return sessionStorage.getItem('polylab.weigh.view') !== 'table'; } catch { return true; } });
+  const showSingle = (on: boolean) => {
+    setSingle(on);
+    try { sessionStorage.setItem('polylab.weigh.view', on ? 'single' : 'table'); } catch { /* only a preference */ }
+  };
+  const [chosen, setChosen] = useState(0);
+  const startedHere = useRef(false);
+  const [typing, setTyping] = useState<string>();
+  const [otherLot, setOtherLot] = useState<string>(); // line for which "Other lot" was picked, before a lot is typed
+  const focusNext = useRef(false);
   const details = useRef<HTMLDetailsElement>(null);
   const toleranceInput = useRef<HTMLInputElement>(null);
   const [unsavedAll, setUnsavedAll] = useState(loadUnsaved);
@@ -43,7 +55,8 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
   // Targets: the record's recipe snapshot, or the current recipe for a new record.
   const basisF = useMemo(() => (rec ? recordBasis(f, rec) : f), [f, rec]);
   const basisRes = useMemo(() => (basisF === f ? res : calculate(basisF)), [basisF, f, res]);
-  const theo = basisRes.solve.masses;
+  const ready = !!basisRes.solve.masses && basisRes.solve.status === 'solved';
+  const theo = (ready && basisRes.solve.masses) || basisF.lines.map(() => 0);
   // Loading a saved workspace can change the order of stored keys, and a target can be shown in another unit; neither is an edit of the recipe.
   const changed = useMemo(() => {
     const now = (x: Pick<Formulation, 'lines' | 'constraints' | 'reactions'>) => canon([x.lines, x.constraints.map((c) => ({ ...c, displayUnit: undefined })), x.reactions]);
@@ -61,15 +74,12 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
     if (!final && !window.matchMedia('(max-width: 639px)').matches) inputs.current.find((el) => el && !el.value)?.focus();
     setReview(false);
     setNote(rec?.deviationNote ?? '');
+    // A record that starts with the first reading keeps the material that is being weighed.
+    if (!startedHere.current) setChosen(nextIdx < 0 ? 0 : nextIdx);
+    startedHere.current = false;
+    setTyping(undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recId]);
-
-  if (!theo || basisRes.solve.status !== 'solved')
-    return (
-      <div className="msg msg-info mt-4" role="status">
-        The recipe is not complete yet, so there is nothing to weigh. Finish it in the Recipe tab (every amount must be determined).
-      </div>
-    );
 
   const newRecord = (): ActualRecord => {
     const n = f.actuals.length + 1;
@@ -89,8 +99,9 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
     return r;
   };
   const setRecord = (id: string, p: Partial<ActualRecord>) => save({ ...f, actuals: updateActualRecord(f.actuals, id, p) });
-  const setEntry = (lineId: string, change: Pick<ActualLineEntry, 'mass' | 'lot'>) => {
+  const setEntry = (lineId: string, change: Pick<ActualLineEntry, 'mass' | 'lot' | 'bottle'>) => {
     if (final) return;
+    if (!rec) startedHere.current = true;
     const r = rec ?? newRecord();
     const base = rec ? f : { ...f, actuals: [...f.actuals, r] };
     const entries = basisF.lines.map((l) => {
@@ -100,7 +111,7 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
     save({ ...base, actuals: updateActualRecord(base.actuals, r.id, { entries: [...entries, ...removedEntries(r.entries, basisF.lines)] }) });
   };
 
-  const am = rec ? actualMasses(basisF, rec, theo) : undefined;
+  const am = rec && ready ? actualMasses(basisF, rec, theo) : undefined;
   const actual = basisF.lines.map((_, i) => am?.deviations[i]?.actual);
   const sum = weighingSummary(theo, actual, tol);
   // The next material to weigh: first one without an actual amount (bench focus).
@@ -112,6 +123,24 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
     inputs.current[nextIdx]?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const cur = Math.min(chosen, basisF.lines.length - 1);
+  useEffect(() => {
+    setTyping(undefined);
+    if (!focusNext.current) return;
+    focusNext.current = false;
+    inputs.current[cur]?.focus();
+  }, [cur]);
+  const goTo = (i: number) => {
+    focusNext.current = !final;
+    setChosen(i);
+    if (i === cur) inputs.current[i]?.focus();
+  };
+  if (!ready || !basisF.lines.length)
+    return (
+      <div className="msg msg-info mt-4" role="status">
+        The recipe is not complete yet, so there is nothing to weigh. Finish it in the Recipe tab (every amount must be determined).
+      </div>
+    );
   const actualAnalysis = sum.complete && rec && am && !am.missing.length ? analyzeMasses(formulationWithActualStocks(basisF, rec), am.masses) : undefined;
   const totalActual = actual.reduce<number>((s, a) => s + (a ?? 0), 0);
   const totalTarget = theo.reduce((s, m) => s + m, 0);
@@ -223,6 +252,10 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
             {pending.filter(Boolean).length + +tolerancePending} not saved
           </div>
         )}
+        <div className="segmented" role="group" aria-label="Weighing layout">
+          <button aria-pressed={single} onClick={() => showSingle(true)}>One at a time</button>
+          <button aria-pressed={!single} onClick={() => showSingle(false)}>Whole table</button>
+        </div>
         {final && (
           <span className="flex items-center gap-1 text-sm font-medium text-slate-700">
             <Lock size={14} /> Finalized {rec?.finalizedAt?.slice(0, 10)}
@@ -230,7 +263,119 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
         )}
       </div>
 
-      <div className="weigh-table-wrap relative overflow-x-auto">
+      {single && basisF.lines.length > 0 && (() => {
+        const l = basisF.lines[cur];
+        const c = l.chemical;
+        const entry = rec?.entries.find((x) => x.lineId === l.id);
+        const target = theo[cur];
+        const show = (g: number) => fromBase(g, unit).toFixed(dec);
+        const a = actual[cur];
+        const draft = typing === undefined ? undefined : parseReading(typing);
+        const reading = draft ? (draft.ok && draft.value !== undefined ? toBase(draft.value, unit) : undefined) : a;
+        const verdict = reading === undefined || pending[cur] ? undefined : weighingSummary([target], [reading], tol).outOfTolerance.length === 0;
+        const off = reading === undefined ? 0 : reading - target;
+        const lib = db.library.find((x) => x.id === l.libraryId);
+        const lot = c.lot ?? lib?.lot;
+        const today = localDate();
+        const bottles = lib ? usableBottles(lib) : [];
+        const choices = bottles.length ? bottles.map((b) => ({ key: b.id, lot, bottle: b.label as string | undefined, text: `${lot ? `Lot ${lot}, ` : ''}${b.label}`, late: pastUseBy(b, today) ? b.useBy : undefined })) : lot ? [{ key: 'lot', lot, bottle: undefined as string | undefined, text: `Lot ${lot}`, late: undefined }] : [];
+        const picked = choices.find((x) => entry?.lot === x.lot && entry?.bottle === x.bottle && (x.lot || x.bottle));
+        const other = !choices.length || otherLot === l.id || (!!entry?.lot && !picked);
+        const last = cur === basisF.lines.length - 1;
+        return (
+          <div className="weigh-one" data-weigh-one>
+            <div className="weigh-focus">
+              <p className="text-[15px] text-slate-600">Material {cur + 1} of {basisF.lines.length}{rec ? `. Record ${rec.sampleId}` : ''}, tolerance ±{tol} %</p>
+              <h2>{c.abbreviation || c.name}</h2>
+              {c.abbreviation && <p className="text-slate-600">{c.name}</p>}
+              <div className="weigh-numbers">
+                <div>
+                  <div className="text-sm text-slate-600">Weigh</div>
+                  <div className="weigh-target num" data-weigh-target>{show(target)} {unit}</div>
+                  <div className="num text-sm text-slate-600">{show(target * (1 - tol / 100))} to {show(target * (1 + tol / 100))} {unit} is within tolerance</div>
+                </div>
+                <div>
+                  <div className="mb-1 text-sm text-slate-600">Balance reads ({unit})</div>
+                  <ReadingInput
+                    ref={(el) => {
+                      inputs.current[cur] = el;
+                    }}
+                    key={l.id}
+                    className="weigh-reading field num"
+                    readOnly={final}
+                    ariaLabel={`Actual mass of ${c.name} in ${unit}`}
+                    unit={unit}
+                    value={a !== undefined ? fromBase(a, unit) : undefined}
+                    problemWith={(v) => storable(v, (x) => toBase(x, unit))}
+                    unsaved={unsaved[`table:${l.id}`]}
+                    onUnsaved={(t) => setUnsaved(`table:${l.id}`, t)}
+                    onText={setTyping}
+                    onCommit={(v) => setEntry(l.id, { mass: v === undefined ? undefined : toBase(v, unit) })}
+                    onNext={last ? undefined : () => goTo(cur + 1)}
+                  />
+                </div>
+              </div>
+              <p className={`weigh-verdict ${pending[cur] ? 'tag-warn' : verdict === undefined ? 'tag-none' : verdict ? 'tag-ok' : 'tag-warn'}`} role="status" data-weigh-verdict>
+                {pending[cur] ? 'This reading is not saved' : verdict === undefined ? 'Waiting for a reading' : `${verdict ? 'Within tolerance' : 'Outside tolerance'}, ${off >= 0 ? '+' : ''}${fromBase(off, unit).toFixed(dec)} ${unit}${target > 0 && Number.isFinite(off) ? ` (${off >= 0 ? '+' : ''}${((100 * off) / target).toFixed(2)} %)` : ''}`}
+              </p>
+              <fieldset disabled={final} className="mt-5 min-w-0" data-bottle-choice>
+                <legend className="mb-2 text-sm text-slate-600">Bottle in your hand{picked || entry?.lot ? '' : ' (not recorded yet)'}</legend>
+                <div className="flex flex-wrap items-start gap-2.5">
+                  {choices.map((x, i) => (
+                    <label key={x.key} className="weigh-bottle">
+                      <input type="radio" name={`bottle-${l.id}`} checked={picked === x && otherLot !== l.id} onChange={() => { setOtherLot(undefined); setEntry(l.id, { lot: x.lot, bottle: x.bottle }); }} />
+                      <span>{x.text}{i === 0 && c.lot ? ' (planned)' : ''}{x.late && <small className="block text-[#7a4a0c]">Past its use-by date, {x.late}</small>}</span>
+                    </label>
+                  ))}
+                  {choices.length > 0 && (
+                    <label className="weigh-bottle">
+                      <input type="radio" name={`bottle-${l.id}`} checked={other} onChange={() => setOtherLot(l.id)} /> Other lot
+                    </label>
+                  )}
+                  {other && (
+                    <label className="flex min-h-11 items-center gap-2 text-sm text-slate-600">
+                      Lot used
+                      <TextField className="field w-40" ariaLabel={`Lot used of ${c.name}`} placeholder="not recorded" value={picked ? undefined : entry?.lot} onCommit={(v) => { setEntry(l.id, { lot: v.trim() || undefined, bottle: undefined }); setOtherLot(undefined); }} />
+                    </label>
+                  )}
+                </div>
+                {entry?.lot && c.lot && entry.lot !== c.lot && <p className="mt-2 text-sm text-amber-900">Not the planned lot: purity and other values are still those of lot {c.lot}.</p>}
+              </fieldset>
+              <div className="mt-6 flex flex-wrap gap-3">
+                {!final && <button type="button" className="btn-primary weigh-go" onClick={() => { if (unsavedRef.current[recKey]?.[`table:${l.id}`] === undefined) (last ? inputs.current[cur]?.blur() : goTo(cur + 1)); }}>{last ? 'Save' : `Save and go to ${lineName(cur + 1)}`}</button>}
+                {final && !last && <button type="button" className="btn weigh-go" onClick={() => goTo(cur + 1)}>Next: {lineName(cur + 1)}</button>}
+                {cur > 0 && <button type="button" className="btn weigh-go" onClick={() => goTo(cur - 1)}>Back to {lineName(cur - 1)}</button>}
+              </div>
+            </div>
+            <div className="weigh-list" data-weigh-list>
+              <h3>This record</h3>
+              <ul>
+                {basisF.lines.map((x, i) => {
+                  const e = rec?.entries.find((y) => y.lineId === x.id);
+                  const done = actual[i];
+                  const state = pending[i] ? ['Not saved', 'warn'] : done === undefined ? (i === cur ? ['Now', 'info'] : ['To do', 'none']) : sum.outOfTolerance.includes(i) ? ['Outside', 'warn'] : ['Within', 'ok'];
+                  return (
+                    <li key={x.id}>
+                      <button type="button" aria-current={i === cur ? 'step' : undefined} onClick={() => goTo(i)} data-weigh-step>
+                        <span className="min-w-0 flex-1">
+                          <b>{lineName(i)}</b>
+                          <small>{e?.lot || e?.bottle ? [e.lot && `Lot ${e.lot}`, e.bottle].filter(Boolean).join(', ') : `Target ${show(theo[i])} ${unit}`}</small>
+                        </span>
+                        <span className="num font-semibold">{done === undefined ? '' : `${show(done)} ${unit}`}</span>
+                        <span className={`tag tag-${state[1]}`}>{state[0]}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="num flex justify-between gap-3 px-4 py-3 text-sm"><span>Total weighed</span><b>{fixed(fromBase(totalActual, unit), dec)} of {fromBase(totalTarget, unit).toFixed(dec)} {unit}</b></p>
+              {rec && <div className="px-4 pb-4"><button type="button" className="btn w-full justify-center" onClick={() => { openDetails('summary'); details.current?.scrollIntoView({ block: 'start' }); }}>Record details</button></div>}
+            </div>
+          </div>
+        );
+      })()}
+
+      {!single && <div className="weigh-table-wrap relative overflow-x-auto">
         <table className="weigh-table w-full text-[16px]">
           <thead className="text-left text-xs font-medium text-slate-500">
             <tr>
@@ -254,6 +399,7 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
               const notSaved = pending[i];
               const c = l.chemical;
               const lotUsed = rec?.entries.find((x) => x.lineId === l.id)?.lot;
+              const bottleUsed = rec?.entries.find((x) => x.lineId === l.id)?.bottle;
               return (
                 <tr key={l.id} className={`border-t border-slate-100 transition-colors ${isNext ? 'bg-teal-50/70 shadow-[inset_3px_0_0_var(--color-primary)]' : ''}`} data-next={isNext ? '1' : undefined} aria-current={isNext ? 'step' : undefined}>
                   <td className="weigh-cell-status py-1.5">
@@ -270,22 +416,22 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
                         Planned: {c.lot ? `lot ${c.lot}` : 'lot unknown'} · {c.supplier || 'supplier unknown'}
                       </div>
                     )}
-                    {(isNext || lotUsed) && (
+                    {(isNext || lotUsed || bottleUsed) && (
                       <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600" data-actual-lot>
                         {isNext ? (
                           <>
                             <label className="flex items-center gap-1">
                               Lot used
-                              <TextField className="field-sm w-32" ariaLabel={`Lot used of ${c.name}`} placeholder="not recorded" value={lotUsed} onCommit={(v) => setEntry(l.id, { lot: v.trim() || undefined })} />
+                              <TextField className="field-sm w-32" ariaLabel={`Lot used of ${c.name}`} placeholder="not recorded" value={lotUsed} onCommit={(v) => setEntry(l.id, { lot: v.trim() || undefined, bottle: undefined })} />
                             </label>
                             {c.lot && !lotUsed && (
-                              <button type="button" className="text-teal-800 underline" onClick={() => setEntry(l.id, { lot: c.lot })}>
+                              <button type="button" className="text-teal-800 underline" onClick={() => setEntry(l.id, { lot: c.lot, bottle: undefined })}>
                                 Same as planned
                               </button>
                             )}
                           </>
                         ) : (
-                          <span className="break-all">Lot used: {lotUsed}</span>
+                          <span className="break-all">Lot used: {[lotUsed, bottleUsed].filter(Boolean).join(', ')}</span>
                         )}
                         {lotUsed && c.lot && lotUsed !== c.lot && <span className="text-amber-900">Not the planned lot: purity and other values are still those of lot {c.lot}.</span>}
                       </div>
@@ -329,7 +475,7 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
             </tr>
           </tfoot>
         </table>
-      </div>
+      </div>}
 
       {removed.length > 0 && (
         <p className="text-sm text-slate-600" data-removed-readings>
@@ -365,7 +511,7 @@ export function WeighView({ f, res, save, onReviewInput }: { f: Formulation; res
             className="btn"
             onClick={() => {
               const i = basisF.lines.findIndex((l) => unsaved[`table:${l.id}`] !== undefined);
-              if (i >= 0) inputs.current[i]?.focus();
+              if (i >= 0) single ? goTo(i) : inputs.current[i]?.focus();
               else if (!pending.some(Boolean)) toleranceInput.current?.focus();
               else openDetails('[aria-invalid="true"]');
             }}

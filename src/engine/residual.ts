@@ -41,7 +41,7 @@ export function residualSummary(ra: ReactionAnalysis, r: ReactionSystem, ev: Eva
   const bonds=Math.min(a,b,reactedA,reactedB);
   const mass=ev.lines.filter(l=>((l.eq[r.id]?.A??0)>0 || (l.eq[r.id]?.B??0)>0)).reduce((sum,l)=>sum+l.activeMass,0);
   const row=(side:'A'|'B',label:string,initial:number):ResidualPopulation=>{
-    const remaining=Math.max(0,initial-bonds);
+    const remaining=initial-bonds>1e-12*initial?initial-bonds:0; // the rest is floating-point noise
     return {side,label,initialMolSites:initial,consumedMolSites:bonds,remainingMolSites:remaining,conversion:bonds/initial,
       remainingMolPerGram:mass>0?remaining/mass:undefined};
   };

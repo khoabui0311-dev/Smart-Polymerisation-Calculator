@@ -2,9 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Plus, Trash2, Printer, RotateCcw } from 'lucide-react';
 import type { CalculationResult } from '../../engine';
-import { analyzeMasses, calculate, describeConstraint, formatSig } from '../../engine';
-import { BASIS_LABEL as BASIS_LABEL_UI } from '../../engine/solver';
-import type { ActualRecord, Formulation, Basis } from '../../engine/types';
+import { analyzeMasses, calculate, formatSig } from '../../engine';
+import type { ActualRecord, Formulation } from '../../engine/types';
 import { actualMasses, formulationWithActualStocks, recordBasis, removedMaterials, updateActualRecord } from '../../engine/series';
 import { restoreRevision } from '../../storage/db';
 import { recipeHTML } from '../../io/export';
@@ -16,80 +15,11 @@ import { ResultList } from './Results';
 import type { groupRegistry } from '../../engine';
 import { openPrint } from '../store';
 
-type Tab = 'details' | 'ledger' | 'model' | 'gel' | 'actual' | 'history';
-
-export function BottomTabs({
-  f,
-  res,
-  set,
-  commit,
-  reg,
-}: {
-  f: Formulation;
-  res: CalculationResult;
-  set: (p: Partial<Formulation>) => void;
-  commit: (f: Formulation, note?: string) => void;
-  reg: ReturnType<typeof groupRegistry>;
-}) {
-  const [tab, setTab] = useState<Tab>('details');
-  const tabs: [Tab, string][] = [
-    ['details', 'Calculation details'],
-    ['ledger', 'Functional groups'],
-    ['model', 'Models & assumptions'],
-    ['gel', 'Gel-point chart'],
-    ['actual', `Lab records (${f.actuals.length})`],
-    ['history', `History (${f.history.length})`],
-  ];
-  return (
-    <div className="card">
-      <div className="flex flex-wrap gap-1 border-b border-slate-200 px-2 pt-2" role="tablist">
-        {tabs.map(([id, label]) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            className={`rounded-t-md px-3 py-1.5 text-sm ${tab === id ? 'border border-b-white border-slate-200 bg-white font-semibold text-teal-800 -mb-px' : 'text-slate-600 hover:text-slate-900'}`}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="p-3">
-        {tab === 'details' && <Details f={f} res={res} />}
-        {tab === 'ledger' && <LedgerTab res={res} reg={reg} />}
-        {tab === 'model' && <ModelTab res={res} f={f} />}
-        {tab === 'gel' && <GelTab res={res} />}
-        {tab === 'actual' && <ActualTab f={f} res={res} set={set} />}
-        {tab === 'history' && <HistoryTab f={f} commit={commit} />}
-      </div>
-    </div>
-  );
-}
-
 export function Details({ f, res }: { f: Formulation; res: CalculationResult }) {
-  const ev = res.evaluation;
   const co = res.solve.coefficients;
   return (
     <div className="space-y-4 text-sm">
-      <div>
-        <h3 className="mb-1 font-semibold">Constraints (equations solved)</h3>
-        {f.constraints.length === 0 ? (
-          <p className="text-slate-500">No constraints.</p>
-        ) : (
-          <ol className="list-decimal space-y-0.5 pl-5">
-            {f.constraints.map((c) => (
-              <li key={c.id}>{describeConstraint(c, f)}</li>
-            ))}
-          </ol>
-        )}
-        <p className="mt-1 text-xs text-slate-500">
-          Unknowns: {res.solve.degreesOfFreedom.unknowns} dispensed masses · constraints: {res.solve.degreesOfFreedom.constraints} · independent equations: {res.solve.degreesOfFreedom.independent} · remaining degrees of
-          freedom: {res.solve.degreesOfFreedom.unknowns - res.solve.degreesOfFreedom.independent}
-        </p>
-      </div>
       <div className="relative overflow-x-auto">
-        <h3 className="mb-1 font-semibold">Per-component properties used</h3>
         <table className="w-full text-xs">
           <thead className="bg-slate-50">
             <tr>
@@ -108,15 +38,15 @@ export function Details({ f, res }: { f: Formulation; res: CalculationResult }) 
             {co.map((c) => (
               <tr key={c.lineId}>
                 <td className="td">{c.name}</td>
-                <td className="td num text-right">{formatSig(c.materialFraction, 4)}</td>
-                <td className="td num text-right">{formatSig(c.solidsContent * 100, 4)} %</td>
-                <td className="td num text-right">
+                <td className="td num whitespace-nowrap text-right">{formatSig(c.materialFraction, 4)}</td>
+                <td className="td num whitespace-nowrap text-right">{formatSig(c.solidsContent * 100, 4)} %</td>
+                <td className="td num whitespace-nowrap text-right">
                   {formatSig(c.purity * 100, 4)} %{c.purityAssumed ? ' (not specified → 100)' : ''}
                 </td>
-                <td className="td num text-right">{formatSig(c.activeFraction, 4)}</td>
-                <td className="td num text-right">{c.molarMass !== undefined ? `${formatSig(c.molarMass, 5)}${c.molarMassInferred ? ' (f·EW)' : ''}` : 'unknown'}</td>
-                <td className="td num text-right">{c.molPerGram !== undefined ? formatSig(c.molPerGram * 1000, 4) : '—'}</td>
-                <td className="td num text-right">
+                <td className="td num whitespace-nowrap text-right">{formatSig(c.activeFraction, 4)}</td>
+                <td className="td num whitespace-nowrap text-right">{c.molarMass !== undefined ? `${formatSig(c.molarMass, 5)}${c.molarMassInferred ? ' (f·EW)' : ''}` : 'unknown'}</td>
+                <td className="td num whitespace-nowrap text-right">{c.molPerGram !== undefined ? formatSig(c.molPerGram * 1000, 4) : '—'}</td>
+                <td className="td num whitespace-nowrap text-right">
                   {Object.entries(c.rx)
                     .map(([rid, r]) => {
                       const v = [r.eqA && `A ${formatSig(r.eqA * 1000, 4)}`, r.eqB && `B ${formatSig(r.eqB * 1000, 4)}`, r.eqPoly && `C=C ${formatSig(r.eqPoly * 1000, 4)}`, r.eqCta && `ctrl ${formatSig(r.eqCta * 1000, 4)}`].filter(Boolean);
@@ -131,23 +61,6 @@ export function Details({ f, res }: { f: Formulation; res: CalculationResult }) 
           </tbody>
         </table>
       </div>
-      {ev && (
-        <div>
-          <h3 className="mb-1 font-semibold">Mass balance (g)</h3>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-0.5 sm:grid-cols-3">
-            {(Object.keys(BASIS_LABEL_UI) as Basis[]).map((b) => (
-              <div key={b} className="flex justify-between border-b border-dotted border-slate-200">
-                <span className="text-slate-600">{BASIS_LABEL_UI[b]}</span>
-                <span className="num">{Number.isFinite(ev.totals[b]) ? ev.totals[b].toFixed(4) : 'undefined'}</span>
-              </div>
-            ))}
-          </div>
-          <p className="mt-1 text-xs text-slate-500">
-            Σ line masses = {ev.massBalance.sumLines.toFixed(6)} g; accounted mass (matrix + volatile + retained liquid + nonvolatile removed) = {ev.massBalance.accountedMass.toFixed(6)} g → {ev.massBalance.ok ? 'balanced' : 'NOT balanced'}. Retained dry mass subtracts condensation byproducts only when
-            their fate is “removed” and an extent is stated.
-          </p>
-        </div>
-      )}
     </div>
   );
 }
@@ -172,10 +85,10 @@ export function LedgerTab({ res, reg }: { res: CalculationResult; reg: ReturnTyp
           {L.rows.map((r) => (
             <tr key={r.group}>
               <td className="td">{reg.get(r.group)?.name ?? r.name}</td>
-              <td className="td num text-right">{r.initial ? formatSig(r.initial * 1000, 4) : '—'}</td>
-              <td className="td num text-right">{r.initial ? formatSig(r.remainingFraction, 4) : '—'}</td>
-              <td className="td num text-right">{r.initial ? formatSig(r.initial * r.remainingFraction * 1000, 4) : '—'}</td>
-              <td className="td num text-right">{r.produced ? formatSig(r.produced * 1000, 4) : '—'}</td>
+              <td className="td num whitespace-nowrap text-right">{r.initial ? formatSig(r.initial * 1000, 4) : '—'}</td>
+              <td className="td num whitespace-nowrap text-right">{r.initial ? formatSig(r.remainingFraction, 4) : '—'}</td>
+              <td className="td num whitespace-nowrap text-right">{r.initial ? formatSig(r.initial * r.remainingFraction * 1000, 4) : '—'}</td>
+              <td className="td num whitespace-nowrap text-right">{r.produced ? formatSig(r.produced * 1000, 4) : '—'}</td>
               <td className="td">{r.dynamic ? 'dynamic / exchangeable' : ''}</td>
             </tr>
           ))}
@@ -240,7 +153,7 @@ export function ModelTab({ res, f }: { res: CalculationResult; f: Formulation })
           </div>
         );
       })}
-      <Hint>Full equations and validation cases: see “Scientific methods” in the sidebar and SCIENTIFIC_METHODS.md.</Hint>
+      <Hint>Full equations and validation cases: see “Help and theory”.</Hint>
     </div>
   );
 }
@@ -449,9 +362,10 @@ export function ActualTab({
                   <tr key={l.id}>
                     <td className="td">{l.chemical.abbreviation || l.chemical.name}</td>
                     <td className="td">
-                      <TextField ariaLabel={`Lot used of ${l.chemical.name}`} value={e.lot} onCommit={(v) => setE({ lot: v.trim() || undefined })} />
+                      <TextField ariaLabel={`Lot used of ${l.chemical.name}`} value={e.lot} onCommit={(v) => setE({ lot: v.trim() || undefined, bottle: undefined })} />
+                      {e.bottle && <div className="mt-0.5 text-[11px] text-slate-600">{e.bottle}</div>}
                     </td>
-                    <td className="td num text-right">{theo[i].toFixed(4)}</td>
+                    <td className="td num whitespace-nowrap text-right">{theo[i].toFixed(4)}</td>
                     <td className="td text-right">
                       <ReadingInput {...reading('mass')} className="field-sm num w-24 text-right" value={e.mass} unit="g" problemWith={storable} ariaLabel={`Actual mass ${l.chemical.name}`} onCommit={(v) => setE({ mass: v })} />
                     </td>

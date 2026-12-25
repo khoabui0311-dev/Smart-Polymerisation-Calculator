@@ -14,6 +14,8 @@ export const ReadingInput = forwardRef<HTMLInputElement, {
   onUnsaved: (text: string | undefined) => void;
   onCommit: (v: number | undefined) => void;
   onNext?: () => void;
+  /** The text while it is being typed; undefined once it was saved or taken back. */
+  onText?: (text: string | undefined) => void;
   ariaLabel: string;
   className: string;
   readOnly?: boolean;
@@ -22,7 +24,7 @@ export const ReadingInput = forwardRef<HTMLInputElement, {
   problemWith?: (v: number | undefined) => string | undefined;
   /** Shown right after the field, before a message. */
   suffix?: ReactNode;
-}>(function ReadingInput({ value, unit, unsaved, onUnsaved, onCommit, onNext, ariaLabel, className, readOnly, placeholder, problemWith, suffix }, ref) {
+}>(function ReadingInput({ value, unit, unsaved, onUnsaved, onCommit, onNext, onText, ariaLabel, className, readOnly, placeholder, problemWith, suffix }, ref) {
   const el = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => el.current!);
   const errorId = useId();
@@ -32,6 +34,7 @@ export const ReadingInput = forwardRef<HTMLInputElement, {
   const type = (t: string | undefined) => {
     typed.current = t;
     setText(t);
+    onText?.(t);
   };
   const saved = value === undefined ? '' : String(+value.toPrecision(10));
   const read = (t: string): Reading => {

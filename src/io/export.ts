@@ -198,7 +198,8 @@ export function recipeHTML(f: Formulation, res: CalculationResult, opts: { actua
       const vol = a?.volume !== undefined ? (a.volume < 1 ? `${formatSig(fromBase(a.volume, 'µL'), 4)} µL` : `${a.volume.toFixed(3)} mL`) : '—';
       const stock = l.stock ? `${l.stock.value} ${l.stock.basis === 'wt_percent' ? 'wt%' : l.stock.basis === 'g_per_L' ? 'g/L' : 'mol/L'}${l.stock.solventName ? ' in ' + h(l.stock.solventName) : ''}` : '';
       const actual = act?.deviations[j];
-      const lot = opts.actual?.entries.find((e) => e.lineId === l.id)?.lot;
+      const used = opts.actual?.entries.find((e) => e.lineId === l.id);
+      const lot = [used?.lot, used?.bottle].filter(Boolean).join(', ');
       return `<tr><td>${j + 1}</td><td><b>${h(l.chemical.name)}</b>${l.chemical.abbreviation ? ` (${h(l.chemical.abbreviation)})` : ''}${l.chemical.lot ? `<br><small>${act ? 'Planned lot' : 'Lot'} ${h(l.chemical.lot)}</small>` : ''}${act ? `<br><small>Lot used: ${lot ? h(lot) : 'not recorded'}</small>` : ''}${stock ? `<br><small>Stock: ${stock}</small>` : ''}</td><td>${h(roleLabel(l.role))}${l.processingFate==='retained_liquid'?' — retained liquid':l.processingFate==='removed'?' — removed':''}</td><td class="n">${a ? a.mass.toFixed(d) : '—'}</td><td class="n">${vol}</td><td class="n">${a?.moles !== undefined ? formatSig(a.moles * 1000, 5) : '—'}</td><td class="n">${a ? a.wtPercentTotal.toFixed(2) : '—'}</td>${
         act ? `<td class="n">${actual?.actual !== undefined ? actual.actual.toFixed(d) : '—'}</td><td class="n">${actual?.rel !== undefined ? (Number.isFinite(actual.rel * 100) ? (actual.rel * 100).toFixed(2) + ' %' : 'too large') : '—'}</td>` : ''
       }<td class="chk">☐</td></tr>`;

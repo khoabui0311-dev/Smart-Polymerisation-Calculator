@@ -14,9 +14,7 @@ export function FormulationSettings({ f, set }: { f: Formulation; set: (p: Parti
   const chainRx = f.reactions.some((r) => getReactionModel(r.config).mechanism === 'chain');
   const raft = f.reactions.some((r) => r.config.modelId === 'raft');
   return (
-    <details className="card p-3">
-      <summary className="cursor-pointer text-sm font-semibold">Advanced settings</summary>
-      <div className="mt-2 space-y-3 text-sm">
+      <div className="space-y-4 text-sm">
         <div>
           <label className="label">phr / resin basis components</label>
           <p className="mb-1 text-xs text-slate-600">{f.resinLineIds === undefined && f.lines.some(l=>l.role==='reactive') ? 'Unconfirmed: select the base resin(s), excluding hardener and additives, then confirm. Reactive phr is blocked until confirmed.' : 'The selected components define the 100-part mass reference. The material specified in phr must be outside this reference.'}</p>
@@ -38,21 +36,6 @@ export function FormulationSettings({ f, set }: { f: Formulation; set: (p: Parti
               Clear explicit resin selection
             </button>
           )}
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className="label">Network density (g/mL)</label>
-            <NumberField value={a.networkDensity} onCommit={(v) => setA({ networkDensity: v })} placeholder="optional" />
-          </div>
-          <div>
-            <label className="label">Temperature (K)</label>
-            <NumberField value={a.temperatureK} onCommit={(v) => setA({ temperatureK: v })} placeholder="optional" />
-          </div>
-          <p className="col-span-2 text-[11px] text-slate-500">Both are needed for the optional ideal rubber-elasticity estimate (unfilled, isotropic, rubbery networks only).</p>
-          <div>
-            <label className="label">Wet film thickness (µm)</label>
-            <NumberField value={a.wetFilmThickness} onCommit={(v) => setA({ wetFilmThickness: v })} placeholder="coatings" />
-          </div>
         </div>
         {chainRx && (
           <div>
@@ -103,7 +86,6 @@ export function FormulationSettings({ f, set }: { f: Formulation; set: (p: Parti
           <textarea className="field" rows={3} value={f.description ?? ''} onChange={(e) => set({ description: e.target.value || undefined })} />
         </div>
       </div>
-    </details>
   );
 }
 
